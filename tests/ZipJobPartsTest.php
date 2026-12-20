@@ -129,6 +129,7 @@ final class ZipJobPartsTest extends TestCase
         $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000, '/r', ['l1_Lw']);
         WP_Mock::userFunction('update_user_meta', ['times' => 1, 'args' => [5, self::META_KEY, $record->toArray()]]);
         WP_Mock::userFunction('get_user_meta', ['times' => 1, 'args' => [5, self::META_KEY, true], 'return' => $record->toArray()]);
+        WP_Mock::userFunction('wp_cache_delete', ['times' => 1, 'args' => [5, 'user_meta']]);
         WP_Mock::userFunction('delete_user_meta', ['times' => 1, 'args' => [5, self::META_KEY]]);
         $records = new WpZipJobRecords(self::PREFIX);
 
@@ -143,6 +144,7 @@ final class ZipJobPartsTest extends TestCase
     {
         WP_Mock::userFunction('get_user_meta', ['args' => [5, self::META_KEY, true], 'return' => '']);
         WP_Mock::userFunction('get_user_meta', ['args' => [6, self::META_KEY, true], 'return' => ['id' => 'x']]);
+        WP_Mock::userFunction('wp_cache_delete');
         $records = new WpZipJobRecords(self::PREFIX);
 
         $this->assertNull($records->forUser(5));
@@ -159,6 +161,7 @@ final class ZipJobPartsTest extends TestCase
         ]);
         WP_Mock::userFunction('get_user_meta', ['args' => [5, self::META_KEY, true], 'return' => $record->toArray()]);
         WP_Mock::userFunction('get_user_meta', ['args' => [6, self::META_KEY, true], 'return' => 'damaged']);
+        WP_Mock::userFunction('wp_cache_delete');
 
         $all = (new WpZipJobRecords(self::PREFIX))->all();
 

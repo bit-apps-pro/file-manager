@@ -14,6 +14,8 @@ final class WpZipJobRecords implements ZipJobRecords
 {
     private const META_KEY = 'bitapps_fm_zip_job';
 
+    private const META_CACHE_GROUP = 'user_meta';
+
     private string $metaKey;
 
     /**
@@ -35,10 +37,11 @@ final class WpZipJobRecords implements ZipJobRecords
     }
 
     /**
-     * Returns the user's job record, or null when there is none or it is damaged.
+     * Returns the user's job record, or null when there is none or it is damaged; reads past the request cache, so a parallel cancel is seen.
      */
     public function forUser(int $userId): ?ZipJobRecord
     {
+        wp_cache_delete($userId, self::META_CACHE_GROUP);
         $data = get_user_meta($userId, $this->metaKey, true);
 
         return \is_array($data) ? ZipJobRecord::fromArray($data) : null;
