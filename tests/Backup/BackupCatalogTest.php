@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\BackupCatalog;
+use BitApps\FM\Backup\Encryption\KeyParams;
 use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
@@ -65,8 +66,19 @@ final class BackupCatalogTest extends TestCase
         $this->assertSame(['database' => true, 'files' => true], $backups[0]['contents']);
         $this->assertSame(2, $backups[0]['warningCount']);
         $this->assertSame(1, $backups[0]['format']);
+        $this->assertFalse($backups[0]['encrypted']);
         $this->assertSame(['manifest.json', 'database-001.zip', 'wp-content-001.zip'], array_column($backups[0]['files'], 'name'));
         $this->assertSame([], glob($this->dir . '/temp/drv-*'));
+    }
+
+    public function testSummaryShowsEncrypted(): void
+    {
+        $this->addBackup(self::NEW, ['database-001.zip.enc' => 'sealed'], ['encryption' => KeyParams::create()->withKeyCheck(str_repeat('k', 32))->toArray()]);
+
+        $backup = $this->catalog()->list()[0]->toPublicArray();
+
+        $this->assertTrue($backup['encrypted']);
+        $this->assertSame(Manifest::FORMAT_ENCRYPTED, $backup['format']);
     }
 
     public function testFolderWithoutManifestIsIncomplete(): void
@@ -230,7 +242,7 @@ final class BackupCatalogTest extends TestCase
      *
      * @param array<string, string> $parts
      */
-    private function addBackup(string $id, array $parts): void
+    private function addBackup(string $id, array $parts, array $extra = []): void
     {
         $listed = [];
         foreach ($parts as $file => $content) {
@@ -245,7 +257,7 @@ final class BackupCatalogTest extends TestCase
             'parts'        => $listed,
             'warnings'     => ['a', 'b'],
             'warningCount' => 2,
-        ]);
+        ] + $extra);
         $this->storage->add(self::ROOT . $id . '/manifest.json', $manifest->toJson());
     }
 }

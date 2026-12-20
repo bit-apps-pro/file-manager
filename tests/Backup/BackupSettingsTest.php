@@ -46,7 +46,7 @@ final class BackupSettingsTest extends TestCase
 
     public function testDefaults(): void
     {
-        $this->assertSame(['partSizeMb' => 500, 'skipPatterns' => []], (new BackupSettings())->get());
+        $this->assertSame(['partSizeMb' => 500, 'skipPatterns' => [], 'encrypt' => false], (new BackupSettings())->get());
         $this->assertSame(500 * 1048576, (new BackupSettings())->partSizeBytes());
     }
 
@@ -66,7 +66,7 @@ final class BackupSettingsTest extends TestCase
     {
         (new BackupSettings())->save(['partSizeMb' => '150', 'skipPatterns' => []]);
 
-        $this->assertSame(['partSizeMb' => 150, 'skipPatterns' => []], (new BackupSettings())->get());
+        $this->assertSame(['partSizeMb' => 150, 'skipPatterns' => [], 'encrypt' => false], (new BackupSettings())->get());
     }
 
     public function testPatternsTrimmedAndEmptyDropped(): void
@@ -98,7 +98,7 @@ final class BackupSettingsTest extends TestCase
     {
         $this->stored[BackupSettings::OPTION] = ['partSizeMb' => 5, 'skipPatterns' => 'x'];
 
-        $this->assertSame(['partSizeMb' => 500, 'skipPatterns' => []], (new BackupSettings())->get());
+        $this->assertSame(['partSizeMb' => 500, 'skipPatterns' => [], 'encrypt' => false], (new BackupSettings())->get());
     }
 
     public function testNothingChosenIsRefused(): void
@@ -143,5 +143,21 @@ final class BackupSettingsTest extends TestCase
         $options = new BackupOptions(3, true, true, true, ['*.log'], 1048576);
 
         $this->assertEquals($options, BackupOptions::fromArray($options->toArray()));
+    }
+
+    public function testEncryptDefaultsToOffAndIsSaved(): void
+    {
+        $this->assertFalse((new BackupSettings())->get()['encrypt']);
+
+        (new BackupSettings())->save(['partSizeMb' => 500, 'skipPatterns' => [], 'encrypt' => true]);
+
+        $this->assertTrue((new BackupSettings())->get()['encrypt']);
+    }
+
+    public function testOptionsTakeEncryptFromTheSettingsOnly(): void
+    {
+        (new BackupSettings())->save(['encrypt' => true]);
+
+        $this->assertTrue(BackupOptions::fromInput(['driveId' => 1, 'database' => true, 'encrypt' => false], new BackupSettings())->encrypt());
     }
 }

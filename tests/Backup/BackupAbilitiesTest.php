@@ -237,6 +237,18 @@ final class BackupAbilitiesTest extends TestCase
         $this->assertArrayNotHasKey('bit-file-manager-backups/example.com/' . self::ID, $this->storage->items);
     }
 
+    public function testListShowsEncryptedAndNoAbilityTakesAPassphrase(): void
+    {
+        $this->register();
+        $this->storage->add('bit-file-manager-backups/example.com/' . self::ID . '/database-001.zip', 'db');
+
+        foreach ($this->registered as $ability) {
+            $this->assertStringNotContainsString('passphrase', strtolower((string) json_encode($ability['input_schema'] ?? [])));
+        }
+
+        $this->assertArrayHasKey('encrypted', $this->abilities()->listBackups(['driveId' => $this->driveId])['backups'][0]);
+    }
+
     public function testUnknownDriveIsRefused(): void
     {
         $this->assertError('backup_refused', 422, $this->abilities()->listBackups(['driveId' => 999]));

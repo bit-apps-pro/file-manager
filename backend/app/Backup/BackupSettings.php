@@ -7,7 +7,7 @@ use InvalidArgumentException;
 \defined('ABSPATH') || exit();
 
 /**
- * The saved backup preferences: part size and the admin's skip patterns, in one non-autoloaded option.
+ * The saved backup preferences: part size, the admin's skip patterns and whether new backups are encrypted, in one non-autoloaded option.
  */
 final class BackupSettings
 {
@@ -28,7 +28,7 @@ final class BackupSettings
     /**
      * Returns the saved settings; a missing or broken value reads as the defaults.
      *
-     * @return array{partSizeMb: int, skipPatterns: string[]}
+     * @return array{partSizeMb: int, skipPatterns: string[], encrypt: bool}
      */
     public function get(): array
     {
@@ -44,7 +44,7 @@ final class BackupSettings
      *
      * @throws InvalidArgumentException with a message for the admin
      *
-     * @return array{partSizeMb: int, skipPatterns: string[]}
+     * @return array{partSizeMb: int, skipPatterns: string[], encrypt: bool}
      */
     public function save(array $input): array
     {
@@ -67,7 +67,7 @@ final class BackupSettings
      */
     private static function defaults(): array
     {
-        return ['partSizeMb' => self::DEFAULT_PART_MB, 'skipPatterns' => []];
+        return ['partSizeMb' => self::DEFAULT_PART_MB, 'skipPatterns' => [], 'encrypt' => false];
     }
 
     /**
@@ -78,6 +78,7 @@ final class BackupSettings
         return [
             'partSizeMb'   => self::partSize($input['partSizeMb'] ?? self::DEFAULT_PART_MB),
             'skipPatterns' => self::patterns($input['skipPatterns'] ?? []),
+            'encrypt'      => filter_var($input['encrypt'] ?? false, FILTER_VALIDATE_BOOLEAN),
         ];
     }
 

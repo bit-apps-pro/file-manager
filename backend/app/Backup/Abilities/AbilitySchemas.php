@@ -57,6 +57,7 @@ final class AbilitySchemas
             'warningCount' => ['type' => 'integer'],
             'files'        => self::listOf(self::object(['name' => ['type' => 'string'], 'size' => ['type' => 'integer']])),
             'format'       => ['type' => ['integer', 'null']],
+            'encrypted'    => ['type' => 'boolean'],
         ]))]);
     }
 

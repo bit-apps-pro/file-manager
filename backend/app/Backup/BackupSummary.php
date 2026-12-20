@@ -30,12 +30,14 @@ final class BackupSummary
 
     private ?int $format;
 
+    private bool $encrypted;
+
     /**
      * Keeps checked facts.
      *
      * @param array<int, array{name: string, size: int}> $files
      */
-    private function __construct(string $id, string $status, string $createdAt, ?array $contents, int $warningCount, array $files, ?int $format)
+    private function __construct(string $id, string $status, string $createdAt, ?array $contents, int $warningCount, array $files, ?int $format, bool $encrypted)
     {
         $this->id           = $id;
         $this->status       = $status;
@@ -44,6 +46,7 @@ final class BackupSummary
         $this->warningCount = $warningCount;
         $this->files        = $files;
         $this->format       = $format;
+        $this->encrypted    = $encrypted;
     }
 
     /**
@@ -58,11 +61,11 @@ final class BackupSummary
 
         $createdAt = $manifest->createdAt() !== '' ? $manifest->createdAt() : BackupId::isoTime($manifest->id());
 
-        return new self($manifest->id(), self::COMPLETE, $createdAt, $manifest->contents(), $manifest->warningCount(), $files, $manifest->format());
+        return new self($manifest->id(), self::COMPLETE, $createdAt, $manifest->contents(), $manifest->warningCount(), $files, $manifest->format(), $manifest->isEncrypted());
     }
 
     /**
-     * Builds the summary of a backup without a usable manifest: only the part files found in its folder.
+     * Builds the summary of a backup without a usable manifest: only the part files found in its folder; encrypted when any part is.
      *
      * @param array<string, int> $listed file name => size
      */
@@ -75,7 +78,9 @@ final class BackupSummary
             }
         }
 
-        return new self($id, self::INCOMPLETE, BackupId::isoTime($id), null, 0, $files, null);
+        $encrypted = array_filter($files, static fn (array $file): bool => BackupPaths::isEncryptedPart($file['name'])) !== [];
+
+        return new self($id, self::INCOMPLETE, BackupId::isoTime($id), null, 0, $files, null, $encrypted);
     }
 
     /**
@@ -110,6 +115,7 @@ final class BackupSummary
             'warningCount' => $this->warningCount,
             'files'        => $this->files,
             'format'       => $this->format,
+            'encrypted'    => $this->encrypted,
         ];
     }
 }

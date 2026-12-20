@@ -117,7 +117,7 @@ final class BackupRoutesTest extends TestCase
         $this->assertSame(200, Response::getHttpStatusCode());
         $this->assertSame([
             'drives'   => [['id' => $this->driveId, 'name' => 'Backups', 'status' => 'connected']],
-            'settings' => ['partSizeMb' => 500, 'skipPatterns' => []],
+            'settings' => ['partSizeMb' => 500, 'skipPatterns' => [], 'encrypt' => false],
             'job'      => null,
         ], Response::getData());
     }
@@ -166,8 +166,8 @@ final class BackupRoutesTest extends TestCase
     public function testSettingsAreSavedAndBadOnesAre422(): void
     {
         $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'skipPatterns' => ['*.log']]));
-        $this->assertSame(['partSizeMb' => 200, 'skipPatterns' => ['*.log']], Response::getData());
-        $this->assertSame(['partSizeMb' => 200, 'skipPatterns' => ['*.log']], $this->options[BackupSettings::OPTION]);
+        $this->assertSame(['partSizeMb' => 200, 'skipPatterns' => ['*.log'], 'encrypt' => false], Response::getData());
+        $this->assertSame(['partSizeMb' => 200, 'skipPatterns' => ['*.log'], 'encrypt' => false], $this->options[BackupSettings::OPTION]);
 
         $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 5]));
         $this->assertSame(422, Response::getHttpStatusCode());

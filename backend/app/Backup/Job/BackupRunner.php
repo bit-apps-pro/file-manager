@@ -8,6 +8,11 @@ use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Database\DatabaseReader;
 use BitApps\FM\Backup\Database\SqlExporter;
 use BitApps\FM\Backup\Database\TableStats;
+use BitApps\FM\Backup\Encryption\BackupEncryption;
+use BitApps\FM\Backup\Encryption\BackupKey;
+use BitApps\FM\Backup\Encryption\JobPassphrase;
+use BitApps\FM\Backup\Encryption\KeyParams;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Files\FileListReader;
 use BitApps\FM\Backup\Files\FileListWriter;
 use BitApps\FM\Backup\Files\SourceRoot;
@@ -15,6 +20,7 @@ use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Drive\DriveRecords;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Secret\SecretUnreadable;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\SignedJsonFile;
@@ -87,6 +93,11 @@ final class BackupRunner
     private $clock;
 
     /**
+     * @var array<string, PartKey> keys derived in this request, by job ID
+     */
+    private array $partKeys = [];
+
+    /**
      * Keeps what a backup reads and writes.
      *
      * @param callable(\BitApps\FM\Drive\DriveRecord): Storage $storageFor opens a drive's storage
@@ -108,11 +119,16 @@ final class BackupRunner
      */
     public function begin(BackupOptions $options): BackupJobRecord
     {
-        $now    = ($this->clock)();
-        $id     = BackupId::create($now);
-        $folder = $this->store->folder();
+        $encryption = $options->encrypt() ? $this->startEncryption() : null;
+        $now        = ($this->clock)();
+        $id         = BackupId::create($now);
+        $folder     = $this->store->folder();
         $folder->prepare();
         FileOps::makePrivateDir($folder->jobDir($id));
+        if ($encryption !== null) {
+            JobPassphrase::seal($folder->jobDir($id), $encryption[0], $this->site->secretBox());
+        }
+
         $this->stateFile($id)->write([
             'id'           => $id,
             'options'      => $options->toArray(),
@@ -133,6 +149,7 @@ final class BackupRunner
             'warningCount' => 0,
             'retries'      => 0,
             'retryAt'      => 0,
+            'encryption'   => $encryption === null ? null : $encryption[1]->toArray(),
         ]);
         $record = BackupJobRecord::started($id, $options->driveId(), $now);
         $this->store->save($record);
@@ -391,13 +408,63 @@ final class BackupRunner
             'skip'         => $options->skipPatterns(),
             'warnings'     => $state['warnings'],
             'warningCount' => $state['warningCount'],
-        ])->signedWith($this->site->signature());
+        ] + self::encryptionField($state))->signedWith($this->site->signature());
         $localFile = $this->workDir($state['id']) . '/' . BackupPaths::MANIFEST;
         FileOps::putPrivateFile($localFile, $manifest->toJson());
         $storage->write($this->remotePath($state['id'], BackupPaths::MANIFEST), $localFile);
         $state['phase'] = BackupJobRecord::DONE;
 
         return $state;
+    }
+
+    /**
+     * Reads the saved passphrase for a new encrypted backup and returns it with new key settings, or throws BackupRefused.
+     *
+     * @return array{0: string, 1: KeyParams}
+     */
+    private function startEncryption(): array
+    {
+        if (!BackupEncryption::isAvailable()) {
+            throw new BackupRefused(BackupEncryption::NO_SODIUM);
+        }
+
+        try {
+            $passphrase = $this->site->passphrase()->read();
+        } catch (SecretUnreadable $e) {
+            throw new BackupRefused(BackupEncryption::UNREADABLE);
+        }
+
+        if ($passphrase === null) {
+            throw new BackupRefused(BackupEncryption::NOT_SET);
+        }
+
+        $params = KeyParams::create();
+
+        return [$passphrase, $params->withKeyCheck(BackupKey::check(BackupKey::derive($passphrase, $params)))];
+    }
+
+    /**
+     * Returns the key of an encrypted backup, derived once per request from the job's own passphrase copy, or null for a plain backup.
+     */
+    private function partKey(array $state): ?PartKey
+    {
+        if (($state['encryption'] ?? null) === null) {
+            return null;
+        }
+
+        return $this->partKeys[$state['id']] ??= PartKey::forPassphrase(
+            JobPassphrase::open($this->workDir($state['id']), $this->site->secretBox()),
+            KeyParams::fromArray($state['encryption']),
+            $this->site->secretBox()
+        );
+    }
+
+    /**
+     * Returns the manifest's encryption field of an encrypted backup, or nothing for a plain one.
+     */
+    private static function encryptionField(array $state): array
+    {
+        return ($state['encryption'] ?? null) === null ? [] : ['encryption' => $state['encryption']];
     }
 
     /**
@@ -409,9 +476,10 @@ final class BackupRunner
     private function startPart(array $state, string $sourceId, string $root, iterable $entries, Storage $storage, ?int $listEnd = null): array
     {
         $number        = \count(array_filter($state['parts'], static fn (array $part): bool => $part['source'] === $sourceId)) + 1;
-        $remote        = $this->remotePath($state['id'], BackupPaths::partName($sourceId, $number));
+        $key           = $this->partKey($state);
+        $remote        = $this->remotePath($state['id'], BackupPaths::partName($sourceId, $number, $key !== null));
         $skipBroken    = $sourceId !== BackupPaths::DATABASE;
-        $builder       = PartBuilder::start($this->packDir($state['id']), $this->secret, $root, $entries, $skipBroken, $storage, $remote);
+        $builder       = PartBuilder::start($this->packDir($state['id']), $this->secret, $root, $entries, $skipBroken, $storage, $remote, PartBuilder::DEFLATE_MAX_BYTES, $key);
         $state['part'] = ['source' => $sourceId, 'to' => $listEnd, 'builder' => $builder->state(), 'packed' => 0];
 
         return $state;
@@ -423,7 +491,7 @@ final class BackupRunner
     private function stepPart(array $state, Storage $storage, int $deadline): array
     {
         $part                     = $state['part'];
-        $builder                  = PartBuilder::fromState($this->packDir($state['id']), $this->secret, $storage, $part['builder']);
+        $builder                  = PartBuilder::fromState($this->packDir($state['id']), $this->secret, $storage, $part['builder'], $this->partKey($state));
         $done                     = $builder->step($deadline);
         $state['part']['builder'] = $builder->state();
         $state['part']['packed']  = $builder->packedBytes();

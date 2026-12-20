@@ -2,12 +2,16 @@
 
 namespace BitApps\FM\Backup\Job;
 
+use BitApps\FM\Backup\BackupPaths;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Upload\ResumableUpload;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\ResumableZipWriter;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use BitApps\FM\Providers\FileManager\Zip\ZipRecords;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
+use LogicException;
+use RuntimeException;
 
 \defined('ABSPATH') || exit();
 
@@ -19,6 +23,8 @@ use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
 final class PartBuilder
 {
     public const PACK = 'pack';
+
+    public const ENCRYPT = 'encrypt';
 
     public const UPLOAD = 'upload';
 
@@ -38,15 +44,18 @@ final class PartBuilder
 
     private array $state;
 
+    private ?PartKey $key;
+
     /**
-     * Keeps the pack folder, the secret, the drive and the state.
+     * Keeps the pack folder, the secret, the drive, the state and the key of an encrypted part.
      */
-    private function __construct(string $packDir, string $secret, Storage $storage, array $state)
+    private function __construct(string $packDir, string $secret, Storage $storage, array $state, ?PartKey $key)
     {
         $this->packDir = $packDir;
         $this->secret  = $secret;
         $this->storage = $storage;
         $this->state   = $state;
+        $this->key     = $key;
     }
 
     /**
@@ -54,7 +63,7 @@ final class PartBuilder
      *
      * @param iterable<ZipSourceEntry> $entries
      */
-    public static function start(string $packDir, string $secret, string $rootPath, iterable $entries, bool $skipBrokenSources, Storage $storage, string $remotePath, int $deflateMaxBytes = self::DEFLATE_MAX_BYTES): self
+    public static function start(string $packDir, string $secret, string $rootPath, iterable $entries, bool $skipBrokenSources, Storage $storage, string $remotePath, int $deflateMaxBytes = self::DEFLATE_MAX_BYTES, ?PartKey $key = null): self
     {
         if (file_exists($packDir) || is_link($packDir)) {
             ZipJobFolder::removeTree($packDir);
@@ -62,15 +71,15 @@ final class PartBuilder
 
         ResumableZipWriter::start($packDir, $rootPath, $secret, $entries, ZipRecords::ZIP64_LIMIT, $skipBrokenSources, $deflateMaxBytes)->close();
 
-        return new self($packDir, $secret, $storage, ['phase' => self::PACK, 'remote' => $remotePath, 'packed' => 0, 'skipped' => [], 'upload' => null]);
+        return new self($packDir, $secret, $storage, ['phase' => self::PACK, 'remote' => $remotePath, 'packed' => 0, 'skipped' => [], 'upload' => null, 'encrypted' => $key !== null, 'encrypt' => null], $key);
     }
 
     /**
      * Continues a part from state().
      */
-    public static function fromState(string $packDir, string $secret, Storage $storage, array $state): self
+    public static function fromState(string $packDir, string $secret, Storage $storage, array $state, ?PartKey $key = null): self
     {
-        return new self($packDir, $secret, $storage, $state);
+        return new self($packDir, $secret, $storage, $state, $key);
     }
 
     /**
@@ -81,6 +90,11 @@ final class PartBuilder
         switch ($this->state['phase']) {
             case self::PACK:
                 $this->pack($deadlineNs);
+
+                break;
+
+            case self::ENCRYPT:
+                $this->encrypt($deadlineNs);
 
                 break;
 
@@ -157,12 +171,67 @@ final class PartBuilder
             $this->state['packed']   = $progress->bytesDone();
             $this->state['skipped']  = $writer->skippedEntries();
             if ($progress->isFinished()) {
-                $this->state['upload'] = ResumableUpload::start($this->storage, $writer->zipPath(), $this->state['remote'])->state();
-                $this->state['phase']  = self::UPLOAD;
+                $this->packed($writer->zipPath());
             }
         } finally {
             $writer->close();
         }
+    }
+
+    /**
+     * Moves a finished zip on: to encryption when the part is encrypted, otherwise straight to the upload.
+     */
+    private function packed(string $zipPath): void
+    {
+        if (!($this->state['encrypted'] ?? false)) {
+            $this->startUpload($zipPath);
+
+            return;
+        }
+
+        $this->state['encrypt'] = $this->key()->encryptor($zipPath, $zipPath . BackupPaths::ENCRYPTED_SUFFIX)->state();
+        $this->state['phase']   = self::ENCRYPT;
+    }
+
+    /**
+     * Encrypts the zip until the deadline; once done, deletes the plain zip and starts the upload of the encrypted file.
+     */
+    private function encrypt(int $deadlineNs): void
+    {
+        $encryptor              = $this->key()->resumeEncryptor($this->state['encrypt']);
+        $done                   = $encryptor->step($deadlineNs);
+        $this->state['encrypt'] = $encryptor->state();
+        if (!$done) {
+            return;
+        }
+
+        $plain = $this->state['encrypt']['plain'];
+        if (file_exists($plain) && !unlink($plain)) {
+            throw new RuntimeException('The plain backup part could not be deleted after it was encrypted.');
+        }
+
+        $this->startUpload($this->state['encrypt']['encrypted']);
+    }
+
+    /**
+     * Starts the upload of the finished local file.
+     */
+    private function startUpload(string $localFile): void
+    {
+        $this->state['upload'] = ResumableUpload::start($this->storage, $localFile, $this->state['remote'])->state();
+        $this->state['phase']  = self::UPLOAD;
+    }
+
+    /**
+     * Returns the key of an encrypted part, or throws LogicException when the caller gave none.
+     */
+    private function key(): PartKey
+    {
+        if ($this->key === null) {
+            throw new LogicException('An encrypted backup part needs its key.');
+        }
+
+        return $this->key;
     }
 
     /**

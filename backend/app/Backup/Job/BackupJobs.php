@@ -87,8 +87,9 @@ final class BackupJobs implements BackgroundJobs
             throw new BackupRefused('Choose a connected drive for the backup.');
         }
 
-        $free = $this->store->folder()->freeBytes();
-        if ($free !== null && $free < self::LOCAL_PART_COPIES * $options->partSize() + self::DISK_MARGIN_BYTES) {
+        $free   = $this->store->folder()->freeBytes();
+        $copies = self::LOCAL_PART_COPIES + ($options->encrypt() ? 1 : 0);
+        if ($free !== null && $free < $copies * $options->partSize() + self::DISK_MARGIN_BYTES) {
             throw new BackupRefused('Not enough free disk space for a backup part. Free some space or lower the part size.');
         }
 

@@ -96,6 +96,19 @@ final class BackupJobsTest extends TestCase
         $this->jobs()->start($this->backupOptions());
     }
 
+    public function testEncryptedBackupNeedsOneMorePartOfDisk(): void
+    {
+        $this->sitePassphrase()->set('the test passphrase 1');
+        $this->diskFree = 2 * 1024 + 50 * 1048576;
+        $this->jobs()->start($this->backupOptions());
+        $this->jobs()->cancel();
+
+        $this->expectException(BackupRefused::class);
+        $this->expectExceptionMessage('Not enough free disk space for a backup part. Free some space or lower the part size.');
+
+        $this->jobs()->start($this->backupOptions(true, true, true));
+    }
+
     public function testMultisiteRefused(): void
     {
         $this->multisite = true;

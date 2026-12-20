@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\BackupOptions;
+use BitApps\FM\Backup\Encryption\BackupEncryption;
+use BitApps\FM\Backup\Encryption\BackupKey;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
+use BitApps\FM\Backup\Encryption\PartFormat;
 use BitApps\FM\Backup\Job\BackupJobRecord;
+use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -25,6 +31,8 @@ require_once __DIR__ . '/BackupJobFixture.php';
 final class BackupRunnerTest extends TestCase
 {
     use BackupJobFixture;
+
+    private const PASSPHRASE = 'the test passphrase 1';
 
     protected function setUp(): void
     {
@@ -60,6 +68,78 @@ final class BackupRunnerTest extends TestCase
         $this->assertSame(4, $manifest->toArray()['fileCount']);
         $this->assertSame([['name' => 'wp_posts', 'type' => 'table', 'rows' => 2]], $manifest->toArray()['tables']);
         $this->assertSame([], $this->jobFolder()->ids());
+    }
+
+    public function testEncryptedBackupManifestHasFormat2AndEncParts(): void
+    {
+        $this->sitePassphrase()->set(self::PASSPHRASE);
+        $id = $this->runner()->begin($this->backupOptions(true, true, true))->id();
+        $this->runToEnd();
+
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
+        $this->assertSame(Manifest::FORMAT_ENCRYPTED, $manifest->format());
+        $this->assertTrue(BackupKey::fits(self::PASSPHRASE, $manifest->keyParams()));
+        $this->assertTrue($this->manifestSignature()->verify($manifest));
+        $names = [];
+        foreach ($manifest->parts() as $part) {
+            $this->assertStringEndsWith('.zip.enc', $part['file']);
+            $this->assertStringStartsWith(PartFormat::MAGIC, $this->backupFile($id, $part['file']));
+            $names = array_merge($names, array_keys($this->unzip($this->decryptedPart($id, $part['file'], self::PASSPHRASE))));
+        }
+
+        $this->assertContains('database/000001.sql', $names);
+        $this->assertContains('plugins/a/a.php', $names);
+        $this->assertSame([], $this->jobFolder()->ids());
+    }
+
+    public function testBackupRefusedWhenEncryptionIsOnWithoutPassphrase(): void
+    {
+        $this->expectException(BackupRefused::class);
+        $this->expectExceptionMessage(BackupEncryption::NOT_SET);
+
+        try {
+            $this->runner()->begin($this->backupOptions(true, true, true));
+        } finally {
+            $this->assertSame([], $this->jobFolder()->ids());
+        }
+    }
+
+    public function testBackupRefusedWhenPassphraseIsUnreadable(): void
+    {
+        (new BackupPassphrase(new SecretBox('another-salt')))->set(self::PASSPHRASE);
+
+        $this->expectException(BackupRefused::class);
+        $this->expectExceptionMessage(BackupEncryption::UNREADABLE);
+
+        $this->runner()->begin($this->backupOptions(true, true, true));
+    }
+
+    public function testPassphraseChangeDuringABackupKeepsTheStartPassphrase(): void
+    {
+        $this->sitePassphrase()->set(self::PASSPHRASE);
+        $id = $this->runner()->begin($this->backupOptions(true, true, true))->id();
+        $this->runner()->run(0.0);
+        $this->sitePassphrase()->set('another passphrase 2');
+        $this->runToEnd();
+
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
+        $this->assertTrue(BackupKey::fits(self::PASSPHRASE, $manifest->keyParams()));
+        foreach ($manifest->parts() as $part) {
+            $this->assertNotSame([], $this->unzip($this->decryptedPart($id, $part['file'], self::PASSPHRASE)));
+        }
+    }
+
+    public function testPlainBackupWhenEncryptionIsOff(): void
+    {
+        $this->sitePassphrase()->set(self::PASSPHRASE);
+        $id = $this->runner()->begin($this->backupOptions())->id();
+        $this->assertFileDoesNotExist($this->jobFolder()->jobDir($id) . '/passphrase.sealed');
+        $this->runToEnd();
+
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
+        $this->assertSame(1, $manifest->format());
+        $this->assertFalse($manifest->isEncrypted());
+        $this->assertStringEndsWith('.zip', $manifest->parts()[0]['file']);
     }
 
     public function testUploadedManifestIsSignedAndHasRawBytes(): void

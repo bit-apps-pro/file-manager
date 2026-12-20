@@ -28,12 +28,14 @@ final class BackupOptions
 
     private int $partSize;
 
+    private bool $encrypt;
+
     /**
      * Keeps the options.
      *
      * @param string[] $skipPatterns
      */
-    public function __construct(int $driveId, bool $database, bool $files, bool $pauseSite, array $skipPatterns, int $partSize)
+    public function __construct(int $driveId, bool $database, bool $files, bool $pauseSite, array $skipPatterns, int $partSize, bool $encrypt = false)
     {
         $this->driveId      = $driveId;
         $this->database     = $database;
@@ -41,6 +43,7 @@ final class BackupOptions
         $this->pauseSite    = $pauseSite;
         $this->skipPatterns = $skipPatterns;
         $this->partSize     = $partSize;
+        $this->encrypt      = $encrypt;
     }
 
     /**
@@ -63,7 +66,8 @@ final class BackupOptions
             self::flag($input, 'files'),
             self::flag($input, 'pauseSite'),
             $settings->get()['skipPatterns'],
-            $settings->partSizeBytes()
+            $settings->partSizeBytes(),
+            $settings->get()['encrypt']
         );
         if (!$options->database && !$options->files) {
             throw new InvalidArgumentException('Choose the database, the files, or both.');
@@ -83,7 +87,8 @@ final class BackupOptions
             (bool) $data['files'],
             (bool) $data['pauseSite'],
             array_map('strval', (array) $data['skipPatterns']),
-            (int) $data['partSize']
+            (int) $data['partSize'],
+            (bool) ($data['encrypt'] ?? false)
         );
     }
 
@@ -99,6 +104,7 @@ final class BackupOptions
             'pauseSite'    => $this->pauseSite,
             'skipPatterns' => $this->skipPatterns,
             'partSize'     => $this->partSize,
+            'encrypt'      => $this->encrypt,
         ];
     }
 
@@ -150,6 +156,14 @@ final class BackupOptions
     public function partSize(): int
     {
         return $this->partSize;
+    }
+
+    /**
+     * Tells whether the backup parts are encrypted; it comes from the saved settings, never from the input.
+     */
+    public function encrypt(): bool
+    {
+        return $this->encrypt;
     }
 
     /**

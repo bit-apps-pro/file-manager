@@ -6,6 +6,8 @@ namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Backup\BackupOptions;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Files\SiteSources;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobs;
@@ -13,10 +15,12 @@ use BitApps\FM\Backup\Job\BackupJobStore;
 use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Job\BackupSite;
 use BitApps\FM\Backup\Job\SitePause;
+use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Backup\ManifestSignature;
 use BitApps\FM\Backup\Restore\RestoreJobStore;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
+use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
@@ -137,7 +141,8 @@ trait BackupJobFixture
             [],
             new SitePause($this->dir . '/site', fn (): int => $this->now),
             ['siteUrl' => 'https://example.com', 'wordpress' => '7.2', 'php' => '8.4', 'plugin' => '7.1', 'tablePrefix' => 'wp_', 'dbCharset' => 'utf8mb4', 'dbCollate' => ''],
-            $this->manifestSignature()
+            $this->manifestSignature(),
+            $this->secretBox()
         );
 
         return new BackupRunner($this->store(), fn (DriveRecord $drive): Storage => $this->driveStorage(), $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now);
@@ -149,6 +154,40 @@ trait BackupJobFixture
     private function manifestSignature(): ManifestSignature
     {
         return new ManifestSignature('backup-test-salt');
+    }
+
+    /**
+     * Returns the box that seals the test site's secrets.
+     */
+    private function secretBox(): SecretBox
+    {
+        return new SecretBox('backup-test-salt');
+    }
+
+    /**
+     * Returns the test site's saved backup passphrase.
+     */
+    private function sitePassphrase(): BackupPassphrase
+    {
+        return new BackupPassphrase($this->secretBox());
+    }
+
+    /**
+     * Returns the plain zip bytes of an uploaded encrypted part, decrypted with the passphrase.
+     */
+    private function decryptedPart(string $id, string $file, string $passphrase): string
+    {
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
+        $source   = $this->dir . '/check-' . bin2hex(random_bytes(4)) . '.enc';
+        $plain    = $source . '.zip';
+        file_put_contents($source, $this->backupFile($id, $file));
+        $decryptor = PartKey::forPassphrase($passphrase, $manifest->keyParams(), $this->secretBox())->decryptor();
+        $out       = fopen($plain, 'wb');
+        $decryptor->decryptRange($source, $out);
+        fclose($out);
+        $decryptor->assertFinished();
+
+        return (string) file_get_contents($plain);
     }
 
     /**
@@ -178,9 +217,9 @@ trait BackupJobFixture
     /**
      * Returns options for a database and files backup with 1 KB parts.
      */
-    private function backupOptions(bool $database = true, bool $files = true): BackupOptions
+    private function backupOptions(bool $database = true, bool $files = true, bool $encrypt = false): BackupOptions
     {
-        return new BackupOptions($this->driveId, $database, $files, false, [], 1024);
+        return new BackupOptions($this->driveId, $database, $files, false, [], 1024, $encrypt);
     }
 
     /**

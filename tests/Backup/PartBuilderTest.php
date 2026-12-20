@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup;
 
+use BitApps\FM\Backup\Encryption\PartFormat;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\PartBuilder;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
+use BitApps\FM\Tests\Backup\Encryption\PartCipherFixture;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
 
 require_once __DIR__ . '/../Drive/InMemoryStorage.php';
 require_once __DIR__ . '/BackupTempDir.php';
+require_once __DIR__ . '/Encryption/PartCipherFixture.php';
 
 /**
  * One backup part: pack a batch into a local zip, upload it in parts, then delete the local zip.
@@ -23,6 +27,7 @@ require_once __DIR__ . '/BackupTempDir.php';
 final class PartBuilderTest extends TestCase
 {
     use BackupTempDir;
+    use PartCipherFixture;
 
     private const SECRET = 'part-builder-test-secret';
 
@@ -54,6 +59,32 @@ final class PartBuilderTest extends TestCase
         $this->assertSame(['a.txt' => str_repeat('a', 300), 'sub/b.txt' => 'bee'], $this->unzip($this->storage->items[self::REMOTE]));
         $this->assertDirectoryDoesNotExist($this->dir . '/part');
         $this->assertSame(1, $this->storage->callCount('finishUpload'));
+    }
+
+    public function testEncryptedPartIsUploadedAsEncFile(): void
+    {
+        $this->makeCipherKeys();
+        $key     = new PartKey($this->key, $this->box);
+        $builder = $this->start(PartBuilder::DEFLATE_MAX_BYTES, $key);
+        $phases  = [];
+        do {
+            $done     = $builder->step(self::later());
+            $phases[] = $builder->state()['phase'];
+            if ($builder->state()['phase'] === PartBuilder::UPLOAD) {
+                $this->assertSame([], glob($this->dir . '/part/*.zip') ?: []);
+            }
+
+            $builder = PartBuilder::fromState($this->dir . '/part', self::SECRET, $this->storage, $builder->state(), $key);
+        } while (!$done);
+
+        $bytes = $this->storage->items[self::REMOTE . '.enc'];
+        file_put_contents($this->dir . '/got.enc', $bytes);
+        $this->assertContains(PartBuilder::ENCRYPT, $phases);
+        $this->assertStringStartsWith(PartFormat::MAGIC, $bytes);
+        $this->assertSame(['a.txt' => str_repeat('a', 300), 'sub/b.txt' => 'bee'], $this->unzip((string) file_get_contents($this->decryptFile($this->dir . '/got.enc', $this->dir . '/got.zip'))));
+        $this->assertSame(\strlen($bytes), $builder->result()['size']);
+        $this->assertSame(hash('sha256', $bytes), $builder->result()['sha256']);
+        $this->assertDirectoryDoesNotExist($this->dir . '/part');
     }
 
     public function testEntriesOverTheDeflateLimitAreStored(): void
@@ -132,14 +163,14 @@ final class PartBuilderTest extends TestCase
     /**
      * Starts a part over the test root.
      */
-    private function start(int $deflateMaxBytes = PartBuilder::DEFLATE_MAX_BYTES): PartBuilder
+    private function start(int $deflateMaxBytes = PartBuilder::DEFLATE_MAX_BYTES, ?PartKey $key = null): PartBuilder
     {
         $entries = [
             new ZipSourceEntry('a.txt', $this->dir . '/root/a.txt', 300, 0, false),
             new ZipSourceEntry('sub/b.txt', $this->dir . '/root/sub/b.txt', 3, 0, false),
         ];
 
-        return PartBuilder::start($this->dir . '/part', self::SECRET, $this->dir . '/root', $entries, true, $this->storage, self::REMOTE, $deflateMaxBytes);
+        return PartBuilder::start($this->dir . '/part', self::SECRET, $this->dir . '/root', $entries, true, $this->storage, $key === null ? self::REMOTE : self::REMOTE . '.enc', $deflateMaxBytes, $key);
     }
 
     /**
