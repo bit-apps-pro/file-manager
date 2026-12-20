@@ -15,6 +15,7 @@ use BitApps\FM\Backup\Job\BackupSite;
 use BitApps\FM\Backup\Job\SitePause;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
+use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
@@ -122,13 +123,29 @@ trait BackupJobFixture
     {
         $site = new BackupSite(
             new SiteSources($this->dir . '/site', $this->dir . '/site/wp-content', $this->dir . '/site/wp-content/uploads', null),
-            'example.com',
+            $this->siteFolderName(),
             [],
             new SitePause($this->dir . '/site', fn (): int => $this->now),
             ['siteUrl' => 'https://example.com', 'wordpress' => '7.2', 'php' => '8.4', 'plugin' => '7.1', 'tablePrefix' => 'wp_', 'dbCharset' => 'utf8mb4', 'dbCollate' => '']
         );
 
-        return new BackupRunner($this->store(), fn (DriveRecord $drive) => $this->storage, $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now);
+        return new BackupRunner($this->store(), fn (DriveRecord $drive): Storage => $this->driveStorage(), $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now);
+    }
+
+    /**
+     * Returns the storage of the test drive.
+     */
+    private function driveStorage(): Storage
+    {
+        return $this->storage;
+    }
+
+    /**
+     * Returns the site folder name on the drive.
+     */
+    private function siteFolderName(): string
+    {
+        return 'example.com';
     }
 
     /**

@@ -1,6 +1,6 @@
 # Bit File Manager developer hooks
 
-Six filters let a site owner change who can use the file manager, which folders they see and what they may do there, from a small PHP snippet (theme `functions.php`, a must-use plugin or a code snippets plugin). No plugin settings change is needed.
+Seven filters let a site owner change who can use the file manager, which folders they see and what they may do there, from a small PHP snippet (theme `functions.php`, a must-use plugin or a code snippets plugin). No plugin settings change is needed.
 
 | Filter | Decides |
 | --- | --- |
@@ -10,6 +10,7 @@ Six filters let a site owner change who can use the file manager, which folders 
 | [`bitapps_fm_file_access`](#bitapps_fm_file_access) | Per-file `read` / `write` / `locked` / `hidden` attributes |
 | [`bitapps_fm_toolbar_commands`](#bitapps_fm_toolbar_commands) | Which toolbar and context-menu buttons are shown |
 | [`bitapps_fm_can_manage_drives`](#bitapps_fm_can_manage_drives) | Who may manage cloud drives and use all of them in the admin File Manager |
+| [`bitapps_fm_backup_skip_paths`](#bitapps_fm_backup_skip_paths) | Which folders a full-site backup leaves out |
 
 Every filter can both grant and deny, and every filter receives the request context as its last argument.
 
@@ -222,6 +223,29 @@ add_filter( 'bitapps_fm_can_manage_drives', function () {
 `{id}` is the drive's number from the Drives screen. Check for the `bitfm-drive://` prefix before you treat a path as a local file: it is not a real file path, so `file_exists()` and similar calls do not work on it.
 
 The `bit-file-manager-backups` folder at the top of every drive is always hidden and locked. No filter runs for it, and no filter can show it.
+
+## Backups
+
+File Manager > Backups saves the whole site (database and files) to a connected drive. Only users with `manage_options` can use it, and it is not offered on a multisite network. No filter changes who may make backups: a backup holds the whole database, password hashes included.
+
+### bitapps_fm_backup_skip_paths
+
+```php
+apply_filters( 'bitapps_fm_backup_skip_paths', array $paths ): array
+```
+
+Returns more folders that every backup leaves out, next to the built-in list (caches, other backup plugins' folders and this plugin's private folders). Each entry is a folder path relative to the site folder, like `wp-content/uploads/videos`. A `*` matches inside one folder name only, so `wp-content/uploads/cache-*` skips `cache-a` but not a folder below it. Entries that are not strings are ignored.
+
+```php
+// Leave big video uploads and a staging copy out of every backup.
+add_filter( 'bitapps_fm_backup_skip_paths', function ( array $paths ) {
+    $paths[] = 'wp-content/uploads/videos';
+    $paths[] = 'staging';
+    return $paths;
+} );
+```
+
+The "Skip these files" setting on the Backups screen does the same for one site without code. There, a `*` also crosses `/`, so `*/node_modules` skips every `node_modules` folder.
 
 ## Complete example: a board-only archive
 

@@ -353,6 +353,9 @@ This plugin sends data to external services for certain features. Below is a sum
 
 = Unreleased =
 - New: S3-compatible cloud drives (AWS S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi, MinIO and others). Add a drive on File Manager > Drives, test it, and choose which roles, users and guests may use it and what they may do. Keys are stored encrypted.
+- New: Full-site backups to a drive on File Manager > Backups: the database and the files, saved in parts that work with normal hosting limits. The backup goes on in the background when the page is closed. List, download and delete backups from the same screen. Single sites only.
+- New: Backup abilities for the WordPress Abilities API (WordPress 6.9 and later), so AI tools that use MCP can list drives, create a backup, check its status, list backups and delete one.
+- New: `bitapps_fm_backup_skip_paths` filter adds folders that every backup leaves out.
 
 = 7.1 =
 - New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
