@@ -679,11 +679,7 @@ class PermissionsProvider
 
     public function isRequestForAdminArea()
     {
-        $action = '';
-
-        if (isset($_REQUEST['action'])) {
-            $action = sanitize_key($_REQUEST['action']);
-        }
+        $action = $this->requestAction();
 
         // The dashboard volume is rooted at the site root, so it must require the same
         // capability as the admin File Manager screen. A valid wp_rest nonce is held by
@@ -695,11 +691,7 @@ class PermissionsProvider
 
     public function isRequestForShortcode()
     {
-        $action = '';
-
-        if (isset($_REQUEST['action'])) {
-            $action = sanitize_key($_REQUEST['action']);
-        }
+        $action = $this->requestAction();
 
         return ConnectorActions::isFrontend($action);
     }
@@ -823,6 +815,14 @@ class PermissionsProvider
     protected function isRestRequest(): bool
     {
         return (bool) RequestType::is(RequestType::API);
+    }
+
+    /**
+     * Admin-ajax action of this request, read like wp-kit's router reads it, so route paths keep their "/".
+     */
+    private function requestAction(): string
+    {
+        return isset($_REQUEST['action']) ? sanitize_text_field(wp_unslash($_REQUEST['action'])) : '';
     }
 
     /**

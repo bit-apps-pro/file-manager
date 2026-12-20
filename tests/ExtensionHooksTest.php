@@ -156,7 +156,8 @@ class ExtensionHooksTest extends TestCase
         $_REQUEST['action'] = $action;
         WP_Mock::userFunction('wp_doing_ajax', ['return' => $ajax]);
         WP_Mock::userFunction('is_admin', ['return' => $admin]);
-        WP_Mock::userFunction('sanitize_key', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_unslash', ['return_arg' => 0]);
+        WP_Mock::userFunction('sanitize_text_field', ['return_arg' => 0]);
 
         $this->assertSame($expected, $this->realPermissions()->requestContext());
     }
@@ -559,7 +560,8 @@ class ExtensionHooksTest extends TestCase
     {
         $_REQUEST['action'] = $route;
         WP_Mock::userFunction('wp_doing_ajax', ['return' => true]);
-        WP_Mock::userFunction('sanitize_key', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_unslash', ['return_arg' => 0]);
+        WP_Mock::userFunction('sanitize_text_field', ['return_arg' => 0]);
         WP_Mock::userFunction('is_user_logged_in', ['return' => true]);
         WP_Mock::userFunction('current_user_can', ['return' => $isAdmin]);
         WP_Mock::userFunction('wp_json_encode', ['return' => static function ($data) {

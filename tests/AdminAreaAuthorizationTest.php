@@ -21,7 +21,8 @@ class AdminAreaAuthorizationTest extends TestCase
     protected function setUp(): void
     {
         WP_Mock::setUp();
-        WP_Mock::userFunction('sanitize_key', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_unslash', ['return_arg' => 0]);
+        WP_Mock::userFunction('sanitize_text_field', ['return_arg' => 0]);
         // Hooks::applyFilter($cap, $default) forwards to apply_filters; passthrough the default cap.
         WP_Mock::userFunction('apply_filters', ['return' => static fn($tag, $value) => $value]);
     }

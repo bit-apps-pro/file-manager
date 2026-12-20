@@ -46,7 +46,8 @@ final class ZipJobRoutesTest extends TestCase
         }
 
         WP_Mock::setUp();
-        WP_Mock::userFunction('sanitize_key', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_unslash', ['return_arg' => 0]);
+        WP_Mock::userFunction('sanitize_text_field', ['return_arg' => 0]);
         WP_Mock::userFunction('apply_filters', ['return' => static fn ($tag, $value) => $value]);
         WP_Mock::userFunction('is_user_logged_in', ['return' => true]);
         WP_Mock::userFunction('current_user_can', ['return' => true]);
@@ -62,10 +63,11 @@ final class ZipJobRoutesTest extends TestCase
         WP_Mock::tearDown();
     }
 
-    public function testRouteTwinsDifferOnlyByTheFrontendSuffix(): void
+    public function testZipJobRoutesLiveUnderZipJobAndTheirTwinUnderFront(): void
     {
-        $this->assertSame('zip_job_start', ConnectorActions::route(ConnectorActions::ZIP_JOB_START, false));
-        $this->assertSame('zip_job_start_front', ConnectorActions::route(ConnectorActions::ZIP_JOB_START, true));
+        $this->assertSame('zip-job/start', ConnectorActions::route(ConnectorActions::ZIP_JOB_START, false));
+        $this->assertSame('zip-job/front/start', ConnectorActions::route(ConnectorActions::ZIP_JOB_START, true));
+        $this->assertSame('connector', ConnectorActions::route(ConnectorActions::CONNECTOR, false));
         $this->assertSame('connector_front', ConnectorActions::route(ConnectorActions::CONNECTOR, true));
     }
 
@@ -76,7 +78,7 @@ final class ZipJobRoutesTest extends TestCase
     {
         $actions = [];
         foreach (self::ZIP_ROUTES as $route) {
-            $actions[$route] = ['bitapps_fm_' . $route, 'bitapps_fm_' . $route . '_front'];
+            $actions[$route] = ['bitapps_fm_' . $route, 'bitapps_fm_' . ConnectorActions::route($route, true)];
         }
 
         return $actions;
@@ -112,7 +114,7 @@ final class ZipJobRoutesTest extends TestCase
 
     public function testUnknownActionHasNoConnectorContext(): void
     {
-        $_REQUEST['action'] = 'bitapps_fm_zip_job_starts';
+        $_REQUEST['action'] = 'bitapps_fm_zip-job/starts';
 
         $this->assertFalse($this->permissions()->isRequestForAdminArea());
         $this->assertFalse($this->permissions()->isRequestForShortcode());
