@@ -23,9 +23,9 @@ class Config
 
     const DRIVER_PREFIX = 'BitAppsFm';
 
-    const VERSION = '7.0';
+    const VERSION = '7.0.1';
 
-    const VERSION_ID = 700;
+    const VERSION_ID = 701;
 
     const DB_VERSION = '1.0';
 

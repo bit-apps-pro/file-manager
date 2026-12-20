@@ -3,9 +3,9 @@
 Contributors: bitpressadmin, akaioum, aihimel
 Tags: file manager, wp file manager, wordpress file manager, files, ftp
 Requires at least: 5.0
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 7.0
+Stable tag: 7.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -350,6 +350,10 @@ This plugin sends data to external services for certain features. Below is a sum
 * Privacy: https://pixoeditor.com/privacy-policy/
 
 == Changelog ==
+
+= 7.0.1 =
+- Chore: Tested with WordPress 7.2.
+- Fix: The plugin always loads its own startup files. Before, WP-CLI run from another plugin's folder could load that plugin's file instead, and activation did nothing.
 
 = 7.0 =
 - New: Developer filters to restrict or extend the file manager from a snippet, e.g. a members-only folder. Each one can grant or deny and receives the request context (`frontend` or `admin`). See the FAQ.
