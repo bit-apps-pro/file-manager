@@ -17,6 +17,7 @@ use BitApps\FM\Providers\FileManager\FileManagerProvider;
 use BitApps\FM\Providers\FileManager\FileRoot;
 use BitApps\FM\Providers\FileManager\FinderSessionFactory;
 use BitApps\FM\Providers\FileManager\Options;
+use BitApps\FM\Providers\FileManager\Zip\ZipDownloadJobs;
 use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
 
 use Exception;
@@ -58,6 +59,7 @@ final class FileManagerController
     {
         $finderOptions = new Options(Config::isDev() ?? false);
         $finderOptions->setSession(FinderSessionFactory::create());
+        $finderOptions->setMaxArcFilesSize(ZipDownloadJobs::maxZipBytes());
 
         $finderOptions->setBind(
             'put.pre',

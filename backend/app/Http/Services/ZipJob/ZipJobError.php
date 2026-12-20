@@ -99,7 +99,9 @@ final class ZipJobError
     {
         $reason  = $exception->reason();
         $message = $exception->getMessage();
-        if ($reason !== ZipSourceException::NO_PERMISSION || $message === $reason) {
+        if ($reason === ZipSourceException::TOO_LARGE) {
+            $message = self::tooLargeMessage($exception->limitBytes());
+        } elseif ($reason !== ZipSourceException::NO_PERMISSION || $message === $reason) {
             $message = self::sourceMessage($reason);
         }
 
@@ -126,9 +128,24 @@ final class ZipJobError
             ZipSourceException::NO_PERMISSION => __("You don't have permission to download these files.", 'file-manager'),
             ZipSourceException::MIXED_VOLUMES => __('Please select files from one storage only.', 'file-manager'),
             ZipSourceException::NOT_FOUND     => __('Some selected files no longer exist or cannot be read.', 'file-manager'),
-            ZipSourceException::TOO_LARGE     => __('The selected files are bigger than the allowed zip download size.', 'file-manager'),
             default                           => self::failedMessage(),
         };
+    }
+
+    /**
+     * Returns the message for a selection over the size limit, naming the limit when it is known.
+     */
+    private static function tooLargeMessage(int $limitBytes): string
+    {
+        if ($limitBytes <= 0) {
+            return __('The selected files are larger than the zip download limit. An administrator can change the limit in Settings.', 'file-manager');
+        }
+
+        return \sprintf(
+            // translators: %s: size limit, for example "2 GB"
+            __('The selected files are larger than the zip download limit (%s). An administrator can change the limit in Settings.', 'file-manager'),
+            size_format($limitBytes)
+        );
     }
 
     /**

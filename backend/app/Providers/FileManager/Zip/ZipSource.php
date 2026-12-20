@@ -142,7 +142,7 @@ final class ZipSource implements IteratorAggregate
         ++$this->entryCount;
         $this->totalBytes += $entry->size();
         if ($this->maxBytes > 0 && $this->totalBytes > $this->maxBytes) {
-            throw new ZipSourceException(ZipSourceException::TOO_LARGE);
+            throw ZipSourceException::tooLarge($this->maxBytes);
         }
 
         return $entry;

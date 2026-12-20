@@ -38,6 +38,8 @@ final class ZipSourceException extends RuntimeException
 
     private string $reason;
 
+    private int $limitBytes = ZipSizeLimit::NO_LIMIT;
+
     /**
      * Creates the exception for one of the reason constants.
      */
@@ -45,6 +47,25 @@ final class ZipSourceException extends RuntimeException
     {
         parent::__construct($message !== '' ? $message : $reason);
         $this->reason = $reason;
+    }
+
+    /**
+     * Creates the TOO_LARGE exception for the size limit that was passed.
+     */
+    public static function tooLarge(int $limitBytes): self
+    {
+        $exception             = new self(self::TOO_LARGE);
+        $exception->limitBytes = $limitBytes;
+
+        return $exception;
+    }
+
+    /**
+     * Returns the size limit in bytes for TOO_LARGE; 0 when not known.
+     */
+    public function limitBytes(): int
+    {
+        return $this->limitBytes;
     }
 
     /**

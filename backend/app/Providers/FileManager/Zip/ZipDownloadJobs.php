@@ -3,6 +3,7 @@
 namespace BitApps\FM\Providers\FileManager\Zip;
 
 use BitApps\FM\Http\Services\LogService;
+use BitApps\FM\Plugin;
 use BitApps\FM\Providers\FileManager\LocalFileSystemDriver;
 
 \defined('ABSPATH') || exit();
@@ -20,8 +21,6 @@ final class ZipDownloadJobs
     public const LOG_FINISH = 'zipjob.finish';
 
     public const LOG_FAIL = 'zipjob.fail';
-
-    public const NO_SIZE_LIMIT = 0;
 
     private const MAX_LOGGED_FILES = 300;
 
@@ -67,11 +66,11 @@ final class ZipDownloadJobs
     }
 
     /**
-     * Returns the total size limit for a new zip in bytes; the one place the "max zip download size" setting plugs in.
+     * Returns the total size limit for a new zip in bytes (0 = no limit), from the "Max zip download size" setting.
      */
     public static function maxZipBytes(): int
     {
-        return self::NO_SIZE_LIMIT;
+        return Plugin::instance()->preferences()->zipSizeLimitBytes();
     }
 
     /**

@@ -82,8 +82,8 @@ class Options
     private $_connectionFlagsPath;
 
     /**
-     * Max allowed archive files size (0 - no limit)
-     * Default value: 0
+     * Max allowed archive files size in bytes (0 - no limit), given to every volume
+     * Default value: not set (elFinder's volume default, 2G)
      *
      * @var int
      */
@@ -204,6 +204,16 @@ class Options
         return $this;
     }
 
+    /**
+     * Sets the archive size limit in bytes (0 = no limit) for zipdl, archive and extract on every volume.
+     */
+    public function setMaxArcFilesSize(int $bytes): self
+    {
+        $this->_maxArcFilesSize = $bytes;
+
+        return $this;
+    }
+
     public function setCommonTempPath($path)
     {
         $this->_commonTempPath = $path;
@@ -224,7 +234,7 @@ class Options
 
         if (isset($this->_roots)) {
             foreach ($this->_roots as $root) {
-                $roots[] = $root->getOptions();
+                $roots[] = $this->withArchiveLimit($root->getOptions());
             }
         }
 
@@ -267,10 +277,6 @@ class Options
             $options['connectionFlagsPath'] = $this->_connectionFlagsPath;
         }
 
-        if (isset($this->_maxArcFilesSize)) {
-            $options['maxArcFilesSize'] = $this->_maxArcFilesSize;
-        }
-
         if (isset($this->_optionsNetVolumes)) {
             $options['optionsNetVolumes'] = $this->_optionsNetVolumes;
         }
@@ -302,5 +308,18 @@ class Options
         }
 
         return $options;
+    }
+
+    /**
+     * Adds the archive size limit to one volume's options when it is set.
+     */
+    private function withArchiveLimit(array $rootOptions): array
+    {
+        // Per volume: elFinder's main option is ignored when 0, so it could not lift the volume default of 2G.
+        if (isset($this->_maxArcFilesSize)) {
+            $rootOptions['maxArcFilesSize'] = $this->_maxArcFilesSize;
+        }
+
+        return $rootOptions;
     }
 }

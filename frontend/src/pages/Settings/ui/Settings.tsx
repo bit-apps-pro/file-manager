@@ -5,7 +5,9 @@ import { resolveNotification } from '@common/notificationInstance'
 import useFetchSettings from '@pages/Settings/data/useFetchSettings'
 import useUpdateSettings from '@pages/Settings/data/useUpdateSettings'
 import { type SettingsType } from '@pages/Settings/settingsTypes'
-import { Button, Card, Form, Input, Select, Space, Switch } from 'antd'
+import { Button, Card, Form, Input, InputNumber, Select, Space, Switch } from 'antd'
+
+const MAX_ZIP_SIZE_LIMIT_MB = 1048576
 
 export default function Settings() {
   const { useForm } = Form
@@ -203,6 +205,16 @@ export default function Settings() {
             tooltip={__("Clear history's(elFinder) on reload(not browser)")}
           >
             <Switch />
+          </Form.Item>
+          <Form.Item
+            label={__('Max zip download size')}
+            name="zip_size_limit_mb"
+            extra={__(
+              'Largest total size of files in one zip download. 0 means no limit. Large zips need free disk space on the server.'
+            )}
+            rules={[{ required: true, message: __('Max zip download size is required') }]}
+          >
+            <InputNumber min={0} max={MAX_ZIP_SIZE_LIMIT_MB} precision={0} suffix="MB" />
           </Form.Item>
           <Form.Item label={__('Default View Type')} name="default_view_type">
             <Select>

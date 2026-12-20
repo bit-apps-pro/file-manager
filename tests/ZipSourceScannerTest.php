@@ -236,8 +236,13 @@ final class ZipSourceScannerTest extends TestCase
     {
         $source = $this->scanner()->scan([$this->hash('docs')], 5);
 
-        $this->expectExceptionObject(new ZipSourceException(ZipSourceException::TOO_LARGE));
-        iterator_to_array($source, false);
+        try {
+            iterator_to_array($source, false);
+            $this->fail('The walk must stop above the size limit.');
+        } catch (ZipSourceException $e) {
+            $this->assertSame(ZipSourceException::TOO_LARGE, $e->reason());
+            $this->assertSame(5, $e->limitBytes());
+        }
     }
 
     public function testWalkLeavesNoStatCacheAndRestoresMimeDetection(): void

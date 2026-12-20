@@ -89,7 +89,6 @@ final class ZipDownloadJobsTest extends ZipJobTestCase
 
         $this->assertSame([['l1_YQ', 'l1_YQ'], 5000], $seen);
         $this->assertSame(['l1_YQ'], $record->targets());
-        $this->assertSame(ZipDownloadJobs::NO_SIZE_LIMIT, ZipDownloadJobs::maxZipBytes());
     }
 
     public function testOneTargetNamesTheZip(): void
