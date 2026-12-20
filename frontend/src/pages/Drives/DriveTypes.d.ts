@@ -37,11 +37,18 @@ export interface DriveService {
   label: string
 }
 
+export interface DriveUser {
+  ID: number
+  display_name: string
+  user_login: string
+}
+
 export interface FetchDrivesType {
   drives: Drive[]
   services: DriveService[]
   roles: string[]
   commands: string[]
+  users: DriveUser[]
 }
 
 export interface DriveTestPayload {

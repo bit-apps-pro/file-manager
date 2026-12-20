@@ -18,6 +18,7 @@ use BitApps\FM\Http\Requests\Drives\DriveListRequest;
 use BitApps\FM\Http\Requests\Drives\DriveSaveRequest;
 use BitApps\FM\Http\Requests\Drives\DriveTestRequest;
 use BitApps\FM\Http\Requests\Drives\DriveToggleRequest;
+use BitApps\FM\Http\Requests\Drives\DriveUsersRequest;
 use BitApps\FM\Plugin;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Request\Request;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Response;
@@ -34,6 +35,10 @@ final class DriveController
 
     private const HTTP_NOT_FOUND = 404;
 
+    private const USER_FIELDS = ['ID', 'display_name', 'user_login'];
+
+    private const USER_SEARCH_LIMIT = 20;
+
     private DriveManager $drives;
 
     /**
@@ -45,18 +50,35 @@ final class DriveController
     }
 
     /**
-     * Returns every drive with the services, roles and commands the screen offers.
+     * Returns every drive with the services, roles and commands the screen offers, and the names of users in access rules.
      */
     public function get(DriveListRequest $request)
     {
         $permissions = Plugin::instance()->permissions();
+        $drives      = $this->drives->all();
 
         return Response::success([
-            'drives'   => array_map(static fn (DriveRecord $drive): array => $drive->toPublicArray(), $this->drives->all()),
+            'drives'   => array_map(static fn (DriveRecord $drive): array => $drive->toPublicArray(), $drives),
             'services' => array_map(static fn (string $id): array => ['id' => $id, 'label' => DriveService::label($id)], DriveService::all()),
             'roles'    => array_values($permissions->allRoles()),
             'commands' => array_values($permissions->allCommands()),
+            'users'    => self::namedUsers($drives),
         ]);
+    }
+
+    /**
+     * Finds users by login, name or email for the access screen; at most 20.
+     */
+    public function users(DriveUsersRequest $request)
+    {
+        $found = get_users([
+            'search'         => '*' . (string) $request->input('search', '') . '*',
+            'search_columns' => ['user_login', 'display_name', 'user_email'],
+            'number'         => self::USER_SEARCH_LIMIT,
+            'fields'         => self::USER_FIELDS,
+        ]);
+
+        return Response::success(['users' => self::userSummaries($found)]);
     }
 
     /**
@@ -133,6 +155,37 @@ final class DriveController
         $id = $request->input('id');
 
         return $id === null || $id === '' ? null : (int) $id;
+    }
+
+    /**
+     * Returns id, name and login of every user named in the drives' access rules.
+     *
+     * @param DriveRecord[] $drives
+     */
+    private static function namedUsers(array $drives): array
+    {
+        $ids = [];
+        foreach ($drives as $drive) {
+            $ids = array_merge($ids, array_map('intval', array_keys((array) ($drive->access()['users'] ?? []))));
+        }
+
+        $ids = array_values(array_unique($ids));
+
+        return $ids === [] ? [] : self::userSummaries(get_users(['include' => $ids, 'fields' => self::USER_FIELDS]));
+    }
+
+    /**
+     * Returns the users as plain arrays of id, display name and login.
+     *
+     * @param object[] $users
+     */
+    private static function userSummaries(array $users): array
+    {
+        return array_map(static fn (object $user): array => [
+            'ID'           => (int) $user->ID,
+            'display_name' => (string) $user->display_name,
+            'user_login'   => (string) $user->user_login,
+        ], $users);
     }
 
     /**

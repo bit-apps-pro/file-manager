@@ -10,6 +10,7 @@ import useToggleDrive from '@pages/Drives/data/useToggleDrive'
 import { Button, Card, Drawer, Popconfirm, Space, Switch, Table, Tag, Typography } from 'antd'
 import { type ColumnsType } from 'antd/es/table'
 
+import DriveAccess from './DriveAccess'
 import DriveForm from './DriveForm'
 
 const STATUS_TAGS: Record<DriveStatus, { color: string; label: string }> = {
@@ -20,6 +21,9 @@ const STATUS_TAGS: Record<DriveStatus, { color: string; label: string }> = {
 }
 
 const NOT_CONNECTED: DriveStatus[] = ['error', 'needs_reconnect']
+
+/** What the side panel shows: the add/edit form (no drive = a new one) or a drive's access rules. */
+type Panel = { kind: 'form'; drive?: Drive } | { kind: 'access'; drive: Drive }
 
 /** Counts the rules in a group that grant at least one command. */
 function grantingRules(rules: Record<string, string[]> | undefined): number {
@@ -39,6 +43,15 @@ function usedBy(access: DriveAccessRules): string {
   return parts.length > 0 ? parts.join(', ') : __('Admins only')
 }
 
+/** Returns the title of the side panel. */
+function panelTitle(panel: Panel | null): string {
+  if (panel?.kind === 'access') {
+    return sprintf(__('Who can use %s'), panel.drive.name)
+  }
+
+  return panel?.drive ? __('Edit drive') : __('Add drive')
+}
+
 /** Shows a success notice, or the server's error message. */
 function notify(response: Response<unknown>, success: string) {
   if (response.code === 'SUCCESS') {
@@ -52,16 +65,11 @@ function notify(response: Response<unknown>, success: string) {
 
 /** The drives screen: every connected cloud storage, with add, edit, on/off and remove. */
 export default function Drives() {
-  const { drives, services, isLoading } = useFetchDrives()
+  const { drives, services, roles, commands, isLoading } = useFetchDrives()
   const { toggleDrive, isToggling } = useToggleDrive()
   const { deleteDrive, isDeleting } = useDeleteDrive()
-  const [editing, setEditing] = useState<Drive | undefined>()
-  const [isFormOpen, setIsFormOpen] = useState(false)
-
-  const openForm = (drive?: Drive) => {
-    setEditing(drive)
-    setIsFormOpen(true)
-  }
+  const [panel, setPanel] = useState<Panel | null>(null)
+  const closePanel = () => setPanel(null)
 
   const handleToggle = (drive: Drive, enabled: boolean) =>
     toggleDrive({ id: drive.id, enabled }).then(response => {
@@ -104,8 +112,11 @@ export default function Drives() {
       key: 'actions',
       render: (_value, drive) => (
         <Space>
-          <Button size="small" onClick={() => openForm(drive)}>
+          <Button size="small" onClick={() => setPanel({ kind: 'form', drive })}>
             {__('Edit')}
+          </Button>
+          <Button size="small" onClick={() => setPanel({ kind: 'access', drive })}>
+            {__('Access')}
           </Button>
           <Switch
             size="small"
@@ -134,7 +145,7 @@ export default function Drives() {
     <Card
       title={__('Drives')}
       extra={
-        <Button type="primary" onClick={() => openForm()}>
+        <Button type="primary" onClick={() => setPanel({ kind: 'form' })}>
           {__('Add drive')}
         </Button>
       }
@@ -144,18 +155,22 @@ export default function Drives() {
         {__('Connect cloud storage and use it like a folder in the file manager.')}
       </Typography.Paragraph>
       <Table rowKey="id" loading={isLoading} dataSource={drives} columns={columns} pagination={false} />
-      <Drawer
-        open={isFormOpen}
-        onClose={() => setIsFormOpen(false)}
-        title={editing ? __('Edit drive') : __('Add drive')}
-        size="large"
-      >
-        {isFormOpen && (
+      <Drawer open={panel !== null} onClose={closePanel} title={panelTitle(panel)} size="large">
+        {panel?.kind === 'form' && (
           <DriveForm
-            key={editing?.id ?? 'new'}
-            drive={editing}
+            key={panel.drive?.id ?? 'new'}
+            drive={panel.drive}
             services={services}
-            onDone={() => setIsFormOpen(false)}
+            onDone={closePanel}
+          />
+        )}
+        {panel?.kind === 'access' && (
+          <DriveAccess
+            key={panel.drive.id}
+            drive={panel.drive}
+            roles={roles}
+            commands={commands}
+            onClose={closePanel}
           />
         )}
       </Drawer>

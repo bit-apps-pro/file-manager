@@ -36,6 +36,7 @@ Route::group(
         Route::post('drives/save', [DriveController::class, 'save']);
         Route::post('drives/toggle', [DriveController::class, 'toggle']);
         Route::post('drives/delete', [DriveController::class, 'delete']);
+        Route::get('drives/users', [DriveController::class, 'users']);
 
         Route::post('telemetry/tryplugin', [TelemetryPopupController::class, 'tryPlugin']);
         Route::post('telemetry_permission_handle', [TelemetryPopupController::class, 'handleTelemetryPermission'])->middleware('cap:can_access_fm_home');

@@ -63,6 +63,9 @@ vi.mock('@pages/Drives/data/useDeleteDrive', () => ({
 vi.mock('@pages/Drives/data/useTestDrive', () => ({
   default: () => ({ testDrive: vi.fn(), isTesting: false })
 }))
+vi.mock('@pages/Drives/data/useSearchDriveUsers', () => ({
+  default: () => ({ users: [], isFetching: false })
+}))
 vi.mock('@pages/Drives/data/useSaveDrive', () => ({
   default: () => ({ saveDrive: vi.fn(), isSaving: false })
 }))

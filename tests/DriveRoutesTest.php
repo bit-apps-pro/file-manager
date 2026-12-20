@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests;
 
 use BitApps\FM\Drive\DriveManager;
+use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\StorageFactory;
@@ -14,6 +15,7 @@ use BitApps\FM\Http\Requests\Drives\DriveListRequest;
 use BitApps\FM\Http\Requests\Drives\DriveSaveRequest;
 use BitApps\FM\Http\Requests\Drives\DriveTestRequest;
 use BitApps\FM\Http\Requests\Drives\DriveToggleRequest;
+use BitApps\FM\Http\Requests\Drives\DriveUsersRequest;
 use BitApps\FM\Plugin;
 use BitApps\FM\Providers\PermissionsProvider;
 use BitApps\FM\Tests\Drive\FakeHttpTransport;
@@ -82,6 +84,7 @@ class DriveRoutesTest extends TestCase
             'save'   => [DriveSaveRequest::class],
             'toggle' => [DriveToggleRequest::class],
             'delete' => [DriveDeleteRequest::class],
+            'users'  => [DriveUsersRequest::class],
         ];
     }
 
@@ -171,6 +174,41 @@ class DriveRoutesTest extends TestCase
         $this->assertStringContainsString('"secretsSaved":true', $listed);
         $this->assertSame(['id' => $id], Response::getData());
         $this->assertSame([], $this->records->all());
+    }
+
+    public function testGetNamesTheUsersInAccessRules(): void
+    {
+        $this->records->save(new DriveRecord(null, 'D', 's3', 'connected', self::SETTINGS, '', ['users' => ['4' => ['download']]], 1));
+        WP_Mock::userFunction('get_users', [
+            'args'   => [['include' => [4], 'fields' => ['ID', 'display_name', 'user_login']]],
+            'return' => [(object) ['ID' => '4', 'display_name' => 'Ann', 'user_login' => 'ann']],
+        ]);
+
+        $this->controller()->get(self::request(DriveListRequest::class, []));
+
+        $this->assertSame([['ID' => 4, 'display_name' => 'Ann', 'user_login' => 'ann']], Response::getData()['users']);
+    }
+
+    public function testGetLooksUpNoUsersWithoutUserRules(): void
+    {
+        $this->records->save(new DriveRecord(null, 'D', 's3', 'connected', self::SETTINGS, '', ['roles' => ['editor' => ['download']]], 1));
+        WP_Mock::userFunction('get_users', ['times' => 0]);
+
+        $this->controller()->get(self::request(DriveListRequest::class, []));
+
+        $this->assertSame([], Response::getData()['users']);
+    }
+
+    public function testUsersRouteFindsUsersByText(): void
+    {
+        WP_Mock::userFunction('get_users', [
+            'args'   => [['search' => '*an*', 'search_columns' => ['user_login', 'display_name', 'user_email'], 'number' => 20, 'fields' => ['ID', 'display_name', 'user_login']]],
+            'return' => [(object) ['ID' => '4', 'display_name' => 'Ann', 'user_login' => 'ann']],
+        ]);
+
+        $this->controller()->users(self::request(DriveUsersRequest::class, ['search' => 'an']));
+
+        $this->assertSame(['users' => [['ID' => 4, 'display_name' => 'Ann', 'user_login' => 'ann']]], Response::getData());
     }
 
     private function saveRequest(array $settings = [], array $access = []): DriveSaveRequest
