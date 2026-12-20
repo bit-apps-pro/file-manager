@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup;
 
+use BitApps\FM\Backup\Database\DuplicateRow;
 use BitApps\FM\Backup\Database\WpDatabaseReader;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -180,6 +181,95 @@ final class WpDatabaseReaderTest extends TestCase
         } catch (RuntimeException $e) {
             $this->assertSame("SET time_zone = 'SYSTEM'", end($this->wpdb->queries));
         }
+    }
+
+    public function testRenameTablesIsOneStatement(): void
+    {
+        $this->reader()->renameTables(['wp_posts' => 'bfmo1a2b_000001', 'bfmn1a2b_000001' => 'wp_posts']);
+
+        $this->assertSame(['RENAME TABLE `wp_posts` TO `bfmo1a2b_000001`, `bfmn1a2b_000001` TO `wp_posts`'], $this->wpdb->queries);
+    }
+
+    public function testCopyOptionRowsUsesAnEscapedLikePattern(): void
+    {
+        $this->reader()->copyOptionRows('wp_options', 'bfmn1a2b_000003', 'bitapps_fm_');
+
+        $this->assertSame([
+            'START TRANSACTION',
+            "DELETE FROM `bfmn1a2b_000003` WHERE `option_name` LIKE 'bitapps\\\\_fm\\\\_%'",
+            "INSERT INTO `bfmn1a2b_000003` (`option_name`, `option_value`, `autoload`) SELECT `option_name`, `option_value`, `autoload` FROM `wp_options` WHERE `option_name` LIKE 'bitapps\\\\_fm\\\\_%'",
+            'COMMIT',
+        ], $this->wpdb->queries);
+    }
+
+    public function testExecuteThrowsTheDatabaseError(): void
+    {
+        $this->wpdb->error = 'Table full';
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('Table full');
+
+        $this->reader()->execute('INSERT INTO `bfmn1a2b_000001` (`id`) VALUES (1)');
+    }
+
+    public function testDuplicateEntryIsADuplicateRow(): void
+    {
+        $this->wpdb->error = "Duplicate entry '1' for key 'PRIMARY'";
+
+        $this->expectException(DuplicateRow::class);
+
+        $this->reader()->execute('INSERT INTO `bfmn1a2b_000001` (`id`) VALUES (1)');
+    }
+
+    public function testTransactionRollsBackOnError(): void
+    {
+        try {
+            $this->reader()->transaction(static function (): void {
+                throw new RuntimeException('stop');
+            });
+            $this->fail('The error was swallowed.');
+        } catch (RuntimeException $e) {
+            $this->assertSame(['START TRANSACTION', 'ROLLBACK'], $this->wpdb->queries);
+        }
+    }
+
+    public function testDropTablesDropsViewsAsViews(): void
+    {
+        $this->wpdb->answers['SHOW FULL TABLES WHERE'] = [['bfmn1a2b_000002', 'VIEW']];
+
+        $this->reader()->dropTables(['bfmn1a2b_000001', 'bfmn1a2b_000002']);
+
+        $this->assertSame(['DROP VIEW IF EXISTS `bfmn1a2b_000002`', 'DROP TABLE IF EXISTS `bfmn1a2b_000001`'], \array_slice($this->wpdb->queries, 1));
+    }
+
+    public function testTableNamesUseAnEscapedLikePattern(): void
+    {
+        $this->wpdb->answers['SHOW TABLES LIKE'] = [['bfmn1a2b_000001']];
+
+        $this->assertSame(['bfmn1a2b_000001'], $this->reader()->tableNames('bfmn1a2b_'));
+        $this->assertSame("SHOW TABLES LIKE 'bfmn1a2b\\\\_%'", $this->wpdb->queries[0]);
+    }
+
+    public function testMaxPacketBytesIsReadFromTheServer(): void
+    {
+        $this->wpdb->answers['SELECT @@max_allowed_packet'] = [['16777216']];
+
+        $this->assertSame(16777216, $this->reader()->maxPacketBytes());
+    }
+
+    public function testActivePluginsRowIsReadAndSaved(): void
+    {
+        $this->wpdb->answers['SELECT `option_value`'] = [['a:0:{}']];
+
+        $this->assertSame('a:0:{}', $this->reader()->optionValue('bfmn1a2b_000003', 'active_plugins'));
+        $this->reader()->saveOptionValue('bfmn1a2b_000003', 'active_plugins', 'a:1:{}');
+        $this->reader()->deleteOption('bfmn1a2b_000003', 'cron');
+
+        $this->assertSame([
+            "SELECT `option_value` FROM `bfmn1a2b_000003` WHERE `option_name` = 'active_plugins'",
+            "INSERT INTO `bfmn1a2b_000003` (`option_name`, `option_value`, `autoload`) VALUES ('active_plugins', 'a:1:{}', 'yes') ON DUPLICATE KEY UPDATE `option_value` = 'a:1:{}'",
+            "DELETE FROM `bfmn1a2b_000003` WHERE `option_name` = 'cron'",
+        ], $this->wpdb->queries);
     }
 
     private function reader(): WpDatabaseReader

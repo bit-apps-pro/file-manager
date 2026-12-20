@@ -106,6 +106,14 @@ final class SqlStatement
     }
 
     /**
+     * Returns the statement text, without its ";\n".
+     */
+    public function sql(): string
+    {
+        return $this->sql;
+    }
+
+    /**
      * Returns the table or view name, or null for SET.
      */
     public function table(): ?string

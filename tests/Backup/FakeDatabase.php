@@ -5,14 +5,37 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\Database\DatabaseReader;
-
+use BitApps\FM\Backup\Database\DatabaseWriter;
+use BitApps\FM\Backup\Database\DuplicateRow;
 use RuntimeException;
 
 /**
- * A database kept in arrays, recording row queries, for exporter tests.
+ * A database kept in arrays, recording row queries and written statements, for exporter and importer tests.
  */
-final class FakeDatabase implements DatabaseReader
+final class FakeDatabase implements DatabaseReader, DatabaseWriter
 {
+    /**
+     * @var string[] every statement run through the writer, with START TRANSACTION, COMMIT and ROLLBACK
+     */
+    public array $statements = [];
+
+    /**
+     * @var string[] statements that fail as a duplicate row
+     */
+    public array $duplicates = [];
+
+    public int $maxPacket = 16777216;
+
+    /**
+     * @var array<string, array<string, string>> option rows by table, then by name
+     */
+    public array $options = [];
+
+    /**
+     * @var array<int, array{0: string, 1: string, 2: string}>
+     */
+    public array $copiedOptions = [];
+
     /**
      * @var array<string, array{type: string, create: string, columns: array, key: ?string, order: string[], rows: array}>
      */
@@ -163,6 +186,74 @@ final class FakeDatabase implements DatabaseReader
     public function estimatedBytes(): int
     {
         return 1000;
+    }
+
+    public function execute(string $sql): void
+    {
+        $this->statements[] = $sql;
+        if (\in_array($sql, $this->duplicates, true)) {
+            throw new DuplicateRow('Duplicate entry');
+        }
+    }
+
+    public function transaction(callable $work): void
+    {
+        $this->statements[] = 'START TRANSACTION';
+
+        try {
+            $work();
+        } catch (RuntimeException $e) {
+            $this->statements[] = 'ROLLBACK';
+
+            throw $e;
+        }
+
+        $this->statements[] = 'COMMIT';
+    }
+
+    public function renameTables(array $fromTo): void
+    {
+        foreach ($fromTo as $from => $to) {
+            $this->objects[$to] = $this->objects[$from];
+            unset($this->objects[$from]);
+        }
+    }
+
+    public function dropTables(array $names): void
+    {
+        foreach ($names as $name) {
+            unset($this->objects[$name]);
+        }
+    }
+
+    public function tableNames(string $likePrefix): array
+    {
+        return array_values(array_filter(array_keys($this->objects), static fn (string $name): bool => strncmp($name, $likePrefix, \strlen($likePrefix)) === 0));
+    }
+
+    public function copyOptionRows(string $fromTable, string $toTable, string $namePrefix): void
+    {
+        $this->copiedOptions[] = [$fromTable, $toTable, $namePrefix];
+    }
+
+    public function maxPacketBytes(): int
+    {
+        return $this->maxPacket;
+    }
+
+    public function optionValue(string $table, string $name): ?string
+    {
+        return $this->options[$table][$name] ?? null;
+    }
+
+    public function saveOptionValue(string $table, string $name, string $value): void
+    {
+        $this->options[$table][$name] = $value;
+    }
+
+    public function deleteOption(string $table, string $name): void
+    {
+        unset($this->options[$table][$name]);
     }
 
     /**
