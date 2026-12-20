@@ -4,6 +4,12 @@ if (!\defined('ABSPATH')) {exit;}
 $i18n_strings = array(
     '404' => __('404', 'file-manager'),
 
+    'The zip could not be created. Please try again.' => __('The zip could not be created. Please try again.', 'file-manager'),
+
+    'Preparing the zip download' => __('Preparing the zip download', 'file-manager'),
+
+    'Preparing %s' => __('Preparing %s', 'file-manager'),
+
     'Lost In Space' => __('Lost In Space', 'file-manager'),
 
     'Redirecting Home in' => __('Redirecting Home in', 'file-manager'),
@@ -26,7 +32,11 @@ $i18n_strings = array(
 
     'Details' => __('Details', 'file-manager'),
 
+    'Storage' => __('Storage', 'file-manager'),
+
     'Created' => __('Created', 'file-manager'),
+
+    'Local' => __('Local', 'file-manager'),
 
     'User permission deleted' => __('User permission deleted', 'file-manager'),
 
@@ -140,6 +150,12 @@ $i18n_strings = array(
 
     'Clear history\'s(elFinder) on reload(not browser)' => __('Clear history\'s(elFinder) on reload(not browser)', 'file-manager'),
 
+    'Max zip download size' => __('Max zip download size', 'file-manager'),
+
+    'Largest total size of files in one zip download. 0 means no limit. Create archive, Extract and guest downloads never go above 2 GB. Large zips need free disk space on the server.' => __('Largest total size of files in one zip download. 0 means no limit. Create archive, Extract and guest downloads never go above 2 GB. Large zips need free disk space on the server.', 'file-manager'),
+
+    'Max zip download size is required' => __('Max zip download size is required', 'file-manager'),
+
     'Default View Type' => __('Default View Type', 'file-manager'),
 
     'If this is enabled then, Link and path will be shown in file, folder info.' => __('If this is enabled then, Link and path will be shown in file, folder info.', 'file-manager'),
@@ -148,6 +164,12 @@ $i18n_strings = array(
 
     'We actively provide support through Email and Live Chat.' => __('We actively provide support through Email and Live Chat.', 'file-manager'),
 
-    'Chat here' => __('Chat here', 'file-manager')
+    'Chat here' => __('Chat here', 'file-manager'),
+
+    'Temp folder' => __('Temp folder', 'file-manager'),
+
+    'writable' => __('writable', 'file-manager'),
+
+    'not writable' => __('not writable', 'file-manager')
 );
 /* THIS IS THE END OF THE GENERATED FILE */

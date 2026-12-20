@@ -5,7 +5,7 @@ Tags: file manager, wp file manager, wordpress file manager, files, ftp
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 7.0.1
+Stable tag: 7.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -354,10 +354,10 @@ This plugin sends data to external services for certain features. Below is a sum
 = 7.1 =
 - New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
 - New: Settings has a "Max zip download size" option for folder zip downloads.
-- Fix: The temp folder is created again when it is missing, so extracting a zip into a new folder works.
-- Fix: Downloading a folder as a zip works again on sites without HTTPS.
 - New: System Information shows the temp folder path and if it is writable.
 - Improvement: The Logs page shows a short storage name, like "Storage: Local", in place of the full code class name.
+- Fix: The temp folder is created again when it is missing, so extracting a zip into a new folder works.
+- Fix: Downloading a folder as a zip works again on sites without HTTPS.
 - Security: The plugin's temp folder is always hidden and locked in the file manager, even when hidden files are shown.
 
 = 7.0.1 =
