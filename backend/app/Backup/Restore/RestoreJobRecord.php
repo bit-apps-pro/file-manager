@@ -251,6 +251,14 @@ final class RestoreJobRecord
     }
 
     /**
+     * Returns the message for the admin ('' when there is none).
+     */
+    public function message(): string
+    {
+        return $this->message;
+    }
+
+    /**
      * Returns the safety backup ID ('' when none was taken).
      */
     public function safetyBackupId(): string

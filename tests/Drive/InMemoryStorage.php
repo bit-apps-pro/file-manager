@@ -29,6 +29,8 @@ final class InMemoryStorage implements Storage
 
     public ?Throwable $uploadPartError = null;
 
+    public ?StorageException $downloadRangeError = null;
+
     public ?string $linkBase = null;
 
     /**
@@ -111,6 +113,12 @@ final class InMemoryStorage implements Storage
     public function downloadRange(string $path, int $offset, int $length, string $localFile): void
     {
         $this->count('downloadRange');
+        if ($this->downloadRangeError !== null) {
+            $error                    = $this->downloadRangeError;
+            $this->downloadRangeError = null;
+
+            throw $error;
+        }
         file_put_contents($localFile, substr((string) $this->items[$path], $offset, $length));
     }
 

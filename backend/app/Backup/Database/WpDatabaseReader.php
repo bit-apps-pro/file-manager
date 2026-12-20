@@ -236,10 +236,10 @@ final class WpDatabaseReader implements DatabaseReader, DatabaseWriter
         }
 
         if ($errno === self::DUPLICATE_ERRNO || strpos($error, self::DUPLICATE_ERROR) === 0) {
-            throw new DuplicateRow($error);
+            throw new DuplicateRow($error, $errno);
         }
 
-        throw new RuntimeException($error);
+        throw new DatabaseError($error, $errno);
     }
 
     public function transaction(callable $work): void

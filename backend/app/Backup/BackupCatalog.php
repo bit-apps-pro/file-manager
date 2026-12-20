@@ -62,6 +62,22 @@ final class BackupCatalog
     }
 
     /**
+     * Returns a backup's manifest, or null when the backup is incomplete or its manifest cannot be read; the ID is checked first.
+     */
+    public function manifest(string $backupId): ?Manifest
+    {
+        BackupId::assertValid($backupId);
+        $size = null;
+        foreach ($this->storage->list(BackupPaths::remotePath($this->siteFolder, $backupId)) as $item) {
+            if (!$item->isFolder() && $item->name() === BackupPaths::MANIFEST) {
+                $size = $item->size();
+            }
+        }
+
+        return $this->readManifest($backupId, $size);
+    }
+
+    /**
      * Deletes one backup folder; the ID is checked before the drive is touched.
      */
     public function delete(string $backupId): void

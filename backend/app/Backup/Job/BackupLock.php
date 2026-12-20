@@ -8,21 +8,23 @@ use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 \defined('ABSPATH') || exit();
 
 /**
- * The one lock file of backup and restore jobs, in the jobs folder, so it outlives any job's own folder.
+ * The lock files of backup and restore jobs, in the jobs folder, so they outlive any job's own folder.
  */
 final class BackupLock
 {
-    private const FILE = 'backup.lock';
+    public const BACKUP = 'backup.lock';
+
+    public const RESTORE = 'restore.lock';
 
     /**
-     * Takes the lock; returns null when another request holds it and $wait is false.
+     * Takes a lock (BACKUP or RESTORE); returns null when another request holds it and $wait is false.
      *
      * @return null|resource
      */
-    public static function take(ZipJobFolder $folder, bool $wait)
+    public static function take(ZipJobFolder $folder, bool $wait, string $name = self::BACKUP)
     {
         $folder->prepare();
-        $lock = FileOps::createPrivateFile($folder->baseDir() . DIRECTORY_SEPARATOR . self::FILE, 'cb');
+        $lock = FileOps::createPrivateFile($folder->baseDir() . DIRECTORY_SEPARATOR . $name, 'cb');
         if (!flock($lock, $wait ? LOCK_EX : LOCK_EX | LOCK_NB)) {
             FileOps::close($lock);
 

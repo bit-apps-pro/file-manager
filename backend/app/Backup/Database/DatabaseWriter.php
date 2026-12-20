@@ -5,7 +5,7 @@ namespace BitApps\FM\Backup\Database;
 \defined('ABSPATH') || exit();
 
 /**
- * Writes to the site's database for a restore; every method throws RuntimeException with the database error.
+ * Writes to the site's database for a restore; every method throws DatabaseError (or RuntimeException for a read) on a database error.
  */
 interface DatabaseWriter
 {

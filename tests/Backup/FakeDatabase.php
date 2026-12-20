@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup;
 
+use BitApps\FM\Backup\Database\DatabaseError;
 use BitApps\FM\Backup\Database\DatabaseReader;
 use BitApps\FM\Backup\Database\DatabaseWriter;
 use BitApps\FM\Backup\Database\DuplicateRow;
@@ -188,11 +189,20 @@ final class FakeDatabase implements DatabaseReader, DatabaseWriter
         return 1000;
     }
 
+    /**
+     * Records the statement; CREATE adds an object and DROP removes one, so renames and drops see the imported tables.
+     */
     public function execute(string $sql): void
     {
         $this->statements[] = $sql;
         if (\in_array($sql, $this->duplicates, true)) {
-            throw new DuplicateRow('Duplicate entry');
+            throw new DuplicateRow('Duplicate entry', 1062);
+        }
+
+        if (preg_match('/^CREATE .*?(TABLE|VIEW) `([^`]+)`/', $sql, $match) === 1) {
+            $this->objects[$match[2]] = ['type' => strtolower($match[1]), 'create' => $sql, 'columns' => [], 'key' => null, 'order' => [], 'rows' => []];
+        } elseif (preg_match('/^DROP (?:TABLE|VIEW) IF EXISTS `([^`]+)`/', $sql, $match) === 1) {
+            unset($this->objects[$match[1]]);
         }
     }
 
@@ -215,6 +225,10 @@ final class FakeDatabase implements DatabaseReader, DatabaseWriter
     {
         $this->statements[] = 'RENAME TABLE ' . implode(', ', array_map(static fn (string $from, string $to): string => $from . ' TO ' . $to, array_keys($fromTo), $fromTo));
         foreach ($fromTo as $from => $to) {
+            if (!isset($this->objects[$from])) {
+                throw new DatabaseError("Table '" . $from . "' doesn't exist", 1146);
+            }
+
             $this->objects[$to] = $this->objects[$from];
             unset($this->objects[$from]);
         }

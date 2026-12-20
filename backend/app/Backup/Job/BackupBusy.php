@@ -15,6 +15,8 @@ final class BackupBusy extends RuntimeException
 
     public const RESTORE_ACTIVE = 'A restore is in progress. Wait until it ends, or keep or undo it first.';
 
+    public const BACKUP_BEFORE_RESTORE = 'A backup is running. Wait until it ends.';
+
     /**
      * Uses one of the fixed messages.
      */

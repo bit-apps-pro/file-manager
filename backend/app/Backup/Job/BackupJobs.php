@@ -59,13 +59,21 @@ final class BackupJobs
      */
     public function start(BackupOptions $options): BackupJobRecord
     {
-        if (is_multisite()) {
-            throw new BackupRefused('Backups are not available on a multisite network.');
-        }
-
         $restore = $this->restores->current();
         if ($restore !== null && ($restore->isActive() || $restore->status() === RestoreJobRecord::STALLED)) {
             throw new BackupBusy(BackupBusy::RESTORE_ACTIVE);
+        }
+
+        return $this->startSafetyBackup($options);
+    }
+
+    /**
+     * Starts the backup a restore takes of the site first; the same checks as start(), except the restore that asks for it.
+     */
+    public function startSafetyBackup(BackupOptions $options): BackupJobRecord
+    {
+        if (is_multisite()) {
+            throw new BackupRefused('Backups are not available on a multisite network.');
         }
 
         $current = $this->store->current();

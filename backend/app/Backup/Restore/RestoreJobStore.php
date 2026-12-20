@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup\Restore;
 
+use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Backup\Job\BackupJobStore;
 use BitApps\FM\Providers\FileManager\Zip\SignedJsonFile;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
@@ -17,6 +18,8 @@ final class RestoreJobStore
     public const FILE = 'restore.json';
 
     private const KEY_CONTEXT = 'bit-file-manager/restore-job/v1';
+
+    private const WORK_DIR = 'restores';
 
     private ZipJobFolder $folder;
 
@@ -89,11 +92,19 @@ final class RestoreJobStore
     }
 
     /**
-     * Returns the folder that holds the restore work folder.
+     * Returns the jobs folder, which holds the record and the job locks.
      */
     public function folder(): ZipJobFolder
     {
         return $this->folder;
+    }
+
+    /**
+     * Returns the folder that holds one work folder per restore, named by the restore ID.
+     */
+    public function workFolder(): ZipJobFolder
+    {
+        return new ZipJobFolder($this->folder->baseDir() . DIRECTORY_SEPARATOR . self::WORK_DIR, null, [BackupId::class, 'isValid']);
     }
 
     /**

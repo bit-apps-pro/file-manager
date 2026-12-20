@@ -47,6 +47,21 @@ final class SiteSources
     }
 
     /**
+     * Returns the root folder of every source the site has, by source ID.
+     *
+     * @return array<string, string>
+     */
+    public function roots(): array
+    {
+        $roots = [];
+        foreach ($this->all() as $source) {
+            $roots[$source->id()] = $source->root();
+        }
+
+        return $roots;
+    }
+
+    /**
      * Returns the site-relative path of an absolute path, or null when no source holds it.
      */
     public function sitePath(string $path): ?string
