@@ -163,6 +163,7 @@ describe('RestoreDialog', () => {
     render(<RestoreDialog target={target()} onClose={vi.fn()} />, { wrapper })
 
     const field = await screen.findByLabelText('Passphrase')
+    expect(screen.getByText('This backup is encrypted. Enter its passphrase.')).toBeTruthy()
     expect(restoreButton().disabled).toBe(true)
     fireEvent.change(field, { target: { value: '  my pass phrase  ' } })
     expect(restoreButton().disabled).toBe(false)

@@ -9,6 +9,7 @@ import Backups from './Backups'
 
 let drives: BackupDrive[] = []
 let loginLost = false
+let encrypt = false
 
 vi.mock('@config/serverVariables', () => ({
   getServerVariable: (key: string, fallback: unknown) =>
@@ -22,7 +23,7 @@ vi.mock('@pages/Backups/data/useBackupState', () => ({
     settings: {
       partSizeMb: 500,
       skipPatterns: [],
-      encrypt: false,
+      encrypt,
       passphraseStatus: 'none',
       encryptionAvailable: true
     },
@@ -67,6 +68,7 @@ describe('Backups', () => {
     cleanup()
     drives = []
     loginLost = false
+    encrypt = false
   })
 
   it('warns that backups hold the whole database', () => {
@@ -75,6 +77,17 @@ describe('Backups', () => {
     expect(
       screen.getByText(
         'Backups hold your whole database, including password hashes and keys. Anyone who can open the drive can read them.'
+      )
+    ).toBeTruthy()
+  })
+
+  it('says new backups are encrypted when encryption is on', () => {
+    encrypt = true
+    render(<Backups />)
+
+    expect(
+      screen.getByText(
+        'Backups hold your whole database, including password hashes and keys. New backups are encrypted with your passphrase; backups without the Encrypted tag can be read by anyone who can open the drive.'
       )
     ).toBeTruthy()
   })

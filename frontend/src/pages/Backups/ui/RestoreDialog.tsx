@@ -16,6 +16,8 @@ const UNSIGNED = __(
 
 const WRONG_PASSPHRASE = __('The passphrase is wrong.')
 
+const PASSPHRASE_NEEDED = __('This backup is encrypted. Enter its passphrase.')
+
 const REQUEST_NEEDS_SCREEN = __(
   'This backup needs its passphrase. Start the restore from the Backups screen.'
 )
@@ -65,6 +67,7 @@ interface PassphraseFieldProps {
 function PassphraseField({ value, error, onChange }: PassphraseFieldProps) {
   return (
     <Flex vertical gap={4}>
+      <Typography.Text>{PASSPHRASE_NEEDED}</Typography.Text>
       <Input.Password
         aria-label={__('Passphrase')}
         placeholder={__('Passphrase')}

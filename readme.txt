@@ -357,6 +357,8 @@ This plugin sends data to external services for certain features. Below is a sum
 - New: Restore a backup from File Manager > Backups. Choose the database, the files or both. A safety backup of the site is made first. Nothing on the site changes until the backup is downloaded, checked and prepared; then the site is paused for a short time while files and tables are swapped. After the restore, check your site, then keep it or undo the restore. Files added after the backup stay. Single sites only, and only on the site that made the backup.
 - New: Backup abilities for the WordPress Abilities API (WordPress 6.9 and later), so AI tools that use MCP can list drives, create a backup, check its status, list backups and delete one. An AI tool can also ask for a restore, but it never restores by itself: an admin approves or rejects the request on the Backups screen.
 - New: `bitapps_fm_backup_skip_paths` filter adds folders that every backup leaves out.
+- New: Optional passphrase encryption for backups. Turn on "Encrypt new backups" in the backup settings and set a passphrase. Each backup part is encrypted, and a restore asks for the passphrase when the saved one does not fit. If you lose the passphrase, the backup cannot be restored.
+- New: Decrypt tool to open encrypted backups without the plugin. Download it from the Backups screen and run it with PHP (7.2 or later, with sodium) on any computer.
 
 = 7.1 =
 - New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.

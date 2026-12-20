@@ -18,21 +18,23 @@ import RestoreRequestBanner from './RestoreRequestBanner'
 
 const CONNECTED = 'connected'
 
-/** The backups screen: the database warning, then the backups panel, or a log-in prompt when the login is gone. */
+const PLAIN_NOTICE = __(
+  'Backups hold your whole database, including password hashes and keys. Anyone who can open the drive can read them.'
+)
+
+const ENCRYPTED_NOTICE = __(
+  'Backups hold your whole database, including password hashes and keys. New backups are encrypted with your passphrase; backups without the Encrypted tag can be read by anyone who can open the drive.'
+)
+
+/** The backups screen: the database warning (which says whether new backups are encrypted), then the backups panel, or a log-in prompt when the login is gone. */
 export default function Backups() {
-  const { loginLost: backupLoginLost } = useBackupState()
+  const { loginLost: backupLoginLost, settings } = useBackupState()
   const { loginLost: restoreLoginLost } = useRestoreState()
 
   return (
     <Card title={__('Backups')} style={{ marginInline: '0.625rem' }}>
       <Flex vertical gap={16}>
-        <Alert
-          type="warning"
-          showIcon
-          title={__(
-            'Backups hold your whole database, including password hashes and keys. Anyone who can open the drive can read them.'
-          )}
-        />
+        <Alert type="warning" showIcon title={settings.encrypt ? ENCRYPTED_NOTICE : PLAIN_NOTICE} />
         {backupLoginLost || restoreLoginLost ? <LoginLostAlert /> : <BackupsPanel />}
       </Flex>
     </Card>
