@@ -4,6 +4,7 @@ namespace BitApps\FM\Providers\FileManager;
 
 \defined('ABSPATH') or exit();
 
+use BitApps\FM\Drive\Elfinder\RemoteVolumeDriver;
 use BitApps\FM\Providers\FileManager\Options as FinderOptions;
 use elFinder;
 
@@ -35,6 +36,7 @@ class FileManagerProvider
     public function createFinder(): elFinder
     {
         LocalFileSystemDriver::register();
+        RemoteVolumeDriver::register();
 
         return new elFinder($this->_finderOptions->getOptions());
     }

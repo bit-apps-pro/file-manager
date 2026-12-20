@@ -1,0 +1,207 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BitApps\FM\Tests;
+
+use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\Elfinder\RemoteVolumeDriver;
+use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
+use BitApps\FM\Tests\Drive\InMemoryStorage;
+use elFinder;
+use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
+
+require_once __DIR__ . '/Drive/InMemoryStorage.php';
+
+/**
+ * The generic elFinder driver on top of a Storage: listing, file commands, temp files and errors.
+ *
+ * @internal
+ *
+ * @coversNothing
+ */
+class RemoteVolumeDriverTest extends TestCase
+{
+    private string $tempDir;
+
+    private InMemoryStorage $storage;
+
+    private elFinder $finder;
+
+    protected function setUp(): void
+    {
+        if (!\defined('ABSPATH')) {
+            \define('ABSPATH', '/tmp/');
+        }
+
+        require_once __DIR__ . '/../backend/functions/global.php';
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $this->tempDir             = sys_get_temp_dir() . '/bfm-drv-' . bin2hex(random_bytes(6));
+        $this->storage             = new InMemoryStorage(['a.txt' => 'hello', 'docs/b.txt' => 'bee']);
+        $this->finder              = $this->mount($this->storage);
+    }
+
+    protected function tearDown(): void
+    {
+        array_map('unlink', glob($this->tempDir . '/{,.}[!.]*', GLOB_BRACE) ?: []);
+        @rmdir($this->tempDir);
+    }
+
+    public function testOpenListsRootItems(): void
+    {
+        $result = $this->finder->exec('open', ['target' => '', 'init' => 1]);
+        $names  = [];
+        foreach ($result['files'] as $file) {
+            $names[$file['name']] = $file['mime'];
+        }
+
+        $this->assertSame('text/plain', $names['a.txt']);
+        $this->assertSame('directory', $names['docs']);
+        $this->assertSame('My drive', $result['cwd']['name']);
+    }
+
+    public function testListingIsReadOncePerFolder(): void
+    {
+        $this->finder->exec('open', ['target' => '', 'init' => 1]);
+
+        $this->assertSame(1, $this->storage->callCount('list'));
+        $this->assertSame(0, $this->storage->callCount('stat'));
+    }
+
+    public function testMkdirMkfilePutGetRenameRemove(): void
+    {
+        $root = $this->volume()->getHash('/');
+        $dir  = $this->finder->exec('mkdir', ['target' => $root, 'name' => 'new']);
+        $file = $this->finder->exec('mkfile', ['target' => $dir['added'][0]['hash'], 'name' => 'n.txt']);
+        $hash = $file['added'][0]['hash'];
+        $this->finder->exec('put', ['target' => $hash, 'content' => 'written']);
+
+        $this->assertSame('written', $this->storage->items['new/n.txt']);
+        $this->assertSame('written', $this->finder->exec('get', ['target' => $hash])['content']);
+
+        $renamed = $this->finder->exec('rename', ['target' => $hash, 'name' => 'm.txt']);
+        $this->assertSame('written', $this->storage->items['new/m.txt']);
+        $this->assertArrayNotHasKey('new/n.txt', $this->storage->items);
+
+        $this->finder->exec('rm', ['targets' => [$renamed['added'][0]['hash'], $dir['added'][0]['hash']]]);
+        $this->assertArrayNotHasKey('new', $this->storage->items);
+    }
+
+    public function testUploadSavesThroughStorageAndLeavesNoTempFile(): void
+    {
+        $source = tmpfile();
+        fwrite($source, 'uploaded');
+        rewind($source);
+
+        $stat = $this->volume()->upload($source, $this->volume()->getHash('/docs'), 'up.txt', '');
+
+        $this->assertIsArray($stat, json_encode($this->volume()->error()));
+        $this->assertSame('uploaded', $this->storage->items['docs/up.txt']);
+        $this->assertSame([], $this->tempFiles());
+    }
+
+    public function testDownloadUsesAndDeletesTempFile(): void
+    {
+        $volume = $this->volume();
+        $hash   = $volume->getHash('/a.txt');
+        $handle = $volume->open($hash);
+
+        $this->assertSame('hello', stream_get_contents($handle));
+        $this->assertCount(1, $this->tempFiles());
+
+        $volume->close($handle, $hash);
+        $this->assertSame([], $this->tempFiles());
+    }
+
+    public function testStorageErrorBecomesElfinderError(): void
+    {
+        $this->storage->listError = new StorageException('Access denied by the service.', 403);
+
+        $result = $this->finder->exec('open', ['target' => '', 'init' => 1]);
+
+        $this->assertStringContainsString('Access denied by the service.', json_encode($result['error'] ?? $result));
+    }
+
+    public function testStorageObjectNeverInClientOptions(): void
+    {
+        $result = $this->finder->exec('open', ['target' => '', 'init' => 1]);
+
+        $this->assertStringNotContainsString('bitfm', json_encode($result));
+    }
+
+    public function testArchiveAndExtractAreAlwaysDisabled(): void
+    {
+        $finder = $this->mount($this->storage, ['disabled' => ['rm']]);
+        $result = $finder->exec('open', ['target' => '', 'init' => 1]);
+
+        foreach (['archive', 'extract', 'chmod', 'resize', 'netmount', 'rm'] as $command) {
+            $this->assertContains($command, $result['options']['disabled']);
+        }
+    }
+
+    public function testDriveFactsAreReadable(): void
+    {
+        $volume = $this->volume();
+
+        $this->assertSame(7, $volume->driveId());
+        $this->assertSame('s3', $volume->service());
+        $this->assertSame(['download', 'upload'], $volume->grantedCommands());
+    }
+
+    public function testTempFolderIsPrivateAndSweepsOldFiles(): void
+    {
+        $folder = new DriveTempFolder($this->tempDir);
+        $old    = $folder->newFile();
+        $new    = $folder->newFile();
+        touch($old, time() - 7200);
+
+        $folder->sweep(3600, time());
+
+        $this->assertFileDoesNotExist($old);
+        $this->assertFileExists($new);
+        $this->assertFileExists($this->tempDir . '/.htaccess');
+        $this->assertStringContainsString('Require all denied', (string) file_get_contents($this->tempDir . '/.htaccess'));
+        $this->assertSame('0700', substr(sprintf('%o', fileperms($this->tempDir)), -4));
+    }
+
+    public function testSweepRunsOnTheDailyCleanupHook(): void
+    {
+        \WP_Mock::setUp();
+        \WP_Mock::expectActionAdded(ZipJobCleanupSchedule::CRON_HOOK, [DriveTempFolder::class, 'sweepSite']);
+
+        DriveTempFolder::registerSweep();
+
+        \WP_Mock::tearDown();
+        $this->addToAssertionCount(1);
+    }
+
+    private function mount(InMemoryStorage $storage, array $options = []): elFinder
+    {
+        RemoteVolumeDriver::register();
+
+        return new elFinder(['roots' => [array_merge([
+            'driver'         => RemoteVolumeDriver::DRIVER,
+            'path'           => '/',
+            'alias'          => 'My drive',
+            'bitfmDriveId'   => 7,
+            'bitfmService'   => 's3',
+            'bitfmCommands'  => ['download', 'upload'],
+            'bitfmStorage'   => $storage,
+            'bitfmTemp'      => new DriveTempFolder($this->tempDir),
+        ], $options)]]);
+    }
+
+    private function volume(): RemoteVolumeDriver
+    {
+        $volumes = (new ReflectionProperty(elFinder::class, 'volumes'))->getValue($this->finder);
+
+        return current($volumes);
+    }
+
+    private function tempFiles(): array
+    {
+        return array_values(array_filter(scandir($this->tempDir) ?: [], static fn (string $n): bool => strpos($n, 'drv-') === 0));
+    }
+}

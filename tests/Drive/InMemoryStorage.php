@@ -1,0 +1,228 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BitApps\FM\Tests\Drive;
+
+use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Storage\Storage;
+use BitApps\FM\Drive\Storage\StorageItem;
+use BitApps\FM\Drive\Storage\UploadSession;
+
+/**
+ * A drive kept in an array (path => content, or null for a folder), counting calls, for tests.
+ */
+final class InMemoryStorage implements Storage
+{
+    /**
+     * @var array<string, null|string>
+     */
+    public array $items = [];
+
+    /**
+     * @var array<string, int>
+     */
+    public array $calls = [];
+
+    public ?StorageException $listError = null;
+
+    /**
+     * Starts with the given items; folders are created for every parent.
+     */
+    public function __construct(array $items = [])
+    {
+        foreach ($items as $path => $content) {
+            $this->put($path, $content);
+        }
+    }
+
+    /**
+     * Lists the direct children of a folder.
+     */
+    public function list(string $folder): array
+    {
+        $this->count('list');
+        if ($this->listError !== null) {
+            throw $this->listError;
+        }
+
+        $items = [];
+        foreach ($this->items as $path => $content) {
+            if ($path !== '' && $this->parent($path) === $folder) {
+                $items[] = $this->item($path);
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Returns one item or null.
+     */
+    public function stat(string $path): ?StorageItem
+    {
+        $this->count('stat');
+
+        return \array_key_exists($path, $this->items) ? $this->item($path) : null;
+    }
+
+    /**
+     * Writes a file's content into a local file.
+     */
+    public function download(string $path, string $localFile): void
+    {
+        $this->count('download');
+        file_put_contents($localFile, (string) $this->items[$path]);
+    }
+
+    /**
+     * Stores a local file's content.
+     */
+    public function write(string $path, string $localFile): StorageItem
+    {
+        $this->count('write');
+        $this->put($path, (string) file_get_contents($localFile));
+
+        return $this->item($path);
+    }
+
+    /**
+     * Creates a folder.
+     */
+    public function makeFolder(string $path): StorageItem
+    {
+        $this->count('makeFolder');
+        $this->put($path, null);
+
+        return $this->item($path);
+    }
+
+    /**
+     * Deletes a file.
+     */
+    public function delete(string $path): void
+    {
+        $this->count('delete');
+        unset($this->items[$path]);
+    }
+
+    /**
+     * Deletes a folder and its content.
+     */
+    public function deleteFolder(string $path): void
+    {
+        $this->count('deleteFolder');
+        foreach (array_keys($this->items) as $key) {
+            if ($key === $path || strpos($key, $path . '/') === 0) {
+                unset($this->items[$key]);
+            }
+        }
+    }
+
+    /**
+     * Moves a file or folder.
+     */
+    public function move(string $from, string $to): StorageItem
+    {
+        $this->count('move');
+        $this->copyTree($from, $to);
+        $this->deleteFolder($from);
+
+        return $this->item($to);
+    }
+
+    /**
+     * Copies a file or folder.
+     */
+    public function copy(string $from, string $to): StorageItem
+    {
+        $this->count('copy');
+        $this->copyTree($from, $to);
+
+        return $this->item($to);
+    }
+
+    /**
+     * Not used by these tests.
+     */
+    public function startUpload(string $path): UploadSession
+    {
+        return new UploadSession($path, 'mem', 1);
+    }
+
+    /**
+     * Not used by these tests.
+     */
+    public function uploadPart(UploadSession $session, string $bytes): UploadSession
+    {
+        return $session;
+    }
+
+    /**
+     * Not used by these tests.
+     */
+    public function finishUpload(UploadSession $session): StorageItem
+    {
+        return $this->item($session->path());
+    }
+
+    /**
+     * Not used by these tests.
+     */
+    public function abortUpload(UploadSession $session): void
+    {
+    }
+
+    /**
+     * Always works.
+     */
+    public function test(): void
+    {
+    }
+
+    /**
+     * Returns how often a method was called.
+     */
+    public function callCount(string $method): int
+    {
+        return $this->calls[$method] ?? 0;
+    }
+
+    private function put(string $path, ?string $content): void
+    {
+        $parent = $this->parent($path);
+        if ($parent !== '' && !\array_key_exists($parent, $this->items)) {
+            $this->put($parent, null);
+        }
+
+        $this->items[$path] = $content;
+    }
+
+    private function copyTree(string $from, string $to): void
+    {
+        foreach ($this->items as $key => $content) {
+            if ($key === $from || strpos($key, $from . '/') === 0) {
+                $this->put($to . substr($key, \strlen($from)), $content);
+            }
+        }
+    }
+
+    private function item(string $path): StorageItem
+    {
+        $content = $this->items[$path];
+
+        return new StorageItem($path, $content === null, $content === null ? 0 : \strlen($content), 1797760800);
+    }
+
+    private function parent(string $path): string
+    {
+        $slash = strrpos($path, '/');
+
+        return $slash === false ? '' : substr($path, 0, $slash);
+    }
+
+    private function count(string $method): void
+    {
+        $this->calls[$method] = ($this->calls[$method] ?? 0) + 1;
+    }
+}

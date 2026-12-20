@@ -3,6 +3,7 @@
 namespace BitApps\FM\Providers;
 
 use BitApps\FM\Config;
+use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Exception\PreCommandException;
 use BitApps\FM\Plugin;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
@@ -36,7 +37,7 @@ class AccessControlProvider
     /**
      * Plugin-owned folders under Config::uploadBaseDir() (elFinder temp, thumbnails, zip jobs) that no user may see or touch.
      */
-    public const PRIVATE_DIR_NAMES = [self::EXTRACT_DIR_NAME, '.tmb', ZipJobFolder::DIR_NAME];
+    public const PRIVATE_DIR_NAMES = [self::EXTRACT_DIR_NAME, '.tmb', ZipJobFolder::DIR_NAME, DriveTempFolder::DIR_NAME];
 
     public $settings;
 
