@@ -27,8 +27,6 @@ final class ZipSource implements IteratorAggregate
 
     private int $maxBytes;
 
-    private int $entryCount = 0;
-
     private int $totalBytes = 0;
 
     /**
@@ -87,7 +85,6 @@ final class ZipSource implements IteratorAggregate
      */
     public function getIterator(): Generator
     {
-        $this->entryCount = 0;
         $this->totalBytes = 0;
 
         foreach ($this->targets as $target) {
@@ -96,22 +93,6 @@ final class ZipSource implements IteratorAggregate
                 yield from $this->folderContent($target);
             }
         }
-    }
-
-    /**
-     * Returns the number of entries of the last full pass.
-     */
-    public function entryCount(): int
-    {
-        return $this->entryCount;
-    }
-
-    /**
-     * Returns the total file bytes of the last full pass.
-     */
-    public function totalBytes(): int
-    {
-        return $this->totalBytes;
     }
 
     /**
@@ -135,11 +116,10 @@ final class ZipSource implements IteratorAggregate
     }
 
     /**
-     * Adds an entry to the totals and enforces the size limit.
+     * Adds an entry's size to the running total and enforces the size limit.
      */
     private function counted(ZipSourceEntry $entry): ZipSourceEntry
     {
-        ++$this->entryCount;
         $this->totalBytes += $entry->size();
         if ($this->maxBytes > 0 && $this->totalBytes > $this->maxBytes) {
             throw ZipSourceException::tooLarge($this->maxBytes);

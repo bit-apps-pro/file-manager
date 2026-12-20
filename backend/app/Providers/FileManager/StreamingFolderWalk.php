@@ -50,17 +50,21 @@ trait StreamingFolderWalk
     }
 
     /**
-     * Stats one item with extension-based mime: content sniffing per file is wasted I/O when only files and folders matter.
+     * Stats one item cheaply: mime from the extension and no sub-folder scan, which only matter for display.
      */
     private function statByName(string $path): array
     {
-        $mimeDetect       = $this->mimeDetect;
-        $this->mimeDetect = 'internal';
+        $mimeDetect      = $this->mimeDetect;
+        $checkSubfolders = $this->options['checkSubfolders'];
+
+        $this->mimeDetect                 = 'internal';
+        $this->options['checkSubfolders'] = -1;
 
         try {
             return $this->stat($path);
         } finally {
-            $this->mimeDetect = $mimeDetect;
+            $this->mimeDetect                 = $mimeDetect;
+            $this->options['checkSubfolders'] = $checkSubfolders;
         }
     }
 }

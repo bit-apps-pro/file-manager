@@ -8,6 +8,7 @@ use BitApps\FM\Providers\FileManager\FinderSessionFactory;
 use elFinderSessionInterface;
 use PHPUnit\Framework\TestCase;
 use ReflectionMethod;
+use ReflectionProperty;
 use WP_Mock;
 
 /**
@@ -39,15 +40,19 @@ class FinderSessionFactoryTest extends TestCase
         $this->assertTrue(FinderSessionFactory::options(true)['cookieParams']['secure']);
     }
 
-    public function testOtherOptionsMatchElfinderDefaults(): void
+    public function testSessionKeepsElfinderDefaults(): void
     {
-        $options = FinderSessionFactory::options(false);
+        WP_Mock::userFunction('is_ssl', ['return' => true]);
 
-        $this->assertFalse($options['base64encode']);
-        $this->assertSame(['default' => 'elFinderCaches', 'netvolume' => 'elFinderNetVolumes'], $options['keys']);
-        $this->assertSame('/', $options['cookieParams']['path']);
-        $this->assertTrue($options['cookieParams']['httponly']);
-        $this->assertSame('Lax', $options['cookieParams']['samesite']);
+        $session = FinderSessionFactory::create();
+        $keys    = (new ReflectionProperty($session, 'keys'))->getValue($session);
+        $cookie  = (new ReflectionMethod($session, 'getSessionCookieParams'))->invoke($session);
+
+        $this->assertSame(['default' => 'elFinderCaches', 'netvolume' => 'elFinderNetVolumes'], $keys);
+        $this->assertSame('/', $cookie['path']);
+        $this->assertTrue($cookie['httponly']);
+        $this->assertSame('Lax', $cookie['samesite']);
+        $this->assertTrue($cookie['secure']);
     }
 
     public function testCreateFollowsIsSsl(): void

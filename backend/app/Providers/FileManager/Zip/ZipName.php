@@ -57,7 +57,7 @@ final class ZipName
     private static function clean(string $name): string
     {
         $name = preg_replace(self::UNSAFE_CHARACTERS, self::REPLACEMENT, $name);
-        if (preg_match('//u', $name) !== 1) {
+        if (!ZipEntryName::isUtf8($name)) {
             $name = preg_replace(self::NON_ASCII_BYTES, self::REPLACEMENT, $name);
         }
 

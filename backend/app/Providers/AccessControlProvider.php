@@ -47,6 +47,13 @@ class AccessControlProvider
      */
     private $privateDirs;
 
+    /**
+     * The last checked path and its private-item answer, so one item's attribute calls share one lookup.
+     *
+     * @var null|array{0: string, 1: null|array{0: string, 1: string}}
+     */
+    private $lastPrivateCheck;
+
     private $maliciousPatterns = [
         '/<script\b[^>]*>.*?<\/script>/is',
         '/<[^>]+?\s(on\w+)\s*=\s*["\'].*?["\']/is',
@@ -306,11 +313,28 @@ class AccessControlProvider
     }
 
     /**
-     * The plugin-private folder name holding the item and the canonical path below it ('' for the folder itself), or null.
+     * The plugin-private folder name holding the item and the canonical path below it ('' for the folder itself), or null; remembers the last path, as elFinder asks four attributes of one item in a row.
      *
      * @return null|array{0: string, 1: string}
      */
     private function pluginPrivateItem(string $path): ?array
+    {
+        if ($this->lastPrivateCheck !== null && $this->lastPrivateCheck[0] === $path) {
+            return $this->lastPrivateCheck[1];
+        }
+
+        $privateItem            = $this->findPluginPrivateItem($path);
+        $this->lastPrivateCheck = [$path, $privateItem];
+
+        return $privateItem;
+    }
+
+    /**
+     * Looks up the plugin-private folder holding the item, without the memo.
+     *
+     * @return null|array{0: string, 1: string}
+     */
+    private function findPluginPrivateItem(string $path): ?array
     {
         $candidate = $this->canonicalPath($path) . DIRECTORY_SEPARATOR;
 

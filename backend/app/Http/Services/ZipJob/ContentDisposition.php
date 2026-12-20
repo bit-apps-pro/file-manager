@@ -2,6 +2,8 @@
 
 namespace BitApps\FM\Http\Services\ZipJob;
 
+use BitApps\FM\Providers\FileManager\Zip\ZipEntryName;
+
 \defined('ABSPATH') || exit();
 
 /**
@@ -27,7 +29,7 @@ final class ContentDisposition
     public static function attachment(string $fileName): string
     {
         $name = trim(preg_replace(self::SEPARATORS, self::REPLACEMENT, preg_replace(self::STRIPPED, '', $fileName)));
-        if (preg_match('//u', $name) !== 1) {
+        if (!ZipEntryName::isUtf8($name)) {
             $name = preg_replace(self::NON_ASCII_BYTES, self::REPLACEMENT, $name);
         }
 

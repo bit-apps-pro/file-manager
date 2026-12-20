@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Http\Services\ZipJob;
 
+use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\FinishedZip;
 use BitApps\FM\Providers\FileManager\Zip\ZipWriterException;
 use RuntimeException;
@@ -45,27 +46,10 @@ final class ZipFileSender
 
         try {
             $rangeHeader = ($ifRange === '' || $ifRange === $zip->etag()) ? $rangeHeader : '';
-            $this->sendOpenFile($handle, self::size($handle), $zip, $rangeHeader);
+            $this->sendOpenFile($handle, FileOps::size($handle), $zip, $rangeHeader);
         } finally {
             fclose($handle); // phpcs:ignore WordPress.WP.AlternativeFunctions
         }
-    }
-
-    /**
-     * Returns the size of the open file.
-     *
-     * @param resource $handle
-     *
-     * @throws ZipWriterException when the size is unknown
-     */
-    private static function size($handle): int
-    {
-        $stat = fstat($handle);
-        if ($stat === false) {
-            throw new ZipWriterException('The finished zip cannot be read.');
-        }
-
-        return (int) $stat['size'];
     }
 
     /**

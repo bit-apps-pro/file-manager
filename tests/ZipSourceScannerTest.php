@@ -7,7 +7,6 @@ namespace BitApps\FM\Tests;
 use BitApps\FM\Plugin;
 use BitApps\FM\Providers\AccessControlProvider;
 use BitApps\FM\Providers\FileManager\LocalFileSystemDriver;
-use BitApps\FM\Providers\FileManager\Zip\ZipSource;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceException;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceScanner;
@@ -220,15 +219,12 @@ final class ZipSourceScannerTest extends TestCase
         $this->assertScanFails(ZipSourceException::NO_PERMISSION, [$this->hash('docs')]);
     }
 
-    public function testTotalsCountEveryEntryAndByteOfTheLastPass(): void
+    public function testEveryPassYieldsAllEntriesAgain(): void
     {
         $source = $this->scanner()->scan([$this->hash('docs')]);
 
-        iterator_to_array($source, false);
-        iterator_to_array($source, false);
-
-        $this->assertSame(7, $source->entryCount());
-        $this->assertSame(1 + 2 + 3, $source->totalBytes());
+        $this->assertCount(7, iterator_to_array($source, false));
+        $this->assertCount(7, iterator_to_array($source, false));
         $this->assertSame($this->root, $source->rootPath());
     }
 
