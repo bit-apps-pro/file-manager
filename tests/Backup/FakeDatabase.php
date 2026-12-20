@@ -213,6 +213,7 @@ final class FakeDatabase implements DatabaseReader, DatabaseWriter
 
     public function renameTables(array $fromTo): void
     {
+        $this->statements[] = 'RENAME TABLE ' . implode(', ', array_map(static fn (string $from, string $to): string => $from . ' TO ' . $to, array_keys($fromTo), $fromTo));
         foreach ($fromTo as $from => $to) {
             $this->objects[$to] = $this->objects[$from];
             unset($this->objects[$from]);
@@ -221,6 +222,7 @@ final class FakeDatabase implements DatabaseReader, DatabaseWriter
 
     public function dropTables(array $names): void
     {
+        $this->statements[] = 'DROP ' . implode(', ', $names);
         foreach ($names as $name) {
             unset($this->objects[$name]);
         }
@@ -234,6 +236,7 @@ final class FakeDatabase implements DatabaseReader, DatabaseWriter
     public function copyOptionRows(string $fromTable, string $toTable, string $namePrefix): void
     {
         $this->copiedOptions[] = [$fromTable, $toTable, $namePrefix];
+        $this->statements[]    = 'COPY OPTIONS ' . $fromTable . ' TO ' . $toTable;
     }
 
     public function maxPacketBytes(): int
