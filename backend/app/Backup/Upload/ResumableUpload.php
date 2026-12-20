@@ -65,7 +65,18 @@ final class ResumableUpload
             throw new RuntimeException('The backup part changed on disk.');
         }
 
-        return new self($storage, $state);
+        $upload = new self($storage, $state);
+        $upload->recoverLostFinish();
+
+        return $upload;
+    }
+
+    /**
+     * Cancels a saved, unfinished upload without reading the local file (for cleanup after a failure).
+     */
+    public static function abandon(Storage $storage, array $state): void
+    {
+        (new self($storage, $state))->abort();
     }
 
     /**
@@ -146,6 +157,24 @@ final class ResumableUpload
 
         $this->state['finished'] = true;
         $this->state['sha256']   = $sha256;
+    }
+
+    /**
+     * Marks the upload finished when only the last part was left and the drive already holds the whole file:
+     * the request that finished it died before its state was saved, and sending again would hit a closed upload.
+     */
+    private function recoverLostFinish(): void
+    {
+        $session = $this->session();
+        if ($this->state['finished'] || $this->state['size'] - $session->sent() > $session->partSize()) {
+            return;
+        }
+
+        $item = $this->storage->stat($session->path());
+        if ($item !== null && $item->size() === $this->state['size']) {
+            $this->state['finished'] = true;
+            $this->state['sha256']   = (string) hash_file(self::HASH_ALGORITHM, $this->state['file']);
+        }
     }
 
     /**

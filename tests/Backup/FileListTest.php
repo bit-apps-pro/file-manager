@@ -69,7 +69,7 @@ final class FileListTest extends TestCase
     {
         $files = [];
         for ($i = 0; $i < 50; ++$i) {
-            $files[sprintf('site/content/f%02d.txt', $i)] = 'x';
+            $files[\sprintf('site/content/f%02d.txt', $i)] = 'x';
         }
 
         $this->files($files);
@@ -176,7 +176,7 @@ final class FileListTest extends TestCase
     {
         $this->files(['site/content/keep.txt' => 'k']);
         for ($i = 0; $i < FileListWriter::MAX_WARNINGS + 5; ++$i) {
-            symlink('/etc', sprintf('%s/site/content/l%03d', $this->dir, $i));
+            symlink('/etc', \sprintf('%s/site/content/l%03d', $this->dir, $i));
         }
 
         $writer = $this->runAll([$this->content()]);

@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BitApps\FM\Tests\Backup;
+
+use BitApps\FM\Backup\Job\BackupJobRecord;
+use BitApps\FM\Backup\Manifest;
+use BitApps\FM\Tests\Drive\InMemoryStorage;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+require_once __DIR__ . '/BackupJobFixture.php';
+
+/**
+ * The backup runner: scan, database parts, file parts and the manifest, in short resumable steps.
+ *
+ * @internal
+ *
+ * @coversNothing
+ */
+final class BackupRunnerTest extends TestCase
+{
+    use BackupJobFixture;
+
+    protected function setUp(): void
+    {
+        $this->setUpBackupFixture();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownBackupFixture();
+    }
+
+    public function testFullBackupUploadsPartsThenManifest(): void
+    {
+        $id     = $this->runner()->begin($this->backupOptions())->id();
+        $record = $this->runToEnd();
+
+        $files = $this->backupFiles($id);
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame(100, $record->toPublicArray()['percent']);
+        $this->assertSame('database-001.zip', $files[0]);
+        $this->assertSame('manifest.json', end($files));
+        $this->assertContains('wp-content-002.zip', $files);
+
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
+        $this->assertSame(\array_slice($files, 0, -1), array_column($manifest->parts(), 'file'));
+        foreach ($manifest->parts() as $part) {
+            $bytes = $this->backupFile($id, $part['file']);
+            $this->assertSame(\strlen($bytes), $part['size']);
+            $this->assertSame(hash('sha256', $bytes), $part['sha256']);
+        }
+
+        $this->assertSame(['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false], $manifest->contents());
+        $this->assertSame(4, $manifest->toArray()['fileCount']);
+        $this->assertSame([['name' => 'wp_posts', 'type' => 'table', 'rows' => 2]], $manifest->toArray()['tables']);
+        $this->assertSame([], $this->jobFolder()->ids());
+    }
+
+    public function testEveryPartIsAValidZip(): void
+    {
+        $id = $this->runner()->begin($this->backupOptions())->id();
+        $this->runToEnd();
+
+        $names = [];
+        foreach (Manifest::fromJson($this->backupFile($id, 'manifest.json'))->parts() as $part) {
+            $names = array_merge($names, array_keys($this->unzip($this->backupFile($id, $part['file']))));
+        }
+
+        $this->assertContains('database/000001.sql', $names);
+        $this->assertContains('plugins/a/a.php', $names);
+        $this->assertContains('uploads/2026/photo.jpg', $names);
+    }
+
+    public function testLocalDiskHoldsAtMostOnePartAtATime(): void
+    {
+        $this->runner()->begin($this->backupOptions());
+
+        $this->runToEnd(0.0, function (): void {
+            $this->assertLessThanOrEqual(1, \count(glob($this->dir . '/jobs/*/*/*.zip') ?: []));
+        });
+    }
+
+    public function testKilledStepResumesWithoutDuplicates(): void
+    {
+        $id = $this->runner()->begin($this->backupOptions())->id();
+        $this->runToEnd();
+        $expected = $this->partContents($id);
+
+        $this->storage                 = new InMemoryStorage();
+        $this->storage->uploadPartSize = 512;
+        $this->options                 = [];
+        $id                            = $this->runner()->begin($this->backupOptions())->id();
+        $record                        = $this->runToEnd(0.0);
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame($expected, $this->partContents($id));
+        $this->assertSame(\count($expected) + 1, $this->storage->callCount('startUpload') + $this->storage->callCount('write'));
+        $this->assertSame(\count($expected), $this->storage->callCount('finishUpload'));
+    }
+
+    public function testVanishedFileIsAWarningNotAFailure(): void
+    {
+        $id = $this->runner()->begin($this->backupOptions())->id();
+        $this->runUntilScanned();
+        unlink($this->dir . '/site/wp-content/plugins/a/b.php');
+
+        $record = $this->runToEnd();
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame(1, $record->warningCount());
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'))->toArray();
+        $this->assertSame(['Skipped (changed while reading): wp-content/plugins/a/b.php'], $manifest['warnings']);
+    }
+
+    public function testFailureCleansUpAndHidesDetails(): void
+    {
+        $id                             = $this->runner()->begin($this->backupOptions())->id();
+        $this->storage->uploadPartError = new RuntimeException('/var/www/secret');
+
+        $record = $this->runToEnd();
+
+        $this->assertSame(BackupJobRecord::FAILED, $record->status());
+        $this->assertSame('The backup stopped because of an error. Try again.', $record->message());
+        $this->assertSame([], $this->backupFiles($id));
+        $this->assertArrayNotHasKey('bit-file-manager-backups/example.com/' . $id, $this->storage->items);
+        $this->assertSame([], $this->jobFolder()->ids());
+        $this->assertSame(1, $this->storage->callCount('abortUpload'));
+    }
+
+    public function testCancelAbortsAndDeletesTheRemoteFolder(): void
+    {
+        $id = $this->runner()->begin($this->backupOptions())->id();
+        while ($this->storage->callCount('uploadPart') <= $this->storage->callCount('finishUpload')) {
+            $this->runner()->run(0.0);
+        }
+
+        $record = $this->runner()->cancel();
+
+        $this->assertSame(BackupJobRecord::CANCELLED, $record->status());
+        $this->assertSame(1, $this->storage->callCount('abortUpload'));
+        $this->assertArrayNotHasKey('bit-file-manager-backups/example.com/' . $id, $this->storage->items);
+        $this->assertSame([], $this->jobFolder()->ids());
+        $this->assertSame(BackupJobRecord::CANCELLED, $this->runner()->run(1.0)->status());
+    }
+
+    public function testPacksOnlyFromInsideTheSource(): void
+    {
+        $id = $this->runner()->begin($this->backupOptions(false))->id();
+        $this->runUntilScanned();
+        $list  = $this->dir . '/jobs/' . $id . '/files.jsonl';
+        $lines = file($list, FILE_IGNORE_NEW_LINES);
+        foreach ($lines as $i => $line) {
+            $item = json_decode($line, true);
+            if (base64_decode($item['name']) === 'plugins/a/a.php') {
+                $item['path'] = base64_encode($this->dir . '/outside.txt');
+                $lines[$i]    = json_encode($item);
+            }
+        }
+
+        file_put_contents($list, implode("\n", $lines) . "\n");
+        file_put_contents($this->dir . '/outside.txt', str_repeat('x', 600));
+
+        $record = $this->runToEnd();
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $part = $this->unzip($this->backupFile($id, 'wp-content-001.zip'));
+        $this->assertArrayNotHasKey('plugins/a/a.php', $part);
+        $this->assertStringNotContainsString(str_repeat('x', 600), implode('', $part));
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'))->toArray();
+        $this->assertSame(['Skipped (changed while reading): wp-content/plugins/a/a.php'], $manifest['warnings']);
+    }
+
+    public function testRunWithoutAJobReturnsNull(): void
+    {
+        $this->assertNull($this->runner()->run(1.0));
+    }
+
+    /**
+     * Runs the current job until the file list is complete.
+     */
+    private function runUntilScanned(): void
+    {
+        do {
+            $record = $this->runner()->run(0.0);
+        } while ($record->phase() === BackupJobRecord::SCAN);
+    }
+
+    /**
+     * Returns the part contents of a finished backup by file name.
+     *
+     * @return array<string, string>
+     */
+    private function partContents(string $id): array
+    {
+        $parts = [];
+        foreach (Manifest::fromJson($this->backupFile($id, 'manifest.json'))->parts() as $part) {
+            $parts[$part['file']] = $this->backupFile($id, $part['file']);
+        }
+
+        return $parts;
+    }
+}

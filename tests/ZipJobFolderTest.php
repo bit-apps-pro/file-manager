@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests;
 
+use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobException;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobId;
@@ -161,6 +162,24 @@ final class ZipJobFolderTest extends ZipJobTestCase
     public function testSystemDiskFreeSpaceReadsTheDisk(): void
     {
         $this->assertIsFloat(ZipJobFolder::systemDiskFreeSpace($this->tempDir));
+    }
+
+    public function testCustomIdCheck(): void
+    {
+        $folder = new ZipJobFolder($this->jobsDir, null, [BackupId::class, 'isValid']);
+        $folder->prepare();
+        $backupId = BackupId::create(1766246400);
+        mkdir($folder->jobDir($backupId));
+
+        $this->assertSame([$backupId], $folder->ids());
+        foreach (['../x', ZipJobId::generate()] as $badId) {
+            try {
+                $folder->jobDir($badId);
+                $this->fail('An ID in the wrong form must be refused: ' . $badId);
+            } catch (ZipJobException $e) {
+                $this->assertSame(ZipJobException::INVALID_ID, $e->reason());
+            }
+        }
     }
 
     /**

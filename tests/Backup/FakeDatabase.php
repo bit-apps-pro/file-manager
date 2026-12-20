@@ -96,7 +96,7 @@ final class FakeDatabase implements DatabaseReader
 
     public function quote(string $value): string
     {
-        return "'" . strtr($value, ["\\" => '\\\\', "\0" => '\\0', "\n" => '\\n', "\r" => '\\r', "'" => "\\'", '"' => '\\"', "\x1a" => '\\Z']) . "'";
+        return "'" . strtr($value, ['\\' => '\\\\', "\0" => '\\0', "\n" => '\\n', "\r" => '\\r', "'" => "\\'", '"' => '\\"', "\x1a" => '\\Z']) . "'";
     }
 
     public function charset(): string

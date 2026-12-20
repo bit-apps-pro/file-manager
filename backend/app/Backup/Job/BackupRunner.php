@@ -1,0 +1,619 @@
+<?php
+
+namespace BitApps\FM\Backup\Job;
+
+use BitApps\FM\Backup\BackupId;
+use BitApps\FM\Backup\BackupOptions;
+use BitApps\FM\Backup\BackupPaths;
+use BitApps\FM\Backup\Database\DatabaseReader;
+use BitApps\FM\Backup\Database\SqlExporter;
+use BitApps\FM\Backup\Database\TableStats;
+use BitApps\FM\Backup\Files\FileListReader;
+use BitApps\FM\Backup\Files\FileListWriter;
+use BitApps\FM\Backup\Files\SourceRoot;
+use BitApps\FM\Backup\Manifest;
+use BitApps\FM\Drive\DriveRecords;
+use BitApps\FM\Drive\DriveStatus;
+use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Storage\Storage;
+use BitApps\FM\Providers\FileManager\Zip\FileOps;
+use BitApps\FM\Providers\FileManager\Zip\SignedJsonFile;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
+use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
+use RuntimeException;
+use Throwable;
+
+\defined('ABSPATH') || exit();
+
+/**
+ * Runs the site's backup job in short steps: scan the files, export the database in parts, pack the files in parts, then write the manifest.
+ *
+ * Every step continues from a signed state in the job's work folder and saves it after each piece of work, under a
+ * lock, so any request (browser, cron or loopback) can carry the job on, and a lost request repeats no finished part.
+ */
+final class BackupRunner
+{
+    private const STATE_FILE = 'state.json';
+
+    private const LOCK_FILE = 'job.lock';
+
+    private const LIST_FILE = 'files.jsonl';
+
+    private const PACK_DIR = 'part';
+
+    private const DB_BATCH_DIR = 'db-batch';
+
+    private const KEY_CONTEXT = 'bit-file-manager/backup-state/v1';
+
+    private const SAFE_FAILURE = 'The backup stopped because of an error. Try again.';
+
+    private const DRIVE_UNAVAILABLE = 'The backup drive is missing or not connected.';
+
+    private const SKIPPED_WHILE_READING = 'Skipped (changed while reading): ';
+
+    private const DATABASE_SOURCE = 'database';
+
+    private const ISO_TIME = 'Y-m-d\TH:i:s\Z';
+
+    private const NANOSECONDS_PER_SECOND = 1000000000;
+
+    private BackupJobStore $store;
+
+    /**
+     * @var callable(\BitApps\FM\Drive\DriveRecord): Storage
+     */
+    private $storageFor;
+
+    private DriveRecords $drives;
+
+    private DatabaseReader $db;
+
+    private BackupSite $site;
+
+    private string $secret;
+
+    /**
+     * @var callable(): int
+     */
+    private $clock;
+
+    /**
+     * Keeps what a backup reads and writes.
+     *
+     * @param callable(\BitApps\FM\Drive\DriveRecord): Storage $storageFor opens a drive's storage
+     * @param callable(): int                                  $clock      the current Unix time
+     */
+    public function __construct(BackupJobStore $store, callable $storageFor, DriveRecords $drives, DatabaseReader $db, BackupSite $site, string $secret, callable $clock)
+    {
+        $this->store      = $store;
+        $this->storageFor = $storageFor;
+        $this->drives     = $drives;
+        $this->db         = $db;
+        $this->site       = $site;
+        $this->secret     = $secret;
+        $this->clock      = $clock;
+    }
+
+    /**
+     * Creates the work folder, the first signed state and the running record of a new backup.
+     */
+    public function begin(BackupOptions $options): BackupJobRecord
+    {
+        $now    = ($this->clock)();
+        $id     = BackupId::create($now);
+        $folder = $this->store->folder();
+        $folder->prepare();
+        FileOps::makePrivateDir($folder->jobDir($id));
+        $this->stateFile($id)->write([
+            'id'           => $id,
+            'options'      => $options->toArray(),
+            'createdAt'    => gmdate(self::ISO_TIME, $now),
+            'phase'        => BackupJobRecord::SCAN,
+            'list'         => null,
+            'fileCount'    => 0,
+            'fileBytes'    => 0,
+            'sql'          => null,
+            'sqlDone'      => false,
+            'tables'       => [],
+            'listOffset'   => 0,
+            'part'         => null,
+            'partNumbers'  => [],
+            'parts'        => [],
+            'bytesDone'    => 0,
+            'bytesTotal'   => 0,
+            'warnings'     => [],
+            'warningCount' => 0,
+        ]);
+        $record = new BackupJobRecord($id, $options->driveId(), BackupJobRecord::RUNNING, BackupJobRecord::SCAN, 0, 0, 0, '', $now, $now);
+        $this->store->save($record);
+
+        return $record;
+    }
+
+    /**
+     * Works on the running job until the budget is used (at least one piece of work); returns the job record, or null when there is none.
+     *
+     * When another request holds the job's lock, returns the record unchanged.
+     */
+    public function run(float $budgetSeconds): ?BackupJobRecord
+    {
+        $record = $this->store->current();
+        if ($record === null || !$record->isRunning()) {
+            return $record;
+        }
+
+        if (!is_dir($this->workDir($record->id()))) {
+            return $this->stop($record, null, BackupJobRecord::FAILED, self::SAFE_FAILURE);
+        }
+
+        $lock = $this->lock($record->id(), LOCK_EX | LOCK_NB);
+        if ($lock === null) {
+            return $record;
+        }
+
+        try {
+            $latest = $this->store->current();
+            if ($latest === null || $latest->id() !== $record->id() || !$latest->isRunning()) {
+                return $latest;
+            }
+
+            return $this->work($latest, hrtime(true) + (int) ($budgetSeconds * self::NANOSECONDS_PER_SECOND));
+        } finally {
+            FileOps::close($lock);
+        }
+    }
+
+    /**
+     * Cancels a running or stalled job: stops its upload, deletes its backup folder on the drive and its work folder.
+     *
+     * Waits for a step in progress to end first; returns the record (unchanged when the job is not running), or null.
+     */
+    public function cancel(): ?BackupJobRecord
+    {
+        $record = $this->store->current();
+        if ($record === null || !\in_array($record->status(), [BackupJobRecord::RUNNING, BackupJobRecord::STALLED], true)) {
+            return $record;
+        }
+
+        if (!$record->isRunning() || !is_dir($this->workDir($record->id()))) {
+            return $this->cancelled($record);
+        }
+
+        $lock = $this->lock($record->id(), LOCK_EX);
+
+        try {
+            $latest = $this->store->current();
+
+            return $latest !== null && $latest->id() === $record->id() && $latest->isRunning() ? $this->cancelled($latest) : $latest;
+        } finally {
+            FileOps::close($lock);
+        }
+    }
+
+    /**
+     * Does pieces of work until the job ends or the deadline passes, saving the state and the record after each; a failure stops the job.
+     */
+    private function work(BackupJobRecord $record, int $deadline): BackupJobRecord
+    {
+        $tick  = $record->tick() + 1;
+        $state = null;
+
+        try {
+            $state   = $this->readState($record->id());
+            $storage = $this->storage($record->driveId());
+            do {
+                $state = $this->advance($state, $storage, $deadline);
+                if ($state['phase'] === BackupJobRecord::DONE) {
+                    return $this->complete($record, $state, $tick);
+                }
+
+                $record = $this->progressOf($record, $state, $tick);
+                $this->stateFile($record->id())->write($state);
+                $this->store->save($record);
+            } while (hrtime(true) < $deadline);
+
+            return $record;
+        } catch (Throwable $e) {
+            return $this->stop($record->touched(($this->clock)(), $tick), $state, BackupJobRecord::FAILED, self::safeMessage($e));
+        }
+    }
+
+    /**
+     * Does one piece of work of the current phase and returns the new state.
+     */
+    private function advance(array $state, Storage $storage, int $deadline): array
+    {
+        switch ($state['phase']) {
+            case BackupJobRecord::SCAN:
+                return $this->scan($state, $deadline);
+
+            case BackupJobRecord::DATABASE:
+                return $this->database($state, $storage, $deadline);
+
+            case BackupJobRecord::FILES:
+                return $this->files($state, $storage, $deadline);
+
+            default:
+                return $this->manifest($state, $storage);
+        }
+    }
+
+    /**
+     * Lists the files to back up; when the list is complete, counts the total bytes and moves on to the database.
+     */
+    private function scan(array $state, int $deadline): array
+    {
+        $options = BackupOptions::fromArray($state['options']);
+        if ($options->files()) {
+            $listFile      = $this->workDir($state['id']) . '/' . self::LIST_FILE;
+            $sources       = $this->site->sources()->for($options);
+            $rules         = $this->site->skipRules($options->skipPatterns());
+            $writer        = $state['list'] === null ? FileListWriter::start($listFile, $sources, $rules) : FileListWriter::fromState($listFile, $sources, $rules, $state['list']);
+            $done          = $writer->step($deadline);
+            $state['list'] = $writer->state();
+            if (!$done) {
+                return $state;
+            }
+
+            $totals             = $writer->totals();
+            $state['fileCount'] = $totals['files'];
+            $state['fileBytes'] = $totals['bytes'];
+            $state              = self::withWarnings($state, $writer->warnings(), $totals['warningCount']);
+        }
+
+        $state['bytesTotal'] = $state['fileBytes'] + ($options->database() ? $this->db->estimatedBytes() : 0);
+        $state['phase']      = BackupJobRecord::DATABASE;
+
+        return $state;
+    }
+
+    /**
+     * Exports the next database batch, or works on its part; when the export is done, moves on to the files.
+     */
+    private function database(array $state, Storage $storage, int $deadline): array
+    {
+        $batchDir = $this->workDir($state['id']) . '/' . self::DB_BATCH_DIR;
+        if ($state['part'] !== null) {
+            $state = $this->stepPart($state, $storage, $deadline);
+            if ($state['part'] === null && is_dir($batchDir)) {
+                ZipJobFolder::removeTree($batchDir);
+            }
+
+            return $state;
+        }
+
+        $options = BackupOptions::fromArray($state['options']);
+        if (!$options->database() || $state['sqlDone']) {
+            $state['phase'] = BackupJobRecord::FILES;
+
+            return $state;
+        }
+
+        $exporter     = $state['sql'] === null ? SqlExporter::start($this->db) : SqlExporter::fromState($this->db, $state['sql']);
+        $result       = $exporter->exportBatch($batchDir, $options->partSize(), $deadline);
+        $state['sql'] = $exporter->state();
+        if ($result === SqlExporter::PAUSED) {
+            return $state;
+        }
+
+        if ($result === SqlExporter::FINISHED) {
+            $state['sqlDone'] = true;
+            $state['tables']  = array_map(static fn (TableStats $table): array => $table->toArray(), $exporter->tables());
+            $state            = self::withWarnings($state, $exporter->warnings(), $exporter->warningCount());
+        }
+
+        $entries = self::batchEntries($batchDir);
+
+        return $entries === [] ? $state : $this->startPart($state, self::DATABASE_SOURCE, $batchDir, $entries, false, $storage, null);
+    }
+
+    /**
+     * Starts the next part of files from the list, or works on the current one; when the list is done, moves on to the manifest.
+     */
+    private function files(array $state, Storage $storage, int $deadline): array
+    {
+        if ($state['part'] !== null) {
+            $listEnd = $state['part']['to'];
+            $state   = $this->stepPart($state, $storage, $deadline);
+            if ($state['part'] === null) {
+                $state['listOffset'] = $listEnd;
+            }
+
+            return $state;
+        }
+
+        $options = BackupOptions::fromArray($state['options']);
+        $reader  = new FileListReader($this->workDir($state['id']) . '/' . self::LIST_FILE);
+        $batch   = $options->files() ? $reader->nextBatch($state['listOffset'], $options->partSize()) : null;
+        if ($batch === null) {
+            $state['phase'] = BackupJobRecord::MANIFEST;
+
+            return $state;
+        }
+
+        $source = $this->source($options, $batch['sourceId']);
+
+        return $this->startPart($state, $source->id(), $source->root(), $reader->entries($batch['from'], $batch['to']), true, $storage, $batch['to']);
+    }
+
+    /**
+     * Writes the manifest next to the parts on the drive; the backup is complete once it is there.
+     */
+    private function manifest(array $state, Storage $storage): array
+    {
+        $options  = BackupOptions::fromArray($state['options']);
+        $manifest = Manifest::build($this->site->facts() + [
+            'id'           => $state['id'],
+            'createdAt'    => $state['createdAt'],
+            'finishedAt'   => gmdate(self::ISO_TIME, ($this->clock)()),
+            'contents'     => ['database' => $options->database(), 'files' => $options->files(), 'core' => $options->core(), 'wpConfig' => $options->wpConfig()],
+            'parts'        => $state['parts'],
+            'tables'       => $state['tables'],
+            'fileCount'    => $state['fileCount'],
+            'skip'         => $options->skipPatterns(),
+            'warnings'     => $state['warnings'],
+            'warningCount' => $state['warningCount'],
+        ]);
+        $localFile = $this->workDir($state['id']) . '/' . BackupPaths::MANIFEST;
+        FileOps::putPrivateFile($localFile, $manifest->toJson());
+        $storage->write($this->remotePath($state['id'], BackupPaths::MANIFEST), $localFile);
+        $state['phase'] = BackupJobRecord::DONE;
+
+        return $state;
+    }
+
+    /**
+     * Starts the next part of a source: numbers it, and begins packing the entries into the pack folder.
+     *
+     * @param iterable<ZipSourceEntry> $entries
+     * @param null|int                 $listEnd the file list offset after this part's entries (files only)
+     */
+    private function startPart(array $state, string $sourceId, string $root, iterable $entries, bool $skipBroken, Storage $storage, ?int $listEnd): array
+    {
+        $number                          = ($state['partNumbers'][$sourceId] ?? 0) + 1;
+        $remote                          = $this->remotePath($state['id'], BackupPaths::partName($sourceId, $number));
+        $builder                         = PartBuilder::start($this->packDir($state['id']), $this->secret, $root, $entries, $skipBroken, $storage, $remote);
+        $state['partNumbers'][$sourceId] = $number;
+        $state['part']                   = ['source' => $sourceId, 'to' => $listEnd, 'builder' => $builder->state(), 'packed' => 0];
+
+        return $state;
+    }
+
+    /**
+     * Works on the current part; once it is uploaded, records it with its warnings and clears it.
+     */
+    private function stepPart(array $state, Storage $storage, int $deadline): array
+    {
+        $part                     = $state['part'];
+        $builder                  = PartBuilder::fromState($this->packDir($state['id']), $this->secret, $storage, $part['builder']);
+        $done                     = $builder->step($deadline);
+        $state['part']['builder'] = $builder->state();
+        $state['part']['packed']  = $builder->packedBytes();
+        if (!$done) {
+            return $state;
+        }
+
+        $result             = $builder->result();
+        $state['parts'][]   = ['file' => $result['file'], 'source' => $part['source'], 'size' => $result['size'], 'sha256' => $result['sha256']];
+        $state['bytesDone'] += $builder->packedBytes();
+        $state['part']      = null;
+        $skipped            = $this->skippedWarnings(BackupOptions::fromArray($state['options']), $part['source'], $result['skipped']);
+
+        return self::withWarnings($state, $skipped, \count($skipped));
+    }
+
+    /**
+     * Turns entries left out of a part into warnings with site-relative paths.
+     *
+     * @param string[] $names
+     *
+     * @return string[]
+     */
+    private function skippedWarnings(BackupOptions $options, string $sourceId, array $names): array
+    {
+        if ($names === []) {
+            return [];
+        }
+
+        $source = $this->source($options, $sourceId);
+
+        return array_map(static fn (string $name): string => self::SKIPPED_WHILE_READING . $source->sitePath(rtrim($name, '/')), $names);
+    }
+
+    /**
+     * Deletes the work folder and saves the record as complete.
+     */
+    private function complete(BackupJobRecord $record, array $state, int $tick): BackupJobRecord
+    {
+        $this->store->folder()->delete($record->id());
+        $record = $record
+            ->withProgress(BackupJobRecord::DONE, $state['bytesTotal'], $state['bytesTotal'], $state['warningCount'])
+            ->withStatus(BackupJobRecord::COMPLETE)
+            ->touched(($this->clock)(), $tick);
+        $this->store->save($record);
+
+        return $record;
+    }
+
+    /**
+     * Cleans up a job and saves it as cancelled now.
+     */
+    private function cancelled(BackupJobRecord $record): BackupJobRecord
+    {
+        return $this->stop($record->touched(($this->clock)(), $record->tick()), null, BackupJobRecord::CANCELLED, '');
+    }
+
+    /**
+     * Cleans up after a failed or cancelled job and saves its final status.
+     */
+    private function stop(BackupJobRecord $record, ?array $state, string $status, string $message): BackupJobRecord
+    {
+        $this->cleanUp($record, $state);
+        $record = $record->withStatus($status, $message);
+        $this->store->save($record);
+
+        return $record;
+    }
+
+    /**
+     * Stops the open upload, deletes the backup folder on the drive and the work folder; each step is best effort, so one failure never blocks the others or hides the first error.
+     */
+    private function cleanUp(BackupJobRecord $record, ?array $state): void
+    {
+        self::quietly(function () use ($record, $state): void {
+            $part = ($state ?? $this->readState($record->id()))['part'];
+            if ($part !== null) {
+                PartBuilder::fromState($this->packDir($record->id()), $this->secret, $this->storage($record->driveId()), $part['builder'])->abort();
+            }
+        });
+        self::quietly(fn () => $this->storage($record->driveId())->deleteFolder($this->remotePath($record->id())));
+        self::quietly(fn () => $this->store->folder()->delete($record->id()));
+    }
+
+    /**
+     * Returns the record with the state's progress, changed now by this run.
+     */
+    private function progressOf(BackupJobRecord $record, array $state, int $tick): BackupJobRecord
+    {
+        return $record
+            ->withProgress($state['phase'], $state['bytesDone'] + ($state['part']['packed'] ?? 0), $state['bytesTotal'], $state['warningCount'])
+            ->touched(($this->clock)(), $tick);
+    }
+
+    /**
+     * Returns the source with this ID among the backup's sources.
+     */
+    private function source(BackupOptions $options, string $sourceId): SourceRoot
+    {
+        foreach ($this->site->sources()->for($options) as $source) {
+            if ($source->id() === $sourceId) {
+                return $source;
+            }
+        }
+
+        throw new RuntimeException('The backup file list names an unknown source.');
+    }
+
+    /**
+     * Returns the storage of the backup's drive, or throws BackupRefused when the drive is gone or not connected.
+     */
+    private function storage(int $driveId): Storage
+    {
+        $drive = $this->drives->find($driveId);
+        if ($drive === null || $drive->status() !== DriveStatus::CONNECTED) {
+            throw new BackupRefused(self::DRIVE_UNAVAILABLE);
+        }
+
+        return ($this->storageFor)($drive);
+    }
+
+    /**
+     * Reads the signed state and checks it belongs to this job.
+     */
+    private function readState(string $id): array
+    {
+        $state = $this->stateFile($id)->read();
+        if (!hash_equals($id, (string) ($state['id'] ?? ''))) {
+            throw new RuntimeException('The backup state belongs to another job.');
+        }
+
+        return $state;
+    }
+
+    /**
+     * Returns the job's signed state file, with a key derived for this use only.
+     */
+    private function stateFile(string $id): SignedJsonFile
+    {
+        return new SignedJsonFile($this->workDir($id) . '/' . self::STATE_FILE, hash_hmac('sha256', self::KEY_CONTEXT, $this->secret, true));
+    }
+
+    /**
+     * Takes the job's lock; returns null when another request holds it and the lock does not wait.
+     *
+     * @return null|resource
+     */
+    private function lock(string $id, int $operation)
+    {
+        $lock = FileOps::createPrivateFile($this->workDir($id) . '/' . self::LOCK_FILE, 'cb');
+        if (!flock($lock, $operation)) {
+            FileOps::close($lock);
+
+            return;
+        }
+
+        return $lock;
+    }
+
+    /**
+     * Returns the job's work folder.
+     */
+    private function workDir(string $id): string
+    {
+        return $this->store->folder()->jobDir($id);
+    }
+
+    /**
+     * Returns the folder where the current part is packed.
+     */
+    private function packDir(string $id): string
+    {
+        return $this->workDir($id) . '/' . self::PACK_DIR;
+    }
+
+    /**
+     * Returns the drive path of the backup folder, or of one file in it.
+     */
+    private function remotePath(string $id, string $file = ''): string
+    {
+        return BackupPaths::remotePath($this->site->siteFolder(), $id, $file);
+    }
+
+    /**
+     * Returns the SQL files of a database batch as zip entries below "database/".
+     *
+     * @return ZipSourceEntry[]
+     */
+    private static function batchEntries(string $batchDir): array
+    {
+        $files = glob($batchDir . '/' . SqlExporter::FOLDER . '/*.sql') ?: [];
+        sort($files);
+
+        return array_map(
+            static fn (string $file): ZipSourceEntry => new ZipSourceEntry(SqlExporter::FOLDER . '/' . basename($file), $file, (int) filesize($file), (int) filemtime($file), false),
+            $files
+        );
+    }
+
+    /**
+     * Adds warnings to the state, keeping the first Manifest::MAX_WARNINGS and counting them all.
+     *
+     * @param string[] $warnings
+     */
+    private static function withWarnings(array $state, array $warnings, int $count): array
+    {
+        $state['warnings']     = \array_slice(array_merge($state['warnings'], $warnings), 0, Manifest::MAX_WARNINGS);
+        $state['warningCount'] += $count;
+
+        return $state;
+    }
+
+    /**
+     * Returns the message to show for a failure: a storage or refusal message is safe; anything else may hold paths, so it becomes the fixed text.
+     */
+    private static function safeMessage(Throwable $e): string
+    {
+        return $e instanceof StorageException || $e instanceof BackupRefused ? $e->getMessage() : self::SAFE_FAILURE;
+    }
+
+    /**
+     * Runs a best-effort cleanup action and drops its failure, which must not replace the error that stopped the backup.
+     */
+    private static function quietly(callable $action): void
+    {
+        try {
+            $action();
+        } catch (Throwable) {
+        }
+    }
+}

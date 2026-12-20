@@ -133,8 +133,7 @@ final class SqlExporterTest extends TestCase
         $exporter->exportBatch($this->dir, PHP_INT_MAX, 0);
 
         $resumed = SqlExporter::fromState($this->db, $saved);
-        while ($resumed->exportBatch($this->dir, PHP_INT_MAX, 0) !== SqlExporter::FINISHED) {
-        }
+        while ($resumed->exportBatch($this->dir, PHP_INT_MAX, 0) !== SqlExporter::FINISHED);
 
         preg_match_all("/\\('(\\d+)'\\)/", $this->sql(), $ids);
         $this->assertSame(array_map('strval', range(1, 1200)), $ids[1]);
@@ -159,8 +158,7 @@ final class SqlExporterTest extends TestCase
         $exporter = SqlExporter::start($this->db);
         unset($this->db->objects['wp_gone']);
 
-        while ($exporter->exportBatch($this->dir, PHP_INT_MAX, PHP_INT_MAX) !== SqlExporter::FINISHED) {
-        }
+        while ($exporter->exportBatch($this->dir, PHP_INT_MAX, PHP_INT_MAX) !== SqlExporter::FINISHED);
 
         $this->assertSame(['Table removed during the backup: wp_gone'], $exporter->warnings());
         $this->assertEquals([new TableStats('wp_a', 'table', 3)], $exporter->tables());
@@ -178,8 +176,7 @@ final class SqlExporterTest extends TestCase
     private function exportAll(): SqlExporter
     {
         $exporter = SqlExporter::start($this->db);
-        while ($exporter->exportBatch($this->dir, PHP_INT_MAX, PHP_INT_MAX) !== SqlExporter::FINISHED) {
-        }
+        while ($exporter->exportBatch($this->dir, PHP_INT_MAX, PHP_INT_MAX) !== SqlExporter::FINISHED);
 
         return $exporter;
     }

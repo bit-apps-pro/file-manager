@@ -67,6 +67,32 @@ class ResumableUploadTest extends TestCase
         $this->assertSame(hash_file('sha256', $this->file), $progress->sha256());
     }
 
+    public function testStateLostAfterTheLastPartIsRecoveredWithoutResending(): void
+    {
+        $upload = ResumableUpload::start($this->storage, $this->file, 'b/part.zip');
+        $upload->step(0);
+        $upload->step(0);
+        $savedBeforeLastPart = $upload->state();
+        $upload->step(self::later());
+
+        $progress = ResumableUpload::fromState($this->storage, $savedBeforeLastPart)->step(self::later());
+
+        $this->assertTrue($progress->isFinished());
+        $this->assertSame(hash_file('sha256', $this->file), $progress->sha256());
+        $this->assertSame(['AAAA', 'BBBB', 'CC'], $this->storage->partsSent);
+        $this->assertSame(1, $this->storage->callCount('finishUpload'));
+    }
+
+    public function testResumeBeforeTheLastPartDoesNotAskTheDrive(): void
+    {
+        $upload = ResumableUpload::start($this->storage, $this->file, 'b/part.zip');
+        $upload->step(0);
+
+        ResumableUpload::fromState($this->storage, $upload->state());
+
+        $this->assertSame(0, $this->storage->callCount('stat'));
+    }
+
     public function testChangedLocalFileIsRefused(): void
     {
         $upload = ResumableUpload::start($this->storage, $this->file, 'b/part.zip');

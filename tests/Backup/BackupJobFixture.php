@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BitApps\FM\Tests\Backup;
+
+use BitApps\FM\Backup\BackupId;
+use BitApps\FM\Backup\BackupOptions;
+use BitApps\FM\Backup\Files\SiteSources;
+use BitApps\FM\Backup\Job\BackupJobRecord;
+use BitApps\FM\Backup\Job\BackupJobs;
+use BitApps\FM\Backup\Job\BackupJobStore;
+use BitApps\FM\Backup\Job\BackupRunner;
+use BitApps\FM\Backup\Job\BackupSite;
+use BitApps\FM\Drive\DriveRecord;
+use BitApps\FM\Drive\DriveStatus;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
+use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
+use BitApps\FM\Tests\Drive\InMemoryStorage;
+use WP_Mock;
+
+require_once __DIR__ . '/../Drive/InMemoryStorage.php';
+require_once __DIR__ . '/../Drive/InMemoryDriveRecords.php';
+require_once __DIR__ . '/BackupTempDir.php';
+require_once __DIR__ . '/FakeDatabase.php';
+require_once __DIR__ . '/../../backend/functions/global.php';
+
+/**
+ * A small site, a drive in memory, a fake database and stored options, for backup job tests.
+ */
+trait BackupJobFixture
+{
+    use BackupTempDir;
+
+    private array $options = [];
+
+    private int $now = 1797760800;
+
+    private InMemoryStorage $storage;
+
+    private InMemoryDriveRecords $drives;
+
+    private FakeDatabase $db;
+
+    private int $driveId;
+
+    private bool $multisite = false;
+
+    private float $diskFree = 1.0e15;
+
+    /**
+     * Builds the site tree, the drive, the database and the option mocks.
+     */
+    private function setUpBackupFixture(): void
+    {
+        if (!\defined('ABSPATH')) {
+            \define('ABSPATH', '/tmp/');
+        }
+
+        WP_Mock::setUp();
+        $this->options = [];
+        WP_Mock::userFunction('get_option')->andReturnUsing(fn (string $name, $default = false) => $this->options[$name] ?? $default);
+        WP_Mock::userFunction('update_option')->andReturnUsing(function (string $name, $value): bool {
+            $this->options[$name] = $value;
+
+            return true;
+        });
+        WP_Mock::userFunction('delete_option')->andReturnUsing(function (string $name): bool {
+            unset($this->options[$name]);
+
+            return true;
+        });
+        WP_Mock::userFunction('is_multisite')->andReturnUsing(fn (): bool => $this->multisite);
+
+        $this->makeTempDir();
+        $this->writeFiles([
+            'site/wp-content/plugins/a/a.php'        => str_repeat('a', 600),
+            'site/wp-content/plugins/a/b.php'        => str_repeat('b', 600),
+            'site/wp-content/themes/t/style.css'     => str_repeat('c', 600),
+            'site/wp-content/uploads/2026/photo.jpg' => str_repeat('d', 300),
+        ]);
+        mkdir($this->dir . '/jobs', 0700);
+
+        $this->storage                 = new InMemoryStorage();
+        $this->storage->uploadPartSize = 512;
+        $this->drives                  = new InMemoryDriveRecords();
+        $this->driveId                 = (int) $this->drives->save(new DriveRecord(null, 'Backups', 's3', DriveStatus::CONNECTED, [], '', [], 1))->id();
+        $this->db                      = new FakeDatabase();
+        $this->db->addTable('wp_posts', ['id' => [false, false], 'title' => [false, false]], [['id' => '1', 'title' => 'Hello'], ['id' => '2', 'title' => 'World']]);
+    }
+
+    /**
+     * Removes the temp tree and the mocks.
+     */
+    private function tearDownBackupFixture(): void
+    {
+        $this->removeTempDir();
+        WP_Mock::tearDown();
+    }
+
+    /**
+     * Returns the job store over the temp jobs folder.
+     */
+    private function store(): BackupJobStore
+    {
+        return new BackupJobStore($this->jobFolder(), fn (): int => $this->now);
+    }
+
+    /**
+     * Returns the temp jobs folder; its disk has $diskFree bytes free.
+     */
+    private function jobFolder(): ZipJobFolder
+    {
+        return new ZipJobFolder($this->dir . '/jobs', fn (): float => $this->diskFree, [BackupId::class, 'isValid']);
+    }
+
+    /**
+     * Returns a runner wired like one new request.
+     */
+    private function runner(): BackupRunner
+    {
+        $site = new BackupSite(
+            new SiteSources($this->dir . '/site', $this->dir . '/site/wp-content', $this->dir . '/site/wp-content/uploads', null),
+            'example.com',
+            [],
+            ['siteUrl' => 'https://example.com', 'wordpress' => '7.2', 'php' => '8.4', 'plugin' => '7.1', 'tablePrefix' => 'wp_', 'dbCharset' => 'utf8mb4', 'dbCollate' => '']
+        );
+
+        return new BackupRunner($this->store(), fn (DriveRecord $drive) => $this->storage, $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now);
+    }
+
+    /**
+     * Returns the backup jobs service wired like one new request.
+     */
+    private function jobs(): BackupJobs
+    {
+        return new BackupJobs($this->store(), $this->runner(), $this->drives);
+    }
+
+    /**
+     * Returns options for a database and files backup with 1 KB parts.
+     */
+    private function backupOptions(bool $database = true, bool $files = true): BackupOptions
+    {
+        return new BackupOptions($this->driveId, $database, $files, false, false, false, [], 1024);
+    }
+
+    /**
+     * Runs the current job in steps of the given budget until it stops; a fresh runner per step, like separate requests.
+     */
+    private function runToEnd(float $budget = 30.0, ?callable $afterStep = null): BackupJobRecord
+    {
+        for ($i = 0; $i < 2000; ++$i) {
+            $record = $this->runner()->run($budget);
+            if ($afterStep !== null) {
+                $afterStep($record);
+            }
+
+            if ($record->status() !== BackupJobRecord::RUNNING) {
+                return $record;
+            }
+        }
+
+        self::fail('The backup did not finish.');
+    }
+
+    /**
+     * Returns the drive paths of the backup's files, in the order they were stored.
+     *
+     * @return string[]
+     */
+    private function backupFiles(string $id): array
+    {
+        $folder = 'bit-file-manager-backups/example.com/' . $id . '/';
+        $names  = [];
+        foreach ($this->storage->items as $path => $content) {
+            if ($content !== null && strpos($path, $folder) === 0) {
+                $names[] = substr($path, \strlen($folder));
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * Returns the content of one backup file on the drive.
+     */
+    private function backupFile(string $id, string $name): string
+    {
+        return $this->storage->items['bit-file-manager-backups/example.com/' . $id . '/' . $name];
+    }
+}

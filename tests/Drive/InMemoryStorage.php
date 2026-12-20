@@ -8,6 +8,7 @@ use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Drive\Storage\StorageItem;
 use BitApps\FM\Drive\Storage\UploadSession;
+use Throwable;
 
 /**
  * A drive kept in an array (path => content, or null for a folder), counting calls, for tests.
@@ -25,6 +26,8 @@ final class InMemoryStorage implements Storage
     public array $calls = [];
 
     public ?StorageException $listError = null;
+
+    public ?Throwable $uploadPartError = null;
 
     /**
      * @var array<string, string> drive path => local file the content was read from
@@ -194,6 +197,10 @@ final class InMemoryStorage implements Storage
     public function uploadPart(UploadSession $session, string $bytes): UploadSession
     {
         $this->count('uploadPart');
+        if ($this->uploadPartError !== null) {
+            throw $this->uploadPartError;
+        }
+
         $this->partsSent[]                     = $bytes;
         $this->uploads[$session->uploadId()] .= $bytes;
 

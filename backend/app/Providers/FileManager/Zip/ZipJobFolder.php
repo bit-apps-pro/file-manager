@@ -25,12 +25,19 @@ final class ZipJobFolder
     private $diskFreeSpace;
 
     /**
-     * @param null|callable(string): (false|float) $diskFreeSpace free bytes on the disk of a folder; defaults to disk_free_space()
+     * @var callable(string): bool
      */
-    public function __construct(string $baseDir, ?callable $diskFreeSpace = null)
+    private $isValidId;
+
+    /**
+     * @param null|callable(string): (false|float) $diskFreeSpace free bytes on the disk of a folder; defaults to disk_free_space()
+     * @param null|callable(string): bool          $isValidId     tells whether a job ID has the exact allowed form; defaults to ZipJobId::isValid()
+     */
+    public function __construct(string $baseDir, ?callable $diskFreeSpace = null, ?callable $isValidId = null)
     {
         $this->baseDir       = rtrim($baseDir, '/\\');
         $this->diskFreeSpace = $diskFreeSpace ?? [self::class, 'systemDiskFreeSpace'];
+        $this->isValidId     = $isValidId     ?? [ZipJobId::class, 'isValid'];
     }
 
     /**
@@ -63,11 +70,15 @@ final class ZipJobFolder
     }
 
     /**
-     * Returns the folder of a job; refuses an ID that is not in job ID form.
+     * Returns the folder of a job; refuses (ZipJobException INVALID_ID) an ID that is not in the allowed form.
      */
     public function jobDir(string $id): string
     {
-        return $this->baseDir . DIRECTORY_SEPARATOR . ZipJobId::assertValid($id);
+        if (!($this->isValidId)($id)) {
+            throw new ZipJobException(ZipJobException::INVALID_ID);
+        }
+
+        return $this->baseDir . DIRECTORY_SEPARATOR . $id;
     }
 
     /**
@@ -87,7 +98,7 @@ final class ZipJobFolder
      */
     public function has(string $id): bool
     {
-        return ZipJobId::isValid($id) && is_dir($this->jobDir($id)) && !is_link($this->jobDir($id));
+        return ($this->isValidId)($id) && is_dir($this->jobDir($id)) && !is_link($this->jobDir($id));
     }
 
     /**
@@ -137,6 +148,23 @@ final class ZipJobFolder
     }
 
     /**
+     * Deletes a folder bottom-up; links inside are removed as links, never followed.
+     */
+    public static function removeTree(string $dir): void
+    {
+        $items = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($items as $item) {
+            $path = $item->getPathname();
+            self::removeItem($path, $item->isDir() && !$item->isLink());
+        }
+
+        self::removeItem($dir, true);
+    }
+
+    /**
      * Throws unless the path is a real folder (no link) directly inside the real jobs folder.
      */
     private function assertInsideBase(string $dir): void
@@ -156,23 +184,6 @@ final class ZipJobFolder
         if (is_link($this->baseDir)) {
             throw new UnexpectedValueException('The zip jobs folder is a link: ' . $this->baseDir);
         }
-    }
-
-    /**
-     * Deletes a folder bottom-up; links inside are removed as links, never followed.
-     */
-    private static function removeTree(string $dir): void
-    {
-        $items = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
-            RecursiveIteratorIterator::CHILD_FIRST
-        );
-        foreach ($items as $item) {
-            $path = $item->getPathname();
-            self::removeItem($path, $item->isDir() && !$item->isLink());
-        }
-
-        self::removeItem($dir, true);
     }
 
     /**
