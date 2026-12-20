@@ -17,6 +17,11 @@ interface DatabaseReader
     public const TIME_ZONE = '+00:00';
 
     /**
+     * Runs $work with the session time zone set to TIME_ZONE, puts the old zone back after, and returns what $work returns.
+     */
+    public function inExportZone(callable $work);
+
+    /**
      * Returns the site's tables and views.
      *
      * @return array<int, array{name: string, type: string}> type is 'table' or 'view'
@@ -48,14 +53,14 @@ interface DatabaseReader
     public function orderColumns(string $table): array;
 
     /**
-     * Returns up to $limit rows with a key above $after (null = from the start), in key order, read in TIME_ZONE; null when the table is gone.
+     * Returns up to $limit rows with a key above $after (null = from the start), in key order (call it inside inExportZone()); null when the table is gone.
      *
      * @param string[] $columns
      */
     public function rowsAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array;
 
     /**
-     * Returns up to $limit rows from an offset, in $order (unordered when empty), read in TIME_ZONE; null when the table is gone.
+     * Returns up to $limit rows from an offset, in $order (unordered when empty; call it inside inExportZone()); null when the table is gone.
      *
      * @param string[] $columns
      * @param string[] $order

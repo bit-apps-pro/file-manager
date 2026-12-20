@@ -95,6 +95,18 @@ final class SqlExporterTest extends TestCase
         $this->assertSame(['wp_log@0', 'wp_log@2', 'wp_log@4'], $this->db->queries);
     }
 
+    public function testRowsAreReadInsideOneExportZonePerBatch(): void
+    {
+        $this->db->addTable('wp_posts', ['id' => [false, false]], self::numberedRows(1200));
+
+        $exporter = SqlExporter::start($this->db);
+        $exporter->exportBatch($this->dir, PHP_INT_MAX, PHP_INT_MAX);
+
+        $this->assertSame(1, $this->db->zoneEntries);
+        $this->assertSame(['wp_posts:-', 'wp_posts:500', 'wp_posts:1000'], $this->db->queries);
+        $this->assertFalse($this->db->readOutsideZone);
+    }
+
     public function testValuesAreWrittenSafely(): void
     {
         $this->db->addTable('wp_t', ['id' => [false, false], 'a' => [false, false], 'b' => [true, false]], [

@@ -114,21 +114,19 @@ final class BackupRunner
             'phase'        => BackupJobRecord::SCAN,
             'list'         => null,
             'fileCount'    => 0,
-            'fileBytes'    => 0,
             'sql'          => null,
             'sqlDone'      => false,
             'paused'       => null,
             'tables'       => [],
             'listOffset'   => 0,
             'part'         => null,
-            'partNumbers'  => [],
             'parts'        => [],
             'bytesDone'    => 0,
             'bytesTotal'   => 0,
             'warnings'     => [],
             'warningCount' => 0,
         ]);
-        $record = new BackupJobRecord($id, $options->driveId(), BackupJobRecord::RUNNING, BackupJobRecord::SCAN, 0, 0, 0, '', $now, $now);
+        $record = BackupJobRecord::started($id, $options->driveId(), $now);
         $this->store->save($record);
 
         return $record;
@@ -242,7 +240,8 @@ final class BackupRunner
      */
     private function scan(array $state, int $deadline): array
     {
-        $options = BackupOptions::fromArray($state['options']);
+        $options   = BackupOptions::fromArray($state['options']);
+        $fileBytes = 0;
         if ($options->files()) {
             $listFile      = $this->workDir($state['id']) . '/' . self::LIST_FILE;
             $sources       = $this->site->sources()->for($options);
@@ -256,11 +255,11 @@ final class BackupRunner
 
             $totals             = $writer->totals();
             $state['fileCount'] = $totals['files'];
-            $state['fileBytes'] = $totals['bytes'];
+            $fileBytes          = $totals['bytes'];
             $state              = self::withWarnings($state, $writer->warnings(), $totals['warningCount']);
         }
 
-        $state['bytesTotal'] = $state['fileBytes'] + ($options->database() ? $this->db->estimatedBytes() : 0);
+        $state['bytesTotal'] = $fileBytes + ($options->database() ? $this->db->estimatedBytes() : 0);
         $state['phase']      = BackupJobRecord::DATABASE;
 
         return $state;
@@ -305,7 +304,7 @@ final class BackupRunner
 
         $entries = self::batchEntries($batchDir);
 
-        return $entries === [] ? $state : $this->startPart($state, self::DATABASE_SOURCE, $batchDir, $entries, false, $storage, null);
+        return $entries === [] ? $state : $this->startPart($state, self::DATABASE_SOURCE, $batchDir, $entries, $storage);
     }
 
     /**
@@ -355,7 +354,7 @@ final class BackupRunner
 
         $source = $this->source($options, $batch['sourceId']);
 
-        return $this->startPart($state, $source->id(), $source->root(), $reader->entries($batch['from'], $batch['to']), true, $storage, $batch['to']);
+        return $this->startPart($state, $source->id(), $source->root(), $reader->entries($batch['from'], $batch['to']), $storage, $batch['to']);
     }
 
     /**
@@ -385,18 +384,18 @@ final class BackupRunner
     }
 
     /**
-     * Starts the next part of a source: numbers it, and begins packing the entries into the pack folder.
+     * Starts the next part of a source: numbers it after the source's uploaded parts, and begins packing the entries; file parts skip broken files.
      *
      * @param iterable<ZipSourceEntry> $entries
      * @param null|int                 $listEnd the file list offset after this part's entries (files only)
      */
-    private function startPart(array $state, string $sourceId, string $root, iterable $entries, bool $skipBroken, Storage $storage, ?int $listEnd): array
+    private function startPart(array $state, string $sourceId, string $root, iterable $entries, Storage $storage, ?int $listEnd = null): array
     {
-        $number                          = ($state['partNumbers'][$sourceId] ?? 0) + 1;
-        $remote                          = $this->remotePath($state['id'], BackupPaths::partName($sourceId, $number));
-        $builder                         = PartBuilder::start($this->packDir($state['id']), $this->secret, $root, $entries, $skipBroken, $storage, $remote);
-        $state['partNumbers'][$sourceId] = $number;
-        $state['part']                   = ['source' => $sourceId, 'to' => $listEnd, 'builder' => $builder->state(), 'packed' => 0];
+        $number        = \count(array_filter($state['parts'], static fn (array $part): bool => $part['source'] === $sourceId)) + 1;
+        $remote        = $this->remotePath($state['id'], BackupPaths::partName($sourceId, $number));
+        $skipBroken    = $sourceId !== self::DATABASE_SOURCE;
+        $builder       = PartBuilder::start($this->packDir($state['id']), $this->secret, $root, $entries, $skipBroken, $storage, $remote);
+        $state['part'] = ['source' => $sourceId, 'to' => $listEnd, 'builder' => $builder->state(), 'packed' => 0];
 
         return $state;
     }

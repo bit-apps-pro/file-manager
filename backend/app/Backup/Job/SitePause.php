@@ -115,15 +115,17 @@ final class SitePause
      */
     public function key(): ?string
     {
-        return $this->isOurs() && preg_match(self::KEY_PATTERN, (string) file_get_contents($this->path), $match) ? $match[1] : null;
+        $contents = is_file($this->path) ? (string) file_get_contents($this->path) : '';
+
+        return strpos($contents, self::MARKER) !== false && preg_match(self::KEY_PATTERN, $contents, $match) ? $match[1] : null;
     }
 
     /**
-     * Tells whether the .maintenance file exists and holds our marker.
+     * Tells whether the .maintenance file is ours: it holds our marker and a key.
      */
     private function isOurs(): bool
     {
-        return is_file($this->path) && strpos((string) file_get_contents($this->path), self::MARKER) !== false;
+        return $this->key() !== null;
     }
 
     /**

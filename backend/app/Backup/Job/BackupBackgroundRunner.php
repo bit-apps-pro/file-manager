@@ -157,10 +157,11 @@ final class BackupBackgroundRunner
     }
 
     /**
-     * Schedules the watchdog event; its arguments change with every tick, as WordPress refuses an identical event within 10 minutes.
+     * Replaces the watchdog event with one for this tick; its arguments change with every tick, as WordPress refuses an identical event within 10 minutes.
      */
     private function scheduleWatchdog(BackupJobRecord $job): void
     {
+        wp_clear_scheduled_hook(self::CRON_HOOK);
         wp_schedule_single_event(time() + self::WATCHDOG_SECONDS, self::CRON_HOOK, [$job->id(), $job->tick()]);
     }
 

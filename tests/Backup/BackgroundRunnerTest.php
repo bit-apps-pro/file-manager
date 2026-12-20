@@ -70,6 +70,16 @@ final class BackgroundRunnerTest extends TestCase
         $this->assertSame([[BackupBackgroundRunner::CRON_HOOK, [$record->id(), 0]], [BackupBackgroundRunner::CRON_HOOK, [$record->id(), 1]]], $this->scheduled);
     }
 
+    public function testNewWatchdogReplacesTheOldOne(): void
+    {
+        $record = $this->jobs()->start($this->backupOptions());
+
+        $this->background(0.0)->kick($record);
+
+        $this->assertSame([BackupBackgroundRunner::CRON_HOOK], $this->cleared);
+        $this->assertCount(1, $this->scheduled);
+    }
+
     public function testKickSendsASignedNonBlockingLoopback(): void
     {
         $record = $this->jobs()->start($this->backupOptions());

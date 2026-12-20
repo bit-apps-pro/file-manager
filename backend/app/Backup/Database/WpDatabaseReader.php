@@ -127,11 +127,23 @@ final class WpDatabaseReader implements DatabaseReader
     /**
      * Returns a page of rows above a key value, in key order.
      */
+    public function inExportZone(callable $work)
+    {
+        $zone = (string) ($this->wpdb->get_var('SELECT @@session.time_zone') ?: self::SYSTEM_ZONE);
+        $this->wpdb->query($this->wpdb->prepare('SET time_zone = %s', self::TIME_ZONE));
+
+        try {
+            return $work();
+        } finally {
+            $this->wpdb->query($this->wpdb->prepare('SET time_zone = %s', $zone));
+        }
+    }
+
     public function rowsAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
     {
         $sql = $this->afterKeySql(self::names($columns), $table, $key, $after, $limit);
 
-        return $this->inExportZone(fn () => $this->wpdb->get_results($sql, ARRAY_A));
+        return $this->read(fn () => $this->wpdb->get_results($sql, ARRAY_A));
     }
 
     /**
@@ -141,7 +153,7 @@ final class WpDatabaseReader implements DatabaseReader
     {
         $sql = self::atOffsetSql(self::names($columns), $table, $order, $offset, $limit);
 
-        return $this->inExportZone(fn () => $this->wpdb->get_results($sql, ARRAY_A));
+        return $this->read(fn () => $this->wpdb->get_results($sql, ARRAY_A));
     }
 
     public function rowSizesAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
@@ -249,21 +261,6 @@ final class WpDatabaseReader implements DatabaseReader
     private static function sizeOf(array $columns): string
     {
         return implode(' + ', array_map(static fn (string $column): string => 'COALESCE(LENGTH(' . self::name($column) . '), 0)', $columns));
-    }
-
-    /**
-     * Reads rows with the session time zone set to TIME_ZONE, then puts the old zone back, as $wpdb is shared with the rest of the request.
-     */
-    private function inExportZone(callable $query): ?array
-    {
-        $zone = (string) ($this->wpdb->get_var('SELECT @@session.time_zone') ?: self::SYSTEM_ZONE);
-        $this->wpdb->query($this->wpdb->prepare('SET time_zone = %s', self::TIME_ZONE));
-
-        try {
-            return $this->read($query);
-        } finally {
-            $this->wpdb->query($this->wpdb->prepare('SET time_zone = %s', $zone));
-        }
     }
 
     /**

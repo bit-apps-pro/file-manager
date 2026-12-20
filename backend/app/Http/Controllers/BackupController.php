@@ -34,23 +34,23 @@ use Throwable;
  */
 final class BackupController
 {
-    private BackupJobs $jobs;
+    private ?BackupJobs $jobs;
 
-    private BackupDrives $drives;
+    private ?BackupDrives $drives;
 
-    private BackupBackgroundRunner $background;
+    private ?BackupBackgroundRunner $background;
 
     private BackupSettings $settings;
 
     /**
-     * Uses the given services, or the ones of this site.
+     * Uses the given services; the site's jobs, drives and runner are built on first use, so each route builds only what it needs.
      */
     public function __construct(?BackupJobs $jobs = null, ?BackupDrives $drives = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null)
     {
-        $this->jobs       = $jobs       ?? BackupJobs::forSite();
-        $this->drives     = $drives     ?? BackupDrives::forSite();
-        $this->background = $background ?? new BackupBackgroundRunner();
-        $this->settings   = $settings   ?? new BackupSettings();
+        $this->jobs       = $jobs;
+        $this->drives     = $drives;
+        $this->background = $background;
+        $this->settings   = $settings ?? new BackupSettings();
     }
 
     /**
@@ -59,9 +59,9 @@ final class BackupController
     public function get(BackupRequest $request)
     {
         return $this->respond(fn (): array => [
-            'drives'   => array_map(static fn (DriveRecord $drive): array => ['id' => $drive->id(), 'name' => $drive->name(), 'status' => $drive->status()], $this->drives->all()),
+            'drives'   => array_map(static fn (DriveRecord $drive): array => ['id' => $drive->id(), 'name' => $drive->name(), 'status' => $drive->status()], $this->drives()->all()),
             'settings' => $this->settings->get(),
-            'job'      => self::jobView($this->jobs->status()),
+            'job'      => self::jobView($this->jobs()->status()),
         ]);
     }
 
@@ -82,8 +82,8 @@ final class BackupController
     public function start(BackupStartRequest $request)
     {
         return $this->respond(function () use ($request): array {
-            $job = $this->jobs->start(BackupOptions::fromInput($request->all(), $this->settings));
-            $this->background->kick($job);
+            $job = $this->jobs()->start(BackupOptions::fromInput($request->all(), $this->settings));
+            $this->background()->kick($job);
 
             return $job->toPublicArray();
         });
@@ -94,7 +94,7 @@ final class BackupController
      */
     public function step(BackupRequest $request)
     {
-        return $this->respond(fn (): ?array => self::jobView($this->jobs->step()));
+        return $this->respond(fn (): ?array => self::jobView($this->jobs()->step()));
     }
 
     /**
@@ -102,7 +102,7 @@ final class BackupController
      */
     public function cancel(BackupRequest $request)
     {
-        return $this->respond(fn (): ?array => self::jobView($this->jobs->cancel()));
+        return $this->respond(fn (): ?array => self::jobView($this->jobs()->cancel()));
     }
 
     /**
@@ -111,7 +111,7 @@ final class BackupController
     public function list(BackupListRequest $request)
     {
         return $this->respond(fn (): array => [
-            'backups' => array_map(static fn (BackupSummary $summary): array => $summary->toPublicArray(), $this->drives->catalog((int) $request->input('driveId'))->list()),
+            'backups' => array_map(static fn (BackupSummary $summary): array => $summary->toPublicArray(), $this->drives()->catalog((int) $request->input('driveId'))->list()),
         ]);
     }
 
@@ -122,7 +122,7 @@ final class BackupController
     {
         return $this->respond(function () use ($request): array {
             $backupId = BackupId::assertValid((string) $request->input('backupId'));
-            $this->drives->catalog((int) $request->input('driveId'))->delete($backupId);
+            $this->drives()->catalog((int) $request->input('driveId'))->delete($backupId);
 
             return ['backupId' => $backupId];
         });
@@ -136,7 +136,7 @@ final class BackupController
         try {
             $backupId = BackupId::assertValid((string) $request->input('backupId'));
             $file     = self::checkedFile((string) $request->input('file'));
-            (new BackupFileSender())->send($this->drives->catalog((int) $request->input('driveId')), $backupId, $file, new PhpDownloadOutput());
+            (new BackupFileSender())->send($this->drives()->catalog((int) $request->input('driveId')), $backupId, $file, new PhpDownloadOutput());
         } catch (Throwable $e) {
             return self::error($e);
         }
@@ -184,5 +184,29 @@ final class BackupController
     private static function jobView(?BackupJobRecord $job): ?array
     {
         return $job === null ? null : $job->toPublicArray();
+    }
+
+    /**
+     * Returns the site's backup jobs, built on first use.
+     */
+    private function jobs(): BackupJobs
+    {
+        return $this->jobs ??= BackupJobs::forSite();
+    }
+
+    /**
+     * Returns the site's backup drives, built on first use.
+     */
+    private function drives(): BackupDrives
+    {
+        return $this->drives ??= BackupDrives::forSite();
+    }
+
+    /**
+     * Returns the background runner, built on first use.
+     */
+    private function background(): BackupBackgroundRunner
+    {
+        return $this->background ??= new BackupBackgroundRunner();
     }
 }

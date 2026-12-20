@@ -1,3 +1,5 @@
+import { sleep as defaultSleep } from '@common/helpers/globalHelpers'
+
 import {
   ZIP_JOB_ERROR,
   type ZipJob,
@@ -15,13 +17,6 @@ export interface RunZipJobOptions {
   signal: AbortSignal
   onProgress: (job: ZipJob) => void
   sleep?: (ms: number) => Promise<void>
-}
-
-/** Waits the given time. */
-function wait(ms: number): Promise<void> {
-  return new Promise(resolve => {
-    setTimeout(resolve, ms)
-  })
 }
 
 /** Asks the server to delete the job, without waiting for or reporting the answer. */
@@ -85,7 +80,7 @@ export function progressPercent({
 export async function runZipJob(
   api: ZipJobApi,
   targets: string[],
-  { signal, onProgress, sleep = wait }: RunZipJobOptions
+  { signal, onProgress, sleep = defaultSleep }: RunZipJobOptions
 ): Promise<ZipJob | undefined> {
   // The start is never aborted: the job ID it returns is needed to delete the job.
   const job = await api.start(targets)

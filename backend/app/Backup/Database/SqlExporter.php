@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup\Database;
 
+use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 
 \defined('ABSPATH') || exit();
@@ -42,8 +43,6 @@ final class SqlExporter
     private const CREATE = 'create';
 
     private const ROWS = 'rows';
-
-    private const MAX_WARNINGS = 200;
 
     private DatabaseReader $db;
 
@@ -116,16 +115,8 @@ final class SqlExporter
         }
 
         FileOps::makePrivateDir($dir . '/' . self::FOLDER);
-        do {
-            $this->exportNext($dir);
-            if ($this->isFinished() || $this->state['batchBytes'] >= $maxBytes) {
-                $this->state['batchClosed'] = true;
 
-                return $this->isFinished() ? self::FINISHED : self::BATCH_READY;
-            }
-        } while (hrtime(true) < $deadlineNs);
-
-        return self::PAUSED;
+        return $this->db->inExportZone(fn (): string => $this->exportUntil($dir, $maxBytes, $deadlineNs));
     }
 
     /**
@@ -162,6 +153,23 @@ final class SqlExporter
     public function warningCount(): int
     {
         return $this->state['warningCount'];
+    }
+
+    /**
+     * Exports objects until the batch is full, the export is finished, or the deadline passes.
+     */
+    private function exportUntil(string $dir, int $maxBytes, int $deadlineNs): string
+    {
+        do {
+            $this->exportNext($dir);
+            if ($this->isFinished() || $this->state['batchBytes'] >= $maxBytes) {
+                $this->state['batchClosed'] = true;
+
+                return $this->isFinished() ? self::FINISHED : self::BATCH_READY;
+            }
+        } while (hrtime(true) < $deadlineNs);
+
+        return self::PAUSED;
     }
 
     /**
@@ -417,7 +425,7 @@ final class SqlExporter
     private function warn(string $message): void
     {
         ++$this->state['warningCount'];
-        if (\count($this->state['warnings']) < self::MAX_WARNINGS) {
+        if (\count($this->state['warnings']) < Manifest::MAX_WARNINGS) {
             $this->state['warnings'][] = $message;
         }
     }

@@ -12,7 +12,6 @@ use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Drive\DriveRoots;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Drive\StorageFactory;
-
 use BitApps\FM\Drive\WpDriveRecords;
 
 use function BitApps\FM\Functions\fileSystemAdapter;
@@ -20,12 +19,12 @@ use function BitApps\FM\Functions\fileSystemAdapter;
 use function BitApps\FM\Functions\view;
 
 use BitApps\FM\Http\Middleware\CapCheckerMiddleware;
-
 use BitApps\FM\Http\Middleware\FrontendAccessMiddleware;
 
 use BitApps\FM\Http\Middleware\NonceCheckerMiddleware;
 
 use BitApps\FM\Providers\AccessControlProvider;
+
 use BitApps\FM\Providers\FileEditValidator;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
 

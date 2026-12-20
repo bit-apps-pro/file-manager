@@ -42,6 +42,11 @@ final class SkipRules
     private array $patterns;
 
     /**
+     * @var array<string, true> folders without glob characters, matched by exact path
+     */
+    private array $exactFolders;
+
+    /**
      * Keeps the rules; plugin folders inside uploads follow the uploads folder's site-relative name.
      *
      * @param string[] $adminPatterns
@@ -50,9 +55,11 @@ final class SkipRules
      */
     public function __construct(array $adminPatterns, array $privateDirs, string $uploadsPrefix, array $extraPaths = [])
     {
-        $inUploads      = array_map(static fn (string $name): string => $uploadsPrefix . '/' . $name, self::ALWAYS_IN_UPLOADS);
-        $this->folders  = array_merge(self::ALWAYS, $inUploads, $privateDirs, $extraPaths);
-        $this->patterns = $adminPatterns;
+        $inUploads          = array_map(static fn (string $name): string => $uploadsPrefix . '/' . $name, self::ALWAYS_IN_UPLOADS);
+        $folders            = array_merge(self::ALWAYS, $inUploads, $privateDirs, $extraPaths);
+        $this->exactFolders = array_fill_keys(array_filter($folders, [self::class, 'isExact']), true);
+        $this->folders      = array_values(array_filter($folders, static fn (string $folder): bool => !self::isExact($folder)));
+        $this->patterns     = $adminPatterns;
     }
 
     /**
@@ -60,6 +67,10 @@ final class SkipRules
      */
     public function skips(string $sitePath): bool
     {
+        if (isset($this->exactFolders[$sitePath])) {
+            return true;
+        }
+
         foreach ($this->folders as $folder) {
             if (fnmatch($folder, $sitePath, FNM_PATHNAME | FNM_PERIOD)) {
                 return true;
@@ -73,5 +84,13 @@ final class SkipRules
         }
 
         return false;
+    }
+
+    /**
+     * Tells whether a folder rule has no glob or escape characters, so only the exact path matches it.
+     */
+    private static function isExact(string $folder): bool
+    {
+        return strpbrk($folder, '*?[\\') === false;
     }
 }

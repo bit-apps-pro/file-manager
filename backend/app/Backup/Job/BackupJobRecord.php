@@ -74,6 +74,14 @@ final class BackupJobRecord
     }
 
     /**
+     * Returns the record of a job that starts now: running, in the scan phase, nothing done yet.
+     */
+    public static function started(string $id, int $driveId, int $now): self
+    {
+        return new self($id, $driveId, self::RUNNING, self::SCAN, 0, 0, 0, '', $now, $now);
+    }
+
+    /**
      * Rebuilds a record from toArray() output, or returns null when the data is not a valid record.
      *
      * @param mixed $data

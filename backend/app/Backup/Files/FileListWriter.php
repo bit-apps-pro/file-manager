@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup\Files;
 
+use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
 
@@ -16,8 +17,6 @@ use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
  */
 final class FileListWriter
 {
-    public const MAX_WARNINGS = 200;
-
     private const FOLDER_SUFFIX = '/';
 
     private string $listFile;
@@ -31,12 +30,10 @@ final class FileListWriter
 
     private array $state;
 
-    private string $listingKey = '';
-
     /**
-     * @var string[]
+     * @var array<string, string[]> sorted names of the folders on the walk stack, read once per step
      */
-    private array $listing = [];
+    private array $listings = [];
 
     /**
      * Keeps the list file, sources, rules and state.
@@ -128,7 +125,7 @@ final class FileListWriter
     }
 
     /**
-     * Returns the first warnings (at most MAX_WARNINGS), with site-relative paths.
+     * Returns the first warnings (at most Manifest::MAX_WARNINGS), with site-relative paths.
      *
      * @return string[]
      */
@@ -154,6 +151,7 @@ final class FileListWriter
         $names           = $this->listingOf($source, $folder);
         if ($next >= \count($names)) {
             array_pop($this->state['stack']);
+            unset($this->listings[$this->state['sourceIndex'] . '|' . $folder]);
 
             return true;
         }
@@ -250,34 +248,33 @@ final class FileListWriter
     }
 
     /**
-     * Returns the sorted names in a folder of the source (cached for the folder being walked); a source limited to one file sees only it.
+     * Returns the sorted names in a folder of the source (cached while the folder is on the walk stack); a source limited to one file sees only it.
      *
      * @return string[]
      */
     private function listingOf(SourceRoot $source, string $folder): array
     {
         $key = $this->state['sourceIndex'] . '|' . $folder;
-        if ($key !== $this->listingKey) {
+        if (!isset($this->listings[$key])) {
             $names = array_values(array_diff(scandir($source->root() . ($folder === '' ? '' : '/' . $folder)) ?: [], ['.', '..']));
             if ($source->onlyName() !== null) {
                 $names = array_values(array_intersect($names, [$source->onlyName()]));
             }
 
             sort($names, SORT_STRING);
-            $this->listingKey = $key;
-            $this->listing    = $names;
+            $this->listings[$key] = $names;
         }
 
-        return $this->listing;
+        return $this->listings[$key];
     }
 
     /**
-     * Records a warning; only the first MAX_WARNINGS are kept, all are counted.
+     * Records a warning; only the first Manifest::MAX_WARNINGS are kept, all are counted.
      */
     private function warn(string $message): void
     {
         ++$this->state['warningCount'];
-        if (\count($this->state['warnings']) < self::MAX_WARNINGS) {
+        if (\count($this->state['warnings']) < Manifest::MAX_WARNINGS) {
             $this->state['warnings'][] = $message;
         }
     }

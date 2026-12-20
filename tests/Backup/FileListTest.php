@@ -8,6 +8,7 @@ use BitApps\FM\Backup\Files\FileListReader;
 use BitApps\FM\Backup\Files\FileListWriter;
 use BitApps\FM\Backup\Files\SkipRules;
 use BitApps\FM\Backup\Files\SourceRoot;
+use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
@@ -175,14 +176,14 @@ final class FileListTest extends TestCase
     public function testWarningsAreCappedButCounted(): void
     {
         $this->files(['site/content/keep.txt' => 'k']);
-        for ($i = 0; $i < FileListWriter::MAX_WARNINGS + 5; ++$i) {
+        for ($i = 0; $i < Manifest::MAX_WARNINGS + 5; ++$i) {
             symlink('/etc', \sprintf('%s/site/content/l%03d', $this->dir, $i));
         }
 
         $writer = $this->runAll([$this->content()]);
 
-        $this->assertCount(FileListWriter::MAX_WARNINGS, $writer->warnings());
-        $this->assertSame(FileListWriter::MAX_WARNINGS + 5, $writer->totals()['warningCount']);
+        $this->assertCount(Manifest::MAX_WARNINGS, $writer->warnings());
+        $this->assertSame(Manifest::MAX_WARNINGS + 5, $writer->totals()['warningCount']);
     }
 
     public function testBatchesStayInOneSource(): void

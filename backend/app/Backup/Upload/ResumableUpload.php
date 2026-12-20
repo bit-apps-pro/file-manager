@@ -22,8 +22,6 @@ final class ResumableUpload
 {
     private const HASH_ALGORITHM = 'sha256';
 
-    private const NANOSECONDS_PER_SECOND = 1000000000;
-
     private Storage $storage;
 
     private array $state;

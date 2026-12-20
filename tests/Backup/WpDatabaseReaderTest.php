@@ -136,17 +136,20 @@ final class WpDatabaseReaderTest extends TestCase
         $this->assertNull($this->reader()->rowSizesAfterKey('wp_gone', ['id'], 'id', null, 10));
     }
 
-    public function testRowsAreReadInUtcAndTheZoneIsPutBack(): void
+    public function testExportZoneSetsUtcOnceAndPutsTheZoneBack(): void
     {
         $this->wpdb->answers['SELECT @@session.time_zone'] = [['+06:00']];
         $this->wpdb->answers['SELECT']                     = [['id' => '7']];
+        $reader                                            = $this->reader();
 
-        $this->assertSame([['id' => '7']], $this->reader()->rowsAtOffset('wp_t', ['id'], [], 0, 10));
+        $rows = $reader->inExportZone(fn (): array => [$reader->rowsAtOffset('wp_t', ['id'], [], 0, 10), $reader->rowsAtOffset('wp_t', ['id'], [], 10, 10)]);
 
+        $this->assertSame([[['id' => '7']], [['id' => '7']]], $rows);
         $this->assertSame([
             'SELECT @@session.time_zone',
             "SET time_zone = '+00:00'",
             'SELECT `id` FROM `wp_t` LIMIT 10 OFFSET 0',
+            'SELECT `id` FROM `wp_t` LIMIT 10 OFFSET 10',
             "SET time_zone = '+06:00'",
         ], $this->wpdb->queries);
     }
@@ -157,7 +160,8 @@ final class WpDatabaseReaderTest extends TestCase
         $this->wpdb->failOn                                = 'SELECT `id`';
 
         try {
-            $this->reader()->rowsAfterKey('wp_t', ['id'], 'id', null, 10);
+            $reader = $this->reader();
+            $reader->inExportZone(fn () => $reader->rowsAfterKey('wp_t', ['id'], 'id', null, 10));
             $this->fail('A database error must throw.');
         } catch (RuntimeException $e) {
             $this->assertSame("SET time_zone = 'SYSTEM'", end($this->wpdb->queries));

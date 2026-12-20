@@ -27,6 +27,15 @@ final class FakeDatabase implements DatabaseReader
     public array $unsupported = [];
 
     /**
+     * How many times the export zone was entered, and whether any rows were read outside it.
+     */
+    public int $zoneEntries = 0;
+
+    public bool $readOutsideZone = false;
+
+    private bool $inZone = false;
+
+    /**
      * Adds a table with its columns (name => [binary, generated]) and rows.
      */
     public function addTable(string $name, array $columns, array $rows, ?string $key = 'id', array $order = []): void
@@ -72,9 +81,22 @@ final class FakeDatabase implements DatabaseReader
         return $this->objects[$table]['order'] ?? [];
     }
 
+    public function inExportZone(callable $work)
+    {
+        ++$this->zoneEntries;
+        $this->inZone = true;
+
+        try {
+            return $work();
+        } finally {
+            $this->inZone = false;
+        }
+    }
+
     public function rowsAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
     {
-        $this->queries[] = $table . ':' . ($after ?? '-');
+        $this->readOutsideZone = $this->readOutsideZone || !$this->inZone;
+        $this->queries[]       = $table . ':' . ($after ?? '-');
         if (!isset($this->objects[$table])) {
             return null;
         }
@@ -86,7 +108,8 @@ final class FakeDatabase implements DatabaseReader
 
     public function rowsAtOffset(string $table, array $columns, array $order, int $offset, int $limit): ?array
     {
-        $this->queries[] = $table . '@' . $offset;
+        $this->readOutsideZone = $this->readOutsideZone || !$this->inZone;
+        $this->queries[]       = $table . '@' . $offset;
         if (!isset($this->objects[$table])) {
             return null;
         }
