@@ -356,6 +356,7 @@ This plugin sends data to external services for certain features. Below is a sum
 - Fix: Downloading a folder as a zip works again on sites without HTTPS.
 - New: System Information shows the temp folder path and if it is writable.
 - Improvement: The Logs page shows a short storage name, like "Storage: Local", in place of the full code class name.
+- Security: The plugin's temp folder is always hidden and locked in the file manager, even when hidden files are shown.
 
 = 7.0.1 =
 - Chore: Tested with WordPress 7.2.

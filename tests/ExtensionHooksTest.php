@@ -56,6 +56,7 @@ class ExtensionHooksTest extends TestCase
         WP_Mock::setUp();
         WP_Mock::userFunction('__', ['return_arg' => 0]);
         WP_Mock::userFunction('wp_sprintf', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_upload_dir', ['return' => ['basedir' => '/uploads']]);
 
         $this->pluginInstance = new ReflectionProperty(Plugin::class, '_instance');
         $this->user           = new stdClass();

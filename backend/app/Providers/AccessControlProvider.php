@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Providers;
 
+use BitApps\FM\Config;
 use BitApps\FM\Exception\PreCommandException;
 use BitApps\FM\Plugin;
 
@@ -27,7 +28,19 @@ class AccessControlProvider
      */
     public const CONNECTOR_UNCHECKED_COMMANDS = ['file'];
 
+    /**
+     * Plugin-owned folders under Config::uploadBaseDir() (elFinder temp, thumbnails) that no user may see or touch.
+     */
+    public const PRIVATE_DIR_NAMES = ['.tmp', '.tmb'];
+
     public $settings;
+
+    /**
+     * Canonical private folder paths, each ending in a separator; built on first use.
+     *
+     * @var null|string[]
+     */
+    private $privateDirs;
 
     private $maliciousPatterns = [
         '/<script\b[^>]*>.*?<\/script>/is',
@@ -44,7 +57,7 @@ class AccessControlProvider
     }
 
     /**
-     * Per-path elFinder attribute callback: hidden-file policy, then the file_access filter.
+     * Per-path elFinder attribute callback: plugin-private lock, hidden-file policy, then the file_access filter.
      *
      * @param string    $attr    attribute name (read|write|locked|hidden)
      * @param string    $path    absolute file path
@@ -57,6 +70,12 @@ class AccessControlProvider
      */
     public function control($attr, $path, $data, $volume, $isDir, $relPath)
     {
+        $privateRelPath = $this->pluginPrivateRelPath($path);
+        // Checked before settings and the filter: elFinder lets this callback override its own hidden list.
+        if ($privateRelPath !== null && !($attr === 'write' && $this->isExtractWorkItem($privateRelPath))) {
+            return $attr === 'hidden' || $attr === 'locked';
+        }
+
         return Plugin::instance()->permissions()->applyContextFilter(
             'file_access',
             $this->hiddenFileAccess($attr, $path, $relPath),
@@ -279,6 +298,63 @@ class AccessControlProvider
         }
 
         return true;
+    }
+
+    /**
+     * Canonical path below the plugin-private folder that holds it ('' for the folder itself), or null when outside them.
+     */
+    private function pluginPrivateRelPath(string $path): ?string
+    {
+        $candidate = $this->canonicalPath($path) . DIRECTORY_SEPARATOR;
+
+        foreach ($this->privateDirs() as $privateDir) {
+            if (strpos($candidate, $privateDir) === 0) {
+                return rtrim(substr($candidate, \strlen($privateDir)), DIRECTORY_SEPARATOR);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a private item sits in a sub-folder: elFinder's extract quarantine, whose `write` answer filters archive entries.
+     */
+    private function isExtractWorkItem(string $privateRelPath): bool
+    {
+        return strpos($privateRelPath, DIRECTORY_SEPARATOR) !== false;
+    }
+
+    /**
+     * Canonical paths of the plugin-private folders, computed once per request.
+     */
+    private function privateDirs(): array
+    {
+        if ($this->privateDirs === null) {
+            $baseDir           = Config::uploadBaseDir();
+            $this->privateDirs = array_map(
+                function ($name) use ($baseDir) {
+                    return $this->canonicalPath($baseDir . DIRECTORY_SEPARATOR . $name) . DIRECTORY_SEPARATOR;
+                },
+                self::PRIVATE_DIR_NAMES
+            );
+        }
+
+        return $this->privateDirs;
+    }
+
+    /**
+     * Real path of the item, or of its parent plus its name when the item does not exist yet.
+     */
+    private function canonicalPath(string $path): string
+    {
+        $real = realpath($path);
+        if ($real !== false) {
+            return $real;
+        }
+
+        $parent = realpath(\dirname($path));
+
+        return $parent === false ? rtrim($path, '/\\') : $parent . DIRECTORY_SEPARATOR . basename($path);
     }
 
     /**
