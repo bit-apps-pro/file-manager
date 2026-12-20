@@ -21,11 +21,21 @@ class FileManagerProvider
         $this->_finderOptions = $finderOptions;
     }
 
+    /**
+     * Builds the elFinder connector for the current request.
+     */
     public function getFinder()
     {
-        LocalFileSystemDriver::register();
-        $finder = new elFinder($this->_finderOptions->getOptions());
+        return new FinderConnector($this->createFinder());
+    }
 
-        return new FinderConnector($finder);
+    /**
+     * Builds elFinder with the options' volumes, so callers outside the connector see the same roots and rules.
+     */
+    public function createFinder(): elFinder
+    {
+        LocalFileSystemDriver::register();
+
+        return new elFinder($this->_finderOptions->getOptions());
     }
 }
