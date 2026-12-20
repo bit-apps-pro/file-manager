@@ -27,7 +27,7 @@ class Config
 
     const VERSION_ID = 710;
 
-    const DB_VERSION = '1.0';
+    const DB_VERSION = '1.1';
 
     const REQUIRED_PHP_VERSION = '8.0';
 
