@@ -9,6 +9,7 @@ use BitApps\FM\Config;
 
 use function BitApps\FM\Functions\view;
 
+use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
 use BitApps\FM\Providers\InstallerProvider;
 
 function bitapps_fm_activate()
@@ -21,6 +22,7 @@ function bitapps_fm_activate()
     do_action(Config::withPrefix('activate'));
 
     bitapps_fm_prepare_upload_dirs();
+    (new ZipJobCleanupSchedule())->schedule();
 }
 
 /**
@@ -84,15 +86,22 @@ function bitapps_fm_uninstall()
     $installerProvider = new InstallerProvider();
     $installerProvider->register();
     do_action(Config::withPrefix('uninstall'));
+    (new ZipJobCleanupSchedule())->uninstall();
 }
 
-function bitapps_fm_deactivate()
+/**
+ * Runs the plugin's deactivation tasks; $networkWide is true for a network deactivation on multisite.
+ *
+ * @param bool $networkWide
+ */
+function bitapps_fm_deactivate($networkWide = false)
 {
     include_once BITAPPS_FM_BASEDIR . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
 
     $installerProvider = new InstallerProvider();
     $installerProvider->register();
     do_action(Config::withPrefix('deactivate'));
+    (new ZipJobCleanupSchedule())->deactivate((bool) $networkWide);
 }
 
 function bitapps_fm_loaded()

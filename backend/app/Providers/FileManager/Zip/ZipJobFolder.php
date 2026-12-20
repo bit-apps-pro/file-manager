@@ -79,10 +79,15 @@ final class ZipJobFolder
     {
         $names = is_dir($this->baseDir) ? scandir($this->baseDir) : [];
 
-        return array_values(array_filter(
-            $names === false ? [] : $names,
-            fn ($name) => ZipJobId::isValid($name) && is_dir($this->jobDir($name)) && !is_link($this->jobDir($name))
-        ));
+        return array_values(array_filter($names === false ? [] : $names, [$this, 'has']));
+    }
+
+    /**
+     * Tells whether a real job folder (not a link) with this ID exists.
+     */
+    public function has(string $id): bool
+    {
+        return ZipJobId::isValid($id) && is_dir($this->jobDir($id)) && !is_link($this->jobDir($id));
     }
 
     /**

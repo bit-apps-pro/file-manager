@@ -17,6 +17,8 @@ use BitApps\FM\Providers\AccessControlProvider;
 
 use BitApps\FM\Providers\FileEditValidator;
 
+use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
+
 use BitApps\FM\Providers\HookProvider;
 use BitApps\FM\Providers\InstallerProvider;
 use BitApps\FM\Providers\Logger;
@@ -115,6 +117,8 @@ final class Plugin
 
         $migrationProvider = new VersionMigrationProvider();
         $migrationProvider->migrate();
+
+        (new ZipJobCleanupSchedule())->register();
     }
 
     /**

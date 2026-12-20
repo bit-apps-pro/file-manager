@@ -105,11 +105,18 @@ final class ZipJobStore
      */
     public function delete(ZipJobRecord $record): void
     {
+        $this->deleteRecord($record);
+        $this->folder->delete($record->id());
+    }
+
+    /**
+     * Deletes a job's record only, if its owner's slot still holds it; the caller deletes the folder.
+     */
+    public function deleteRecord(ZipJobRecord $record): void
+    {
         if ($this->holds($record)) {
             $this->records->delete($record->ownerId());
         }
-
-        $this->folder->delete($record->id());
     }
 
     /**

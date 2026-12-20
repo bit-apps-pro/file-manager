@@ -166,6 +166,20 @@ final class ResumableZipWriter
     }
 
     /**
+     * Runs a task while holding the job lock, without reading the job (cheap; for cleanup); throws ZipJobBusyException when another request holds it.
+     */
+    public static function whileLocked(string $jobDir, callable $task): void
+    {
+        $lock = self::acquireLock(self::trimDir($jobDir));
+
+        try {
+            $task();
+        } finally {
+            FileOps::close($lock);
+        }
+    }
+
+    /**
      * Works until the time budget is used (at least one piece of work), saves the state and returns the progress.
      */
     public function step(float $budgetSeconds): ZipProgress

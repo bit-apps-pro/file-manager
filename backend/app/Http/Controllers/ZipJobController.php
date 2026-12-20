@@ -15,6 +15,7 @@ use BitApps\FM\Http\Services\ZipJob\ZipJobError;
 use BitApps\FM\Plugin;
 use BitApps\FM\Providers\FileManager\FileManagerProvider;
 use BitApps\FM\Providers\FileManager\Zip\ZipDownloadJobs;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobException;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobRecord;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceException;
@@ -30,11 +31,15 @@ use BitApps\FM\Vendor\BitApps\WPKit\Http\Response;
 final class ZipJobController
 {
     /**
-     * Starts a zip job for the selected elFinder hashes and answers its status.
+     * Cleans up old jobs (throttled), starts a zip job for the selected elFinder hashes and answers its status.
      */
     public function start(ZipJobStartRequest $request)
     {
-        return $this->answer(static fn (ZipDownloadJobs $jobs) => self::view($jobs->start($request->targets)));
+        return $this->answer(static function (ZipDownloadJobs $jobs) use ($request) {
+            (new ZipJobCleanupSchedule())->runIfDue();
+
+            return self::view($jobs->start($request->targets));
+        });
     }
 
     /**
