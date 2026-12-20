@@ -4,6 +4,7 @@ namespace BitApps\FM\Providers\FileManager;
 
 use BitApps\FM\Config;
 use BitApps\FM\Vendor\BitApps\WPKit\Hooks\Hooks;
+use elFinderSessionInterface;
 
 \defined('ABSPATH') || exit();
 class Options
@@ -206,6 +207,13 @@ class Options
     public function setCommonTempPath($path)
     {
         $this->_commonTempPath = $path;
+
+        return $this;
+    }
+
+    public function setSession(elFinderSessionInterface $session)
+    {
+        $this->_session = $session;
 
         return $this;
     }

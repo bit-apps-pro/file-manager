@@ -353,6 +353,7 @@ This plugin sends data to external services for certain features. Below is a sum
 
 = 7.1 =
 - Fix: The temp folder is created again when it is missing, so extracting a zip into a new folder works.
+- Fix: Downloading a folder as a zip works again on sites without HTTPS.
 - New: System Information shows the temp folder path and if it is writable.
 
 = 7.0.1 =

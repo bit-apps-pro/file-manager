@@ -15,6 +15,7 @@ use BitApps\FM\Plugin;
 use BitApps\FM\Providers\FileManager\DownloadNotifyCookie;
 use BitApps\FM\Providers\FileManager\FileManagerProvider;
 use BitApps\FM\Providers\FileManager\FileRoot;
+use BitApps\FM\Providers\FileManager\FinderSessionFactory;
 use BitApps\FM\Providers\FileManager\Options;
 use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
 
@@ -56,6 +57,7 @@ final class FileManagerController
     public function getFinderOptions()
     {
         $finderOptions = new Options(Config::isDev() ?? false);
+        $finderOptions->setSession(FinderSessionFactory::create());
 
         $finderOptions->setBind(
             'put.pre',
