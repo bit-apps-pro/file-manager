@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Providers;
 
+use BitApps\FM\Backup\Files\SkipRules;
 use BitApps\FM\Config;
 use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
@@ -44,7 +45,7 @@ class AccessControlProvider
     /**
      * Plugin-owned folders under Config::uploadBaseDir() (elFinder temp, thumbnails, zip jobs) that no user may see or touch.
      */
-    public const PRIVATE_DIR_NAMES = [self::EXTRACT_DIR_NAME, '.tmb', ZipJobFolder::DIR_NAME, DriveTempFolder::DIR_NAME];
+    public const PRIVATE_DIR_NAMES = [self::EXTRACT_DIR_NAME, '.tmb', ZipJobFolder::DIR_NAME, DriveTempFolder::DIR_NAME, SkipRules::BACKUP_JOBS_DIR];
 
     public $settings;
 

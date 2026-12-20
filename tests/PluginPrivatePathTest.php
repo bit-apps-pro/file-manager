@@ -46,7 +46,7 @@ final class PluginPrivatePathTest extends TestCase
 
         $this->uploads = sys_get_temp_dir() . '/fm-private-' . uniqid('', true);
         $this->base    = $this->uploads . '/file-manager';
-        foreach (['.tmp/job', '.tmb/sub', '.zipjobs/' . self::JOB_ID, '.zipjobsx', '.tmpx', '.tmp2', 'docs', '.drivetmp'] as $dir) {
+        foreach (['.tmp/job', '.tmb/sub', '.zipjobs/' . self::JOB_ID, '.zipjobsx', '.tmpx', '.tmp2', 'docs', '.drivetmp', '.backupjobs/20261220-153000-a1b2c3'] as $dir) {
             mkdir($this->base . '/' . $dir, 0777, true);
         }
         touch($this->base . '/.tmp/other-user.zip');
@@ -54,6 +54,7 @@ final class PluginPrivatePathTest extends TestCase
         touch($this->base . '/.tmpfoo');
         touch($this->base . '/.zipjobs/' . self::JOB_ID . '/archive.zip');
         touch($this->base . '/.drivetmp/drv-abc');
+        touch($this->base . '/.backupjobs/20261220-153000-a1b2c3/database-001.zip');
         symlink($this->base . '/.tmp', $this->base . '/docs/link');
 
         WP_Mock::userFunction('wp_upload_dir', ['return' => ['basedir' => $this->uploads]]);
@@ -86,6 +87,8 @@ final class PluginPrivatePathTest extends TestCase
             'zip jobs folder'           => ['/.zipjobs'],
             'drive temp folder'         => ['/.drivetmp'],
             'drive temp file'           => ['/.drivetmp/drv-abc'],
+            'backup jobs folder'        => ['/.backupjobs'],
+            'backup part in a job'      => ['/.backupjobs/20261220-153000-a1b2c3/database-001.zip'],
             'zip job folder'            => ['/.zipjobs/' . self::JOB_ID],
             'zip in a job folder'       => ['/.zipjobs/' . self::JOB_ID . '/archive.zip'],
             'new file in a job folder'  => ['/.zipjobs/' . self::JOB_ID . '/state.json'],
