@@ -20,6 +20,11 @@ final class SqlExporter
 
     public const ROWS_PER_QUERY = 500;
 
+    /**
+     * Raw row bytes one page may read; the page is held several times over (result, hex, statements).
+     */
+    public const READ_MAX_BYTES = 4 * 1024 * 1024;
+
     public const INSERT_MAX_BYTES = 1048576;
 
     public const PAUSED = 'paused';
@@ -205,15 +210,15 @@ final class SqlExporter
     }
 
     /**
-     * Writes one page of rows as INSERT statements; a short page ends the table.
+     * Writes one page of rows (at most READ_MAX_BYTES, or one bigger row) as INSERT statements; a short page ends the table.
      */
     private function exportRows(string $dir, string $table): void
     {
         $names = array_column($this->state['columns'], 'name');
         $key   = $this->state['key'];
-        $rows  = $key === null
-            ? $this->db->rowsAtOffset($table, $names, $this->state['order'], $this->state['offset'], self::ROWS_PER_QUERY)
-            : $this->db->rowsAfterKey($table, $names, $key, $this->state['after'], self::ROWS_PER_QUERY);
+        $sizes = $this->pageSizes($table, $names);
+        $limit = $sizes === null ? 0 : self::pageLimit($sizes);
+        $rows  = $sizes === null ? null : $this->readPage($table, $names, $limit);
         if ($rows === null) {
             $this->objectGone($table);
 
@@ -227,9 +232,55 @@ final class SqlExporter
             $this->state['after'] = $key === null ? null : (string) end($rows)[$key];
         }
 
-        if (\count($rows) < self::ROWS_PER_QUERY) {
+        if (\count($rows) < $limit) {
             $this->finishObject($table, self::TABLE);
         }
+    }
+
+    /**
+     * Returns the byte size of each row of the next full page, or null when the table is gone.
+     *
+     * @param string[] $names
+     */
+    private function pageSizes(string $table, array $names): ?array
+    {
+        $key = $this->state['key'];
+
+        return $key === null
+            ? $this->db->rowSizesAtOffset($table, $names, $this->state['order'], $this->state['offset'], self::ROWS_PER_QUERY)
+            : $this->db->rowSizesAfterKey($table, $names, $key, $this->state['after'], self::ROWS_PER_QUERY);
+    }
+
+    /**
+     * Returns the next $limit rows from the saved position, or null when the table is gone.
+     *
+     * @param string[] $names
+     */
+    private function readPage(string $table, array $names, int $limit): ?array
+    {
+        $key = $this->state['key'];
+
+        return $key === null
+            ? $this->db->rowsAtOffset($table, $names, $this->state['order'], $this->state['offset'], $limit)
+            : $this->db->rowsAfterKey($table, $names, $key, $this->state['after'], $limit);
+    }
+
+    /**
+     * Returns how many of the next rows to read: those that fit in READ_MAX_BYTES (at least one), or a full page when all fit.
+     *
+     * @param int[] $sizes
+     */
+    private static function pageLimit(array $sizes): int
+    {
+        $total = 0;
+        foreach ($sizes as $count => $size) {
+            $total += $size;
+            if ($total > self::READ_MAX_BYTES) {
+                return max(1, $count);
+            }
+        }
+
+        return self::ROWS_PER_QUERY;
     }
 
     /**

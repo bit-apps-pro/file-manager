@@ -117,6 +117,25 @@ final class WpDatabaseReaderTest extends TestCase
         $this->assertContains("SELECT `id`, `v``x` FROM `wp_t` WHERE `id` > '6' ORDER BY `id` LIMIT 500", $this->wpdb->queries);
     }
 
+    public function testRowSizesSumTheColumnLengthsOfTheSamePage(): void
+    {
+        $this->wpdb->answers['SELECT COALESCE'] = [['size' => '10'], ['size' => '3']];
+
+        $this->assertSame([10, 3], $this->reader()->rowSizesAfterKey('wp_t', ['id', 'v`x'], 'id', '6', 500));
+        $this->assertSame([10, 3], $this->reader()->rowSizesAtOffset('wp_log', ['id'], ['a'], 20, 500));
+        $this->assertSame([
+            "SELECT COALESCE(LENGTH(`id`), 0) + COALESCE(LENGTH(`v``x`), 0) FROM `wp_t` WHERE `id` > '6' ORDER BY `id` LIMIT 500",
+            'SELECT COALESCE(LENGTH(`id`), 0) FROM `wp_log` ORDER BY `a` LIMIT 500 OFFSET 20',
+        ], $this->wpdb->queries);
+    }
+
+    public function testRowSizesOfGoneTableAreNull(): void
+    {
+        $this->wpdb->error = "Table 'site.wp_gone' doesn't exist";
+
+        $this->assertNull($this->reader()->rowSizesAfterKey('wp_gone', ['id'], 'id', null, 10));
+    }
+
     public function testRowsAreReadInUtcAndTheZoneIsPutBack(): void
     {
         $this->wpdb->answers['SELECT @@session.time_zone'] = [['+06:00']];
@@ -204,6 +223,11 @@ final class FakeWpdb
     public function get_results($query, $output = null)
     {
         return $this->answer($query);
+    }
+
+    public function get_col($query)
+    {
+        return array_map(static fn (array $row) => reset($row), $this->answer($query));
     }
 
     public function get_row($query, $output = null)

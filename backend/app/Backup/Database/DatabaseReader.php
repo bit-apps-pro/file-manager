@@ -63,6 +63,25 @@ interface DatabaseReader
     public function rowsAtOffset(string $table, array $columns, array $order, int $offset, int $limit): ?array;
 
     /**
+     * Returns the byte size of each of the up to $limit rows rowsAfterKey() would return; null when the table is gone.
+     *
+     * @param string[] $columns
+     *
+     * @return int[]|null
+     */
+    public function rowSizesAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array;
+
+    /**
+     * Returns the byte size of each of the up to $limit rows rowsAtOffset() would return; null when the table is gone.
+     *
+     * @param string[] $columns
+     * @param string[] $order
+     *
+     * @return int[]|null
+     */
+    public function rowSizesAtOffset(string $table, array $columns, array $order, int $offset, int $limit): ?array;
+
+    /**
      * Returns a value as an SQL string literal.
      */
     public function quote(string $value): string;

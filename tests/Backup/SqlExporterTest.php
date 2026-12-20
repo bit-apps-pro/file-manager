@@ -64,6 +64,37 @@ final class SqlExporterTest extends TestCase
         $this->assertSame(['wp_log@0', 'wp_log@500'], $this->db->queries);
     }
 
+    public function testPagesAreLimitedByRowBytes(): void
+    {
+        $this->db->addTable('wp_blobs', ['id' => [false, false], 'v' => [true, false]], self::numberedRows(7, str_repeat('x', intdiv(SqlExporter::READ_MAX_BYTES, 3) - 1)));
+
+        $exporter = $this->exportAll();
+
+        $this->assertSame(['wp_blobs:-', 'wp_blobs:3', 'wp_blobs:6'], $this->db->queries);
+        $this->assertEquals([new TableStats('wp_blobs', 'table', 7)], $exporter->tables());
+    }
+
+    public function testRowLargerThanTheReadBudgetIsReadAlone(): void
+    {
+        $rows    = self::numberedRows(3, 'small');
+        $rows[0] = ['id' => '1', 'v' => str_repeat('x', SqlExporter::READ_MAX_BYTES + 1)];
+        $this->db->addTable('wp_options', ['id' => [false, false], 'v' => [false, false]], $rows);
+
+        $exporter = $this->exportAll();
+
+        $this->assertSame(['wp_options:-', 'wp_options:1'], $this->db->queries);
+        $this->assertEquals([new TableStats('wp_options', 'table', 3)], $exporter->tables());
+    }
+
+    public function testOffsetPagesAreLimitedByRowBytes(): void
+    {
+        $this->db->addTable('wp_log', ['id' => [false, false], 'v' => [false, false]], self::numberedRows(5, str_repeat('x', intdiv(SqlExporter::READ_MAX_BYTES, 2) - 1)), null, []);
+
+        $this->exportAll();
+
+        $this->assertSame(['wp_log@0', 'wp_log@2', 'wp_log@4'], $this->db->queries);
+    }
+
     public function testValuesAreWrittenSafely(): void
     {
         $this->db->addTable('wp_t', ['id' => [false, false], 'a' => [false, false], 'b' => [true, false]], [

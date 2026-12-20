@@ -129,8 +129,7 @@ final class WpDatabaseReader implements DatabaseReader
      */
     public function rowsAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
     {
-        $where = $after === null ? '' : $this->wpdb->prepare(' WHERE ' . self::name($key) . ' > %s', $after);
-        $sql   = 'SELECT ' . self::names($columns) . ' FROM ' . self::name($table) . $where . ' ORDER BY ' . self::name($key) . ' LIMIT ' . (int) $limit;
+        $sql = $this->afterKeySql(self::names($columns), $table, $key, $after, $limit);
 
         return $this->inExportZone(fn () => $this->wpdb->get_results($sql, ARRAY_A));
     }
@@ -140,10 +139,19 @@ final class WpDatabaseReader implements DatabaseReader
      */
     public function rowsAtOffset(string $table, array $columns, array $order, int $offset, int $limit): ?array
     {
-        $orderBy = $order === [] ? '' : ' ORDER BY ' . self::names($order);
-        $sql     = 'SELECT ' . self::names($columns) . ' FROM ' . self::name($table) . $orderBy . ' LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
+        $sql = self::atOffsetSql(self::names($columns), $table, $order, $offset, $limit);
 
         return $this->inExportZone(fn () => $this->wpdb->get_results($sql, ARRAY_A));
+    }
+
+    public function rowSizesAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
+    {
+        return $this->sizes($this->afterKeySql(self::sizeOf($columns), $table, $key, $after, $limit));
+    }
+
+    public function rowSizesAtOffset(string $table, array $columns, array $order, int $offset, int $limit): ?array
+    {
+        return $this->sizes(self::atOffsetSql(self::sizeOf($columns), $table, $order, $offset, $limit));
     }
 
     /**
@@ -199,6 +207,48 @@ final class WpDatabaseReader implements DatabaseReader
     private function columnRows(string $table): array
     {
         return $this->read(fn () => $this->wpdb->get_results('SHOW COLUMNS FROM ' . self::name($table), ARRAY_A)) ?? [];
+    }
+
+    /**
+     * Returns a keyset page query: the select list, rows with a key above $after, in key order.
+     */
+    private function afterKeySql(string $select, string $table, string $key, ?string $after, int $limit): string
+    {
+        $where = $after === null ? '' : $this->wpdb->prepare(' WHERE ' . self::name($key) . ' > %s', $after);
+
+        return 'SELECT ' . $select . ' FROM ' . self::name($table) . $where . ' ORDER BY ' . self::name($key) . ' LIMIT ' . (int) $limit;
+    }
+
+    /**
+     * Returns an offset page query: the select list from an offset, in $order (unordered when empty).
+     *
+     * @param string[] $order
+     */
+    private static function atOffsetSql(string $select, string $table, array $order, int $offset, int $limit): string
+    {
+        $orderBy = $order === [] ? '' : ' ORDER BY ' . self::names($order);
+
+        return 'SELECT ' . $select . ' FROM ' . self::name($table) . $orderBy . ' LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
+    }
+
+    /**
+     * Returns the size column of a page query as integers, or null when the table is gone.
+     */
+    private function sizes(string $sql): ?array
+    {
+        $sizes = $this->read(fn () => $this->wpdb->get_col($sql));
+
+        return $sizes === null ? null : array_map('intval', $sizes);
+    }
+
+    /**
+     * Returns the SQL expression for a row's byte size: the summed length of the columns, NULL counting as 0.
+     *
+     * @param string[] $columns
+     */
+    private static function sizeOf(array $columns): string
+    {
+        return implode(' + ', array_map(static fn (string $column): string => 'COALESCE(LENGTH(' . self::name($column) . '), 0)', $columns));
     }
 
     /**

@@ -94,6 +94,26 @@ final class FakeDatabase implements DatabaseReader
         return self::pick(\array_slice($this->objects[$table]['rows'], $offset, $limit), $columns);
     }
 
+    public function rowSizesAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
+    {
+        if (!isset($this->objects[$table])) {
+            return null;
+        }
+
+        $rows = array_values(array_filter($this->objects[$table]['rows'], static fn (array $row): bool => $after === null || (int) $row[$key] > (int) $after));
+
+        return self::sizes(\array_slice($rows, 0, $limit), $columns);
+    }
+
+    public function rowSizesAtOffset(string $table, array $columns, array $order, int $offset, int $limit): ?array
+    {
+        if (!isset($this->objects[$table])) {
+            return null;
+        }
+
+        return self::sizes(\array_slice($this->objects[$table]['rows'], $offset, $limit), $columns);
+    }
+
     public function quote(string $value): string
     {
         return "'" . strtr($value, ['\\' => '\\\\', "\0" => '\\0', "\n" => '\\n', "\r" => '\\r', "'" => "\\'", '"' => '\\"', "\x1a" => '\\Z']) . "'";
@@ -112,6 +132,14 @@ final class FakeDatabase implements DatabaseReader
     public function estimatedBytes(): int
     {
         return 1000;
+    }
+
+    /**
+     * Returns the byte size of each row: the summed length of the chosen columns.
+     */
+    private static function sizes(array $rows, array $columns): array
+    {
+        return array_map(static fn (array $row): int => array_sum(array_map('strlen', array_map('strval', self::pick([$row], $columns)[0]))), $rows);
     }
 
     private static function pick(array $rows, array $columns): array
