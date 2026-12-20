@@ -5,6 +5,7 @@ import { type BackupJob } from '@pages/Backups/BackupTypes'
 import { useQueryClient } from '@tanstack/react-query'
 
 import { BACKUP_LIST_KEY, storeJob } from './backupKeys'
+import STEP_MIN_GAP_MS from './stepPacing'
 
 const RETRY_MS = 10_000
 
@@ -14,7 +15,7 @@ const wait = (ms: number) =>
     setTimeout(resolve, ms)
   })
 
-/** Runs backups/step again as soon as the last call returns while `active`; never two calls at once, and waits 10 s after an error. */
+/** Runs backups/step again when the last call returns while `active`: never two calls at once, starts at least STEP_MIN_GAP_MS apart, and waits 10 s after an error. */
 export default function useBackupStep(jobId: string | undefined, active: boolean) {
   const queryClient = useQueryClient()
   const lastCall = useRef<Promise<unknown>>(Promise.resolve())
@@ -26,6 +27,7 @@ export default function useBackupStep(jobId: string | undefined, active: boolean
 
     let stopped = false
     const stepOnce = async (): Promise<boolean> => {
+      const startedAt = Date.now()
       const call = request<BackupJob | null>({ action: 'backups/step' })
       lastCall.current = call.catch(() => undefined)
       const response = await call.catch(() => null)
@@ -37,7 +39,11 @@ export default function useBackupStep(jobId: string | undefined, active: boolean
         return true
       }
       storeJob(queryClient, response.data ?? null)
-      return response.data?.status === 'running'
+      if (response.data?.status !== 'running') {
+        return false
+      }
+      await wait(STEP_MIN_GAP_MS - (Date.now() - startedAt))
+      return true
     }
 
     const loop = async (): Promise<void> => {

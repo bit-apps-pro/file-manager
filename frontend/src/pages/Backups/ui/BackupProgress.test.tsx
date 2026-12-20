@@ -17,6 +17,7 @@ vi.mock('@config/serverVariables', () => ({
   getOptionVariable: (_key: string, fallback: unknown) => fallback
 }))
 vi.mock('@common/helpers/request', () => ({ default: (options: unknown) => request(options) }))
+vi.mock('@pages/Backups/data/stepPacing', () => ({ default: 40 }))
 
 const job = (
   status: BackupJobStatus,
@@ -51,11 +52,13 @@ describe('BackupProgress', () => {
   let inFlight = 0
   let maxInFlight = 0
   let steps: BackupJob[] = []
+  let stepStarts: number[] = []
 
   beforeEach(() => {
     inFlight = 0
     maxInFlight = 0
     steps = [job('running', 30), job('running', 60), job('complete', 100, 'done')]
+    stepStarts = []
     request.mockImplementation(async ({ action }: { action: string }) => {
       if (action === 'backups/get') {
         return success({
@@ -65,6 +68,7 @@ describe('BackupProgress', () => {
         })
       }
       if (action === 'backups/step') {
+        stepStarts.push(Date.now())
         inFlight += 1
         maxInFlight = Math.max(maxInFlight, inFlight)
         const answer = await later(success(steps.shift() ?? job('complete', 100, 'done')))
@@ -92,6 +96,15 @@ describe('BackupProgress', () => {
 
     expect(stepCalls()).toBe(3)
     expect(maxInFlight).toBe(1)
+  })
+
+  it('waits the minimum gap between the starts of two quick steps', async () => {
+    render(<BackupProgress />, { wrapper })
+
+    expect(await screen.findByText('The backup is complete. Warnings: 2')).toBeTruthy()
+
+    const gaps = stepStarts.slice(1).map((start, index) => start - stepStarts[index])
+    expect(gaps.every(gap => gap >= 35)).toBe(true)
   })
 
   it('shows the phase while it runs', async () => {
