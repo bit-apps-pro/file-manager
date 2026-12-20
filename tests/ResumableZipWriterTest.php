@@ -292,6 +292,49 @@ class ResumableZipWriterTest extends ZipWriterTestCase
         $this->assertTrue(ResumableZipWriter::open($this->jobDir, self::SECRET)->step(10.0)->isFinished());
     }
 
+    public function testFinishedZipOpensForManyReadersButNotForAWriter(): void
+    {
+        $this->makeFile('a.txt', 'alpha');
+        $this->startJob([$this->fileEntry('a.txt')])->close();
+        $this->runJob();
+
+        $first  = ResumableZipWriter::openFinished($this->jobDir, self::SECRET);
+        $second = ResumableZipWriter::openFinished($this->jobDir, self::SECRET);
+
+        try {
+            ResumableZipWriter::open($this->jobDir, self::SECRET);
+            $this->fail('A writer got a job that is being read.');
+        } catch (ZipJobBusyException $e) {
+            $this->assertSame($first->zipPath(), $second->zipPath());
+        } finally {
+            $first->close();
+            $second->close();
+        }
+    }
+
+    public function testReadOnlyWriterRefusesSteps(): void
+    {
+        $this->startJob([])->close();
+        $this->runJob();
+        $reader = ResumableZipWriter::openFinished($this->jobDir, self::SECRET);
+
+        try {
+            $this->expectExceptionMessage('only to read');
+            $reader->step(10.0);
+        } finally {
+            $reader->close();
+        }
+    }
+
+    public function testUnfinishedJobDoesNotOpenForReading(): void
+    {
+        $this->makeFile('a.txt', 'alpha');
+        $this->startJob([$this->fileEntry('a.txt')])->close();
+
+        $this->expectExceptionMessage('not finished');
+        ResumableZipWriter::openFinished($this->jobDir, self::SECRET);
+    }
+
     public function testClosedWriterRefusesSteps(): void
     {
         $writer = $this->startJob([]);

@@ -75,12 +75,14 @@ final class ResumableZipWriter
 
     private bool $failed = false;
 
+    private bool $readOnly;
+
     /**
-     * Takes over the locked job, opens its files and cuts them back to the saved state.
+     * Takes over the locked job and opens its files; a writable job is cut back to the saved state.
      *
      * @param resource $lock
      */
-    private function __construct(string $jobDir, $lock, SignedJsonFile $stateFile, array $state, ZipRecords $records, SourceFileOpener $sources)
+    private function __construct(string $jobDir, $lock, SignedJsonFile $stateFile, array $state, ZipRecords $records, SourceFileOpener $sources, bool $readOnly)
     {
         $this->jobDir    = $jobDir;
         $this->lock      = $lock;
@@ -88,10 +90,13 @@ final class ResumableZipWriter
         $this->state     = $state;
         $this->records   = $records;
         $this->sources   = $sources;
-        $this->zip       = FileOps::open($this->file(self::ZIP_FILE), 'r+b');
-        $this->central   = FileOps::open($this->file(self::CENTRAL_FILE), 'r+b');
-        self::rollBack($this->zip, $state['zipSize']);
-        self::rollBack($this->central, $state['centralSize']);
+        $this->readOnly  = $readOnly;
+        $this->zip       = FileOps::open($this->file(self::ZIP_FILE), $readOnly ? 'rb' : 'r+b');
+        $this->central   = FileOps::open($this->file(self::CENTRAL_FILE), $readOnly ? 'rb' : 'r+b');
+        if (!$readOnly) {
+            self::rollBack($this->zip, $state['zipSize']);
+            self::rollBack($this->central, $state['centralSize']);
+        }
     }
 
     /**
@@ -130,7 +135,7 @@ final class ResumableZipWriter
             $state = self::writeJobFiles($jobDir, $rootPath, $entries, $records, $sources);
             $stateFile->write($state);
 
-            return new self($jobDir, $lock, $stateFile, $state, $records, $sources);
+            return new self($jobDir, $lock, $stateFile, $state, $records, $sources, false);
         } catch (ZipWriterException $e) {
             FileOps::close($lock);
 
@@ -144,25 +149,24 @@ final class ResumableZipWriter
      */
     public static function open(string $jobDir, string $secret): self
     {
-        $jobDir    = self::trimDir($jobDir);
-        $stateFile = self::stateFile($jobDir, $secret);
-        $lock      = self::acquireLock($jobDir);
+        return self::openLocked($jobDir, $secret, false);
+    }
 
-        try {
-            $state = $stateFile->read();
-            self::assertJobIntact($jobDir, $state);
-            $records = new ZipRecords($state['zip64Threshold']);
-            $sources = new SourceFileOpener(base64_decode($state['root']));
-            if (!hash_equals($state['rootFingerprint'], base64_encode($sources->rootFingerprint()))) {
-                throw new ZipWriterException('The zip source root was replaced after the job started.');
-            }
+    /**
+     * Opens a finished job only to read its zip, under a shared lock, so parallel downloads of one zip work; it can never step.
+     *
+     * @throws ZipWriterException when the job is not finished or is damaged
+     */
+    public static function openFinished(string $jobDir, string $secret): self
+    {
+        $writer = self::openLocked($jobDir, $secret, true);
+        if (!$writer->state['finished']) {
+            $writer->close();
 
-            return new self($jobDir, $lock, $stateFile, $state, $records, $sources);
-        } catch (ZipWriterException $e) {
-            FileOps::close($lock);
-
-            throw $e;
+            throw new ZipWriterException('The zip job is not finished.');
         }
+
+        return $writer;
     }
 
     /**
@@ -184,6 +188,10 @@ final class ResumableZipWriter
      */
     public function step(float $budgetSeconds): ZipProgress
     {
+        if ($this->readOnly) {
+            throw new ZipWriterException('This zip writer was opened only to read the finished zip.');
+        }
+
         if ($this->closed || $this->failed) {
             throw new ZipWriterException('This zip writer was closed or failed; open the job again.');
         }
@@ -237,6 +245,32 @@ final class ResumableZipWriter
     public function zipPath(): string
     {
         return $this->file(self::ZIP_FILE);
+    }
+
+    /**
+     * Takes the job lock (exclusive to write, shared to read), checks the signed state, the entry list and the root, and opens the job.
+     */
+    private static function openLocked(string $jobDir, string $secret, bool $readOnly): self
+    {
+        $jobDir    = self::trimDir($jobDir);
+        $stateFile = self::stateFile($jobDir, $secret);
+        $lock      = self::acquireLock($jobDir, $readOnly ? LOCK_SH : LOCK_EX);
+
+        try {
+            $state = $stateFile->read();
+            self::assertJobIntact($jobDir, $state);
+            $records = new ZipRecords($state['zip64Threshold']);
+            $sources = new SourceFileOpener(base64_decode($state['root']));
+            if (!hash_equals($state['rootFingerprint'], base64_encode($sources->rootFingerprint()))) {
+                throw new ZipWriterException('The zip source root was replaced after the job started.');
+            }
+
+            return new self($jobDir, $lock, $stateFile, $state, $records, $sources, $readOnly);
+        } catch (ZipWriterException $e) {
+            FileOps::close($lock);
+
+            throw $e;
+        }
     }
 
     /**
@@ -438,14 +472,14 @@ final class ResumableZipWriter
     }
 
     /**
-     * Takes the job's exclusive lock without waiting; throws ZipJobBusyException when another request holds it.
+     * Takes the job's lock (exclusive unless LOCK_SH is asked) without waiting; throws ZipJobBusyException when another request holds it.
      *
      * @return resource
      */
-    private static function acquireLock(string $jobDir)
+    private static function acquireLock(string $jobDir, int $operation = LOCK_EX)
     {
         $lock = FileOps::createPrivateFile($jobDir . '/' . self::LOCK_FILE, 'cb');
-        if (!flock($lock, LOCK_EX | LOCK_NB)) {
+        if (!flock($lock, $operation | LOCK_NB)) {
             FileOps::close($lock);
 
             throw new ZipJobBusyException('Another request is working on this zip job.');

@@ -143,7 +143,7 @@ final class ZipJobService
     }
 
     /**
-     * Opens a finished job under its lock, for streaming zipPath(); the caller must close() the writer.
+     * Opens a finished job under a shared lock, for streaming zipPath(); the caller must close() the writer.
      *
      * @throws ZipJobException    INVALID_ID, NOT_FOUND, NOT_FINISHED, or BUSY
      * @throws ZipWriterException when the job files are damaged; the job is failed and its files deleted first
@@ -156,7 +156,7 @@ final class ZipJobService
         }
 
         try {
-            return ResumableZipWriter::open($this->store->folder()->jobDir($id), $this->secret);
+            return ResumableZipWriter::openFinished($this->store->folder()->jobDir($id), $this->secret);
         } catch (ZipJobBusyException $e) {
             throw new ZipJobException(ZipJobException::BUSY);
         } catch (ZipWriterException $e) {

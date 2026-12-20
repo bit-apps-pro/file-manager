@@ -8,6 +8,7 @@ use BitApps\FM\Http\Services\LogService;
 use BitApps\FM\Providers\FileManager\LocalFileSystemDriver;
 use BitApps\FM\Providers\FileManager\Zip\ResumableZipWriter;
 use BitApps\FM\Providers\FileManager\Zip\ZipDownloadJobs;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobBusyException;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobException;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobRecord;
 use BitApps\FM\Providers\FileManager\Zip\ZipSource;
@@ -143,7 +144,7 @@ final class ZipDownloadJobsTest extends ZipJobTestCase
         $this->assertThrowsReason(ZipJobException::NOT_FOUND, fn () => $this->jobs()->status($id));
     }
 
-    public function testDownloadOpensTheFinishedZipUnderItsLock(): void
+    public function testDownloadsShareTheLockButKeepCleanupOut(): void
     {
         $id  = $this->finishedJobId();
         $zip = $this->jobs()->openDownload($id);
@@ -152,7 +153,11 @@ final class ZipDownloadJobsTest extends ZipJobTestCase
             $this->assertSame('PK', file_get_contents($zip->path(), false, null, 0, 2));
             $this->assertSame('files.zip', $zip->fileName());
             $this->assertSame('"' . $id . '"', $zip->etag());
-            $this->assertThrowsReason(ZipJobException::BUSY, fn () => $this->jobs()->openDownload($id));
+            $this->jobs()->openDownload($id)->close();
+            ResumableZipWriter::whileLocked($this->folder->jobDir($id), static fn () => null);
+            $this->fail('Cleanup took the lock of a zip that is being downloaded.');
+        } catch (ZipJobBusyException $e) {
+            $this->addToAssertionCount(1);
         } finally {
             $zip->close();
         }
