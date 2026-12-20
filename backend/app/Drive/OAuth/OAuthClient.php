@@ -80,7 +80,10 @@ final class OAuthClient
             return;
         }
 
-        if (!$this->post($url, ['token' => $refreshToken])->isOk()) {
+        $response = $this->oauth->revokesInQuery()
+            ? $this->post($url . '?' . http_build_query(['token' => $refreshToken], '', '&', PHP_QUERY_RFC3986), [])
+            : $this->post($url, ['token' => $refreshToken]);
+        if (!$response->isOk()) {
             throw new StorageException(\sprintf('%s did not end the sign-in.', $this->label));
         }
     }

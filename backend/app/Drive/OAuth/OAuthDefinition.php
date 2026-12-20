@@ -67,6 +67,14 @@ class OAuthDefinition
     }
 
     /**
+     * Tells whether the revoke URL takes the token in its query instead of a form body.
+     */
+    public function revokesInQuery(): bool
+    {
+        return false;
+    }
+
+    /**
      * Returns the scopes as the service wants them in the sign-in URL.
      */
     public function scope(): string

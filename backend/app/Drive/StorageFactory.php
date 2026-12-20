@@ -79,7 +79,7 @@ final class StorageFactory
     public function forSettings(string $service, array $settings, array $secrets, ?int $driveId = null): Storage
     {
         $definition = $this->services->get($service);
-        $settings   = $definition->cleanSettings($settings);
+        $settings   = $definition->cleanSettings($settings) + $definition->signInSettings($settings);
         $transport  = ($this->transportFor)(!empty($settings['allowInsecure']));
 
         return $definition->storage(new DriveContext($settings, $secrets, $transport, $this->tokenSource($definition, $driveId), $this->secrets));

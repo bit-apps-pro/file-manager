@@ -83,6 +83,14 @@ final class FakeOAuthService extends ServiceDefinition
     /**
      * @inheritDoc
      */
+    public function signInSettingKeys(): array
+    {
+        return ['apiHost'];
+    }
+
+    /**
+     * @inheritDoc
+     */
     public function oauth(): OAuthDefinition
     {
         return new OAuthDefinition(

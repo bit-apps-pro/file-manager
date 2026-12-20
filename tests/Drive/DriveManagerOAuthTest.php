@@ -127,6 +127,34 @@ final class DriveManagerOAuthTest extends TestCase
         ];
     }
 
+    public function testEditKeepsSettingsSavedByTheSignIn(): void
+    {
+        $id = $this->signedInWithApiHost();
+
+        $drive = $this->manager()->save($id, 'Renamed', FakeOAuthService::KEY, self::SIGN_IN + ['apiHost' => 'evil.example'], ['clientSecret' => ''], self::ACCESS);
+
+        $this->assertSame('api.example.com', $drive->settings()['apiHost']);
+        $this->assertSame('api.example.com', $this->service->lastContext->settings()['apiHost']);
+    }
+
+    public function testConnectionTestTakesSignInSettingsOnlyFromTheSavedDrive(): void
+    {
+        $id = $this->signedInWithApiHost();
+
+        $this->manager()->test($id, FakeOAuthService::KEY, self::SIGN_IN + ['apiHost' => 'evil.example'], ['clientSecret' => '']);
+
+        $this->assertSame('api.example.com', $this->service->lastContext->settings()['apiHost']);
+    }
+
+    public function testChangedSignInDropsSettingsSavedByTheSignIn(): void
+    {
+        $id = $this->signedInWithApiHost();
+
+        $drive = $this->manager()->save($id, 'G', FakeOAuthService::KEY, ['clientId' => 'CID-2', 'tenant' => 'common'], ['clientSecret' => ''], self::ACCESS);
+
+        $this->assertArrayNotHasKey('apiHost', $drive->settings());
+    }
+
     public function testEditKeepsTokensSavedByARefresh(): void
     {
         $id = $this->createDrive()->id();
@@ -206,6 +234,15 @@ final class DriveManagerOAuthTest extends TestCase
 
         $this->assertSame([], $this->http->sent());
         $this->assertNull($this->records->find($id));
+    }
+
+    private function signedInWithApiHost(): int
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT', 2000, 'RT'));
+        $this->tokens->update($id, static fn (DriveRecord $drive, array $secrets): array => [$drive->withSettings($drive->settings() + ['apiHost' => 'api.example.com']), $secrets]);
+
+        return $id;
     }
 
     private function createDrive(): DriveRecord

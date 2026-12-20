@@ -61,6 +61,24 @@ abstract class ServiceDefinition
     }
 
     /**
+     * Returns the setting names the sign-in saves (such as API hosts); an edit keeps them while it keeps the tokens.
+     *
+     * @return string[]
+     */
+    public function signInSettingKeys(): array
+    {
+        return [];
+    }
+
+    /**
+     * Returns only the settings a sign-in saved, from a saved drive's settings.
+     */
+    final public function signInSettings(array $settings): array
+    {
+        return array_intersect_key($settings, array_flip($this->signInSettingKeys()));
+    }
+
+    /**
      * Returns the settings in their clean form (known keys only), or throws InvalidArgumentException with a message for the admin.
      */
     abstract public function cleanSettings(array $settings): array;

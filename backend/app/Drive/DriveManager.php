@@ -67,9 +67,11 @@ final class DriveManager
      */
     public function test(?int $id, string $service, array $settings, array $secrets): void
     {
-        $saved = $id === null ? null : $this->find($id);
+        $saved      = $id === null ? null : $this->find($id);
+        $definition = $this->factory->services()->get($service);
         $this->assertSameService($saved, $service);
-        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $this->factory->services()->get($service), $secrets), $id)->test();
+        $settings = $definition->cleanSettings($settings) + ($saved === null ? [] : $definition->signInSettings($saved->settings()));
+        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $definition, $secrets), $id)->test();
     }
 
     /**
@@ -149,14 +151,15 @@ final class DriveManager
         $keepTokens = !self::signInChanged($definition, $saved->settings() + $stored, $settings + $secrets);
         $tokens     = $keepTokens ? OAuthTokens::fromSecrets($stored) : null;
         if ($tokens !== null) {
-            $this->factory->forSettings($definition->key(), $settings, $secrets + $tokens->toSecrets(), $saved->id())->test();
+            $this->factory->forSettings($definition->key(), $settings + $definition->signInSettings($saved->settings()), $secrets + $tokens->toSecrets(), $saved->id())->test();
         }
 
-        return $this->tokens->update($saved->id(), static function (DriveRecord $current, array $currentSecrets) use ($keepTokens, $name, $settings, $secrets, $access): array {
+        return $this->tokens->update($saved->id(), static function (DriveRecord $current, array $currentSecrets) use ($definition, $keepTokens, $name, $settings, $secrets, $access): array {
             $kept   = $keepTokens ? array_diff_key($currentSecrets, DriveTokenStore::withoutTokens($currentSecrets)) : [];
             $status = OAuthTokens::fromSecrets($kept) === null && $current->status() !== DriveStatus::DISABLED
                 ? DriveStatus::NEEDS_RECONNECT
                 : self::statusAfterSave($current);
+            $settings += $keepTokens ? $definition->signInSettings($current->settings()) : [];
 
             return [$current->withName($name)->withSettings($settings)->withAccess($access)->withStatus($status), $secrets + $kept];
         });
