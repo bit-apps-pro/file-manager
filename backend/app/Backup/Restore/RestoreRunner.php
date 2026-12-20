@@ -55,6 +55,8 @@ final class RestoreRunner
 
     private const CANCELLABLE_STATUSES = [RestoreJobRecord::RUNNING, RestoreJobRecord::STALLED];
 
+    private const DECIDED_PHASES = [RestoreJobRecord::KEEP, RestoreJobRecord::UNDO];
+
     private const PHASE_LABELS = [
         RestoreJobRecord::SAFETY => 'The safety backup failed',
         RestoreJobRecord::FETCH  => 'The backup could not be downloaded',
@@ -182,7 +184,7 @@ final class RestoreRunner
     /**
      * Works on the restore until the budget is used (at least one piece of work); returns the record, or null when there is none.
      *
-     * A stalled restore is settled: rolled back when it was changing the site, else cleaned up. When another request holds the lock, returns the record unchanged.
+     * A stalled keep or undo goes on, as both are safe to repeat; another stalled restore is settled: rolled back when it was changing the site, else cleaned up. When another request holds the lock, returns the record unchanged.
      */
     public function run(float $budgetSeconds): ?RestoreJobRecord
     {
@@ -194,7 +196,11 @@ final class RestoreRunner
         try {
             $record = $this->store->current();
             if ($record !== null && $record->status() === RestoreJobRecord::STALLED) {
-                return $this->fail($record->touched(($this->clock)(), $record->tick()), $this->stateOrNull($record->id()), new BackupRefused(self::STALLED));
+                if (!\in_array($record->phase(), self::DECIDED_PHASES, true)) {
+                    return $this->fail($record->touched(($this->clock)(), $record->tick()), $this->stateOrNull($record->id()), new BackupRefused(self::STALLED));
+                }
+
+                $record = $record->withStatus(RestoreJobRecord::RUNNING);
             }
 
             return $record !== null && $record->isRunning() ? $this->work($record, hrtime(true) + (int) ($budgetSeconds * self::NANOSECONDS_PER_SECOND)) : $record;

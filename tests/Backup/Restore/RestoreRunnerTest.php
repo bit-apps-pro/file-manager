@@ -256,6 +256,36 @@ final class RestoreRunnerTest extends TestCase
         $this->assertSame($tree, $this->siteTree());
     }
 
+    public function testStalledUndoResumesAndFinishes(): void
+    {
+        $tree   = $this->siteTree();
+        $tables = $this->tables();
+        $this->startRestore(['safetyBackup' => false]);
+        $this->runRestore();
+        $this->restoreRunner()->decide(RestoreJobRecord::UNDO);
+        $this->restoreRunner()->run(0.0);
+        $this->now += 1801;
+
+        $record = $this->runRestore();
+
+        $this->assertSame([RestoreJobRecord::UNDONE, RestoreJobRecord::DONE], [$record->status(), $record->phase()]);
+        $this->assertSame($tree, $this->siteTree());
+        $this->assertSame($tables, $this->tables());
+    }
+
+    public function testStalledKeepResumesAndFinishes(): void
+    {
+        $this->startRestore(['safetyBackup' => false]);
+        $this->runRestore();
+        $this->restoreRunner()->decide(RestoreJobRecord::KEEP);
+        $this->now += 1801;
+
+        $record = $this->runRestore();
+
+        $this->assertSame([RestoreJobRecord::COMPLETE, RestoreJobRecord::DONE], [$record->status(), $record->phase()]);
+        $this->assertSame([], $this->tables('bfm'));
+    }
+
     public function testUnchosenSourcesAreNotDownloaded(): void
     {
         $this->startRestore(['files' => false, 'safetyBackup' => false]);
