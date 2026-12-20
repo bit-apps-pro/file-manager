@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Backup\Restore;
 
 use BitApps\FM\Backup\Job\BackupJobRecord;
+use BitApps\FM\Backup\Job\BackupLock;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Drive\Http\StorageException;
@@ -190,6 +191,19 @@ final class RestoreRunnerTest extends TestCase
         $this->restoreJobs()->cancel();
     }
 
+    public function testCancelWhileARunHoldsTheLockIsRefusedAfterApplyStarts(): void
+    {
+        $this->startRestore(['safetyBackup' => false]);
+        $this->runRestore(0.0, static fn (RestoreJobRecord $record): bool => $record->phase() === RestoreJobRecord::APPLY_FILES);
+        $lock = BackupLock::take($this->restoreStore()->folder(), false, BackupLock::RESTORE);
+        $this->assertNotNull($lock);
+
+        $this->expectException(BackupRefused::class);
+        $this->expectExceptionMessage('The restore is changing the site now and cannot be cancelled.');
+
+        $this->restoreJobs()->cancel();
+    }
+
     public function testCancelBeforeApplyCleansUp(): void
     {
         $this->startRestore(['safetyBackup' => false]);
@@ -198,6 +212,20 @@ final class RestoreRunnerTest extends TestCase
         $record = $this->restoreJobs()->cancel();
 
         $this->assertSame(RestoreJobRecord::CANCELLED, $record->status());
+        $this->assertSame([], $this->tables('bfm'));
+        $this->assertSame([], $this->restoreStore()->workFolder()->ids());
+    }
+
+    public function testCancelWhileARunHoldsTheLockStopsBeforeApply(): void
+    {
+        $tree = $this->siteTree();
+        $this->startRestore(['safetyBackup' => false]);
+        $this->storage->onDownloadRange = fn () => $this->restoreJobs()->cancel();
+
+        $record = $this->restoreRunner()->run(30.0);
+
+        $this->assertSame(RestoreJobRecord::CANCELLED, $record->status());
+        $this->assertSame($tree, $this->siteTree());
         $this->assertSame([], $this->tables('bfm'));
         $this->assertSame([], $this->restoreStore()->workFolder()->ids());
     }

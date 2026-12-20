@@ -55,6 +55,8 @@ final class RestoreRunner
 
     private const CHOICES = [RestoreJobRecord::KEEP, RestoreJobRecord::UNDO];
 
+    private const CANCELLABLE_STATUSES = [RestoreJobRecord::RUNNING, RestoreJobRecord::STALLED];
+
     private const PHASE_LABELS = [
         RestoreJobRecord::SAFETY => 'The safety backup failed',
         RestoreJobRecord::FETCH  => 'The backup could not be downloaded',
@@ -85,6 +87,8 @@ final class RestoreRunner
     private const DRIVE_UNAVAILABLE = 'The backup drive is missing or not connected.';
 
     private const NOT_CANCELLABLE = 'The restore is changing the site now and cannot be cancelled.';
+
+    private const CANCEL_REQUEST = 'cancel-requested';
 
     private const NOT_WAITING = 'Keep or undo is possible only while the restore waits for your choice.';
 
@@ -204,32 +208,25 @@ final class RestoreRunner
     /**
      * Cancels a restore that has not changed the site yet: stops its safety backup, drops the imported tables, deletes the work folder.
      *
+     * While another request runs the restore, only marks the cancel; that run honours it before its next piece if the site is still unchanged.
      * Throws BackupRefused once the site is changing; a stalled restore there is rolled back instead.
      */
     public function cancel(): ?RestoreJobRecord
     {
         $record = $this->store->current();
-        if ($record === null || !\in_array($record->status(), [RestoreJobRecord::RUNNING, RestoreJobRecord::STALLED], true)) {
+        if ($record === null || !\in_array($record->status(), self::CANCELLABLE_STATUSES, true)) {
             return $record;
         }
 
-        $lock = BackupLock::take($this->store->folder(), $record->isRunning(), BackupLock::RESTORE);
+        $lock = BackupLock::take($this->store->folder(), false, BackupLock::RESTORE);
+        if ($lock === null) {
+            return $this->markCancel($record);
+        }
 
         try {
-            $latest = $this->store->current() ?? $record;
-            if (!\in_array($latest->phase(), self::PREPARE_PHASES, true)) {
-                if ($latest->status() === RestoreJobRecord::STALLED) {
-                    return $this->fail($latest->touched(($this->clock)(), $latest->tick()), $this->stateOrNull($latest->id()), new BackupRefused(self::STALLED));
-                }
-
-                throw new BackupRefused(self::NOT_CANCELLABLE);
-            }
-
-            $this->discard($latest->id(), $this->stateOrNull($latest->id()));
-
-            return $this->finish($latest->touched(($this->clock)(), $latest->tick()), RestoreJobRecord::CANCELLED, '');
+            return $this->cancelNow($this->store->current() ?? $record);
         } finally {
-            $lock === null || BackupLock::release($lock);
+            BackupLock::release($lock);
         }
     }
 
@@ -290,11 +287,15 @@ final class RestoreRunner
 
         try {
             $state = $this->readState($record->id());
-            if ($state['retryAt'] > ($this->clock)()) {
-                return $record;
-            }
-
             do {
+                if ($this->cancelRequested($record->id(), $state)) {
+                    return $this->cancelled($record->touched(($this->clock)(), $tick), $state);
+                }
+
+                if ($state['retryAt'] > ($this->clock)()) {
+                    return $record;
+                }
+
                 $state            = $this->advance($state, $deadline);
                 $state['retries'] = 0;
                 $record           = $this->progressOf($record, $state, $tick);
@@ -615,6 +616,67 @@ final class RestoreRunner
         self::quietly(fn () => (new DatabaseSwap($this->db, [], $id, $this->site->tablePrefix()))->dropNew());
         self::quietly(fn () => $this->store->workFolder()->delete($id));
         self::quietly(fn () => $this->site->pause()->end());
+    }
+
+    /**
+     * Marks a cancel for the request that runs the restore now; throws BackupRefused once the site is changing.
+     */
+    private function markCancel(RestoreJobRecord $record): RestoreJobRecord
+    {
+        if (!\in_array($record->phase(), self::PREPARE_PHASES, true)) {
+            throw new BackupRefused(self::NOT_CANCELLABLE);
+        }
+
+        FileOps::putPrivateFile($this->cancelRequestFile($record->id()), '');
+
+        return $record;
+    }
+
+    /**
+     * Cancels the restore while holding the lock; a stalled restore that was changing the site is rolled back instead.
+     */
+    private function cancelNow(RestoreJobRecord $record): RestoreJobRecord
+    {
+        if (!\in_array($record->status(), self::CANCELLABLE_STATUSES, true)) {
+            return $record;
+        }
+
+        $record = $record->touched(($this->clock)(), $record->tick());
+        if (\in_array($record->phase(), self::PREPARE_PHASES, true)) {
+            return $this->cancelled($record, $this->stateOrNull($record->id()));
+        }
+
+        if ($record->status() === RestoreJobRecord::STALLED) {
+            return $this->fail($record, $this->stateOrNull($record->id()), new BackupRefused(self::STALLED));
+        }
+
+        throw new BackupRefused(self::NOT_CANCELLABLE);
+    }
+
+    /**
+     * Cleans up a restore that changed nothing live and saves it as cancelled.
+     */
+    private function cancelled(RestoreJobRecord $record, ?array $state): RestoreJobRecord
+    {
+        $this->discard($record->id(), $state);
+
+        return $this->finish($record, RestoreJobRecord::CANCELLED, '');
+    }
+
+    /**
+     * Tells whether the admin asked to cancel while another request ran the restore, and it has not changed the site yet.
+     */
+    private function cancelRequested(string $id, array $state): bool
+    {
+        return \in_array($state['phase'], self::PREPARE_PHASES, true) && is_file($this->cancelRequestFile($id));
+    }
+
+    /**
+     * Returns the file that marks a cancel asked for while another request held the lock.
+     */
+    private function cancelRequestFile(string $id): string
+    {
+        return $this->workDir($id) . DIRECTORY_SEPARATOR . self::CANCEL_REQUEST;
     }
 
     /**

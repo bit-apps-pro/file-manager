@@ -31,6 +31,11 @@ final class InMemoryStorage implements Storage
 
     public ?StorageException $downloadRangeError = null;
 
+    /**
+     * @var null|callable(): void runs once, at the next downloadRange()
+     */
+    public $onDownloadRange;
+
     public ?string $linkBase = null;
 
     /**
@@ -113,6 +118,11 @@ final class InMemoryStorage implements Storage
     public function downloadRange(string $path, int $offset, int $length, string $localFile): void
     {
         $this->count('downloadRange');
+        if ($this->onDownloadRange !== null) {
+            $action                = $this->onDownloadRange;
+            $this->onDownloadRange = null;
+            $action();
+        }
         if ($this->downloadRangeError !== null) {
             $error                    = $this->downloadRangeError;
             $this->downloadRangeError = null;
