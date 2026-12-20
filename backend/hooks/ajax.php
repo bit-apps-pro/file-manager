@@ -6,6 +6,7 @@ if (!\defined('ABSPATH')) {
 
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Http\ConnectorActions;
+use BitApps\FM\Http\Controllers\BackupController;
 use BitApps\FM\Http\Controllers\BackupRunController;
 use BitApps\FM\Http\Controllers\FileManagerController;
 use BitApps\FM\Http\Controllers\ZipJobController;
@@ -36,3 +37,5 @@ Route::noAuth()
     ->group(static fn () => $zipJobRoutes(true));
 
 Route::noAuth()->post(BackupBackgroundRunner::LOOPBACK_ROUTE, [BackupRunController::class, 'run']);
+
+Route::middleware('nonce:admin')->get('backups/download', [BackupController::class, 'download']);
