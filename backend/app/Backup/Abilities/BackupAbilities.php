@@ -1,0 +1,308 @@
+<?php
+
+namespace BitApps\FM\Backup\Abilities;
+
+use BitApps\FM\Backup\BackupDrives;
+use BitApps\FM\Backup\BackupError;
+use BitApps\FM\Backup\BackupId;
+use BitApps\FM\Backup\BackupOptions;
+use BitApps\FM\Backup\BackupSettings;
+use BitApps\FM\Backup\BackupSummary;
+use BitApps\FM\Backup\Job\BackupBackgroundRunner;
+use BitApps\FM\Backup\Job\BackupJobs;
+use BitApps\FM\Backup\Job\BackupRefused;
+use BitApps\FM\Drive\DriveRecord;
+use BitApps\FM\Vendor\BitApps\WPKit\Hooks\Hooks;
+use Throwable;
+use WP_Error;
+
+\defined('ABSPATH') || exit();
+
+/**
+ * Backup abilities for the WordPress Abilities API (and so for MCP clients); single sites only, admins only.
+ */
+final class BackupAbilities
+{
+    public const CATEGORY = 'bit-file-manager';
+
+    private const NAME_PREFIX = 'bit-file-manager/';
+
+    private const CONFIRM_DELETE = 'Set confirm to true to delete this backup.';
+
+    private const CREATE_DEFAULTS = ['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false];
+
+    private ?BackupJobs $jobs;
+
+    private ?BackupDrives $drives;
+
+    private ?BackupBackgroundRunner $background;
+
+    private ?BackupSettings $settings;
+
+    /**
+     * Keeps the services; any left out is built on first use, so loading the plugin builds nothing.
+     */
+    public function __construct(?BackupJobs $jobs = null, ?BackupDrives $drives = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null)
+    {
+        $this->jobs       = $jobs;
+        $this->drives     = $drives;
+        $this->background = $background;
+        $this->settings   = $settings;
+    }
+
+    /**
+     * Hooks the category and the abilities, only when WordPress has the Abilities API and this is a single site.
+     */
+    public function register(): void
+    {
+        if (!self::isAvailable()) {
+            return;
+        }
+
+        Hooks::addAction('wp_abilities_api_categories_init', [$this, 'registerCategory']);
+        Hooks::addAction('wp_abilities_api_init', [$this, 'registerAbilities']);
+    }
+
+    /**
+     * Registers the ability category; runs on wp_abilities_api_categories_init.
+     */
+    public function registerCategory(): void
+    {
+        if (!self::isAvailable()) {
+            return;
+        }
+
+        wp_register_ability_category(self::CATEGORY, [
+            'label'       => __('Bit File Manager', 'file-manager'),
+            'description' => __('Back up this site to a connected drive, and list or delete its backups.', 'file-manager'),
+        ]);
+    }
+
+    /**
+     * Registers the five backup abilities; runs on wp_abilities_api_init.
+     */
+    public function registerAbilities(): void
+    {
+        if (!self::isAvailable()) {
+            return;
+        }
+
+        foreach ($this->definitions() as $name => $definition) {
+            wp_register_ability(self::NAME_PREFIX . $name, $definition);
+        }
+    }
+
+    /**
+     * Lists the saved drives without settings or secrets.
+     *
+     * @return array|WP_Error
+     */
+    public function listDrives(array $input)
+    {
+        return self::run(fn (): array => ['drives' => array_map(static fn (DriveRecord $drive): array => [
+            'id'      => (int) $drive->id(),
+            'name'    => $drive->name(),
+            'service' => $drive->service(),
+            'status'  => $drive->status(),
+        ], $this->drives()->all())]);
+    }
+
+    /**
+     * Lists this site's backups on a connected drive.
+     *
+     * @return array|WP_Error
+     */
+    public function listBackups(array $input)
+    {
+        return self::run(fn (): array => ['backups' => array_map(
+            static fn (BackupSummary $summary): array => $summary->toPublicArray(),
+            $this->drives()->catalog(self::driveId($input))->list()
+        )]);
+    }
+
+    /**
+     * Starts a backup and its background run; the caller polls get-backup-status.
+     *
+     * @return array|WP_Error
+     */
+    public function createBackup(array $input)
+    {
+        return self::run(function () use ($input): array {
+            $job = $this->jobs()->start(BackupOptions::fromInput(array_merge(self::CREATE_DEFAULTS, $input), $this->settings()));
+            $this->background()->kick($job);
+
+            return $job->toPublicArray();
+        });
+    }
+
+    /**
+     * Returns the current backup job, or null.
+     *
+     * @return array|WP_Error
+     */
+    public function getBackupStatus(array $input)
+    {
+        return self::run(function (): array {
+            $job = $this->jobs()->status();
+
+            return ['job' => $job === null ? null : $job->toPublicArray()];
+        });
+    }
+
+    /**
+     * Deletes one backup; confirm must be true and the ID is checked before the drive is touched.
+     *
+     * @return array|WP_Error
+     */
+    public function deleteBackup(array $input)
+    {
+        return self::run(function () use ($input): array {
+            if (($input['confirm'] ?? null) !== true) {
+                throw new BackupRefused(self::CONFIRM_DELETE);
+            }
+
+            $backupId = BackupId::assertValid((string) ($input['backupId'] ?? ''));
+            $this->drives()->catalog(self::driveId($input))->delete($backupId);
+
+            return ['deleted' => $backupId];
+        });
+    }
+
+    /**
+     * Returns the ability definitions by short name.
+     */
+    private function definitions(): array
+    {
+        return [
+            'list-drives' => self::definition(
+                __('List drives', 'file-manager'),
+                __('Lists the drives saved in Bit File Manager. Use a connected drive for backups.', 'file-manager'),
+                AbilitySchemas::noInput(),
+                AbilitySchemas::drivesOutput(),
+                [$this, 'listDrives'],
+                self::annotations(true, false, true)
+            ),
+            'list-backups' => self::definition(
+                __('List backups', 'file-manager'),
+                __('Lists the backups of this site on a connected drive, newest first.', 'file-manager'),
+                AbilitySchemas::driveInput(),
+                AbilitySchemas::backupsOutput(),
+                [$this, 'listBackups'],
+                self::annotations(true, false, true)
+            ),
+            'create-backup' => self::definition(
+                __('Create backup', 'file-manager'),
+                __('Starts a full backup of this site to a connected drive. The backup runs in the background: poll get-backup-status until the status is not "running".', 'file-manager'),
+                AbilitySchemas::createInput(),
+                AbilitySchemas::jobOutput(),
+                [$this, 'createBackup'],
+                self::annotations(false, false, false)
+            ),
+            'get-backup-status' => self::definition(
+                __('Get backup status', 'file-manager'),
+                __('Returns the current or last backup job, or null when there is none.', 'file-manager'),
+                AbilitySchemas::noInput(),
+                AbilitySchemas::statusOutput(),
+                [$this, 'getBackupStatus'],
+                self::annotations(true, false, true)
+            ),
+            'delete-backup' => self::definition(
+                __('Delete backup', 'file-manager'),
+                __('Permanently deletes this backup from the drive. It cannot be undone.', 'file-manager'),
+                AbilitySchemas::deleteInput(),
+                AbilitySchemas::deleteOutput(),
+                [$this, 'deleteBackup'],
+                self::annotations(false, true, true)
+            ),
+        ];
+    }
+
+    /**
+     * Returns one ability definition; the capability is checked on every call.
+     */
+    private static function definition(string $label, string $description, array $input, array $output, callable $execute, array $annotations): array
+    {
+        return [
+            'label'               => $label,
+            'description'         => $description,
+            'category'            => self::CATEGORY,
+            'input_schema'        => $input,
+            'output_schema'       => $output,
+            'execute_callback'    => $execute,
+            'permission_callback' => static fn (): bool => current_user_can('manage_options'),
+            'meta'                => ['annotations' => $annotations, 'show_in_rest' => true],
+        ];
+    }
+
+    /**
+     * Returns the hints MCP clients read before they call an ability.
+     */
+    private static function annotations(bool $readonly, bool $destructive, bool $idempotent): array
+    {
+        return ['readonly' => $readonly, 'destructive' => $destructive, 'idempotent' => $idempotent];
+    }
+
+    /**
+     * Runs an ability body and turns a failure into a WP_Error with a safe message.
+     *
+     * @return array|WP_Error
+     */
+    private static function run(callable $action)
+    {
+        try {
+            return $action();
+        } catch (Throwable $e) {
+            $error = BackupError::of($e);
+
+            return new WP_Error($error->code(), $error->message(), ['status' => $error->status()]);
+        }
+    }
+
+    /**
+     * Returns the drive ID of the input, or 0 so the drive lookup refuses it.
+     */
+    private static function driveId(array $input): int
+    {
+        return (int) filter_var($input['driveId'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['default' => 0]]);
+    }
+
+    /**
+     * Tells if the Abilities API exists and this is a single site.
+     */
+    private static function isAvailable(): bool
+    {
+        return \function_exists('wp_register_ability') && \function_exists('wp_register_ability_category') && !is_multisite();
+    }
+
+    /**
+     * Returns the backup jobs.
+     */
+    private function jobs(): BackupJobs
+    {
+        return $this->jobs ??= BackupJobs::forSite();
+    }
+
+    /**
+     * Returns the backup drives.
+     */
+    private function drives(): BackupDrives
+    {
+        return $this->drives ??= BackupDrives::forSite();
+    }
+
+    /**
+     * Returns the background runner.
+     */
+    private function background(): BackupBackgroundRunner
+    {
+        return $this->background ??= new BackupBackgroundRunner();
+    }
+
+    /**
+     * Returns the backup settings.
+     */
+    private function settings(): BackupSettings
+    {
+        return $this->settings ??= new BackupSettings();
+    }
+}

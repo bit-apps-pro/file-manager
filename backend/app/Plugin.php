@@ -6,6 +6,7 @@ if (! \defined('ABSPATH')) {
     exit;
 }
 
+use BitApps\FM\Backup\Abilities\BackupAbilities;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Drive\DriveRoots;
@@ -68,6 +69,7 @@ final class Plugin
         Hooks::addAction('admin_enqueue_scripts', [$this, 'registerAssets']);
         Hooks::addFilter('plugin_action_links_' . Config::get('BASENAME'), [$this, 'actionLinks']);
         Hooks::addAction('wp_dashboard_setup', [$this, 'addNoticeToDashBoard']);
+        (new BackupAbilities())->register();
         $this->setPhpIniVars();
         $this->uploadFolder();
     }

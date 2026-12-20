@@ -6,25 +6,17 @@ if (! \defined('ABSPATH')) {
     exit;
 }
 
-use BitApps\FM\Backup\BackupCatalog;
+use BitApps\FM\Backup\BackupDrives;
+use BitApps\FM\Backup\BackupError;
 use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\BackupSummary;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
-use BitApps\FM\Backup\Job\BackupBusy;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobs;
-use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Drive\DriveRecord;
-use BitApps\FM\Drive\DriveRecords;
-use BitApps\FM\Drive\DriveStatus;
-use BitApps\FM\Drive\Elfinder\DriveTempFolder;
-use BitApps\FM\Drive\Http\StorageException;
-use BitApps\FM\Drive\Secret\SecretUnreadable;
-use BitApps\FM\Drive\StorageFactory;
-use BitApps\FM\Drive\WpDriveRecords;
 use BitApps\FM\Http\Requests\Backups\BackupDeleteRequest;
 use BitApps\FM\Http\Requests\Backups\BackupDownloadRequest;
 use BitApps\FM\Http\Requests\Backups\BackupListRequest;
@@ -42,26 +34,9 @@ use Throwable;
  */
 final class BackupController
 {
-    private const HTTP_DRIVE_ERROR = 400;
-
-    private const HTTP_BUSY = 409;
-
-    private const HTTP_BAD_INPUT = 422;
-
-    private const HTTP_FAILED = 500;
-
-    private const FAILED = 'The backup action failed. Try again.';
-
-    private const DRIVE_UNAVAILABLE = 'Choose a connected drive.';
-
     private BackupJobs $jobs;
 
-    private DriveRecords $drives;
-
-    /**
-     * @var callable(DriveRecord): BackupCatalog
-     */
-    private $catalogFor;
+    private BackupDrives $drives;
 
     private BackupBackgroundRunner $background;
 
@@ -69,14 +44,11 @@ final class BackupController
 
     /**
      * Uses the given services, or the ones of this site.
-     *
-     * @param null|callable(DriveRecord): BackupCatalog $catalogFor
      */
-    public function __construct(?BackupJobs $jobs = null, ?DriveRecords $drives = null, ?callable $catalogFor = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null)
+    public function __construct(?BackupJobs $jobs = null, ?BackupDrives $drives = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null)
     {
         $this->jobs       = $jobs       ?? BackupJobs::forSite();
-        $this->drives     = $drives     ?? new WpDriveRecords();
-        $this->catalogFor = $catalogFor ?? [self::class, 'siteCatalog'];
+        $this->drives     = $drives     ?? BackupDrives::forSite();
         $this->background = $background ?? new BackupBackgroundRunner();
         $this->settings   = $settings   ?? new BackupSettings();
     }
@@ -139,7 +111,7 @@ final class BackupController
     public function list(BackupListRequest $request)
     {
         return $this->respond(fn (): array => [
-            'backups' => array_map(static fn (BackupSummary $summary): array => $summary->toPublicArray(), $this->catalog($request->input('driveId'))->list()),
+            'backups' => array_map(static fn (BackupSummary $summary): array => $summary->toPublicArray(), $this->drives->catalog((int) $request->input('driveId'))->list()),
         ]);
     }
 
@@ -150,7 +122,7 @@ final class BackupController
     {
         return $this->respond(function () use ($request): array {
             $backupId = BackupId::assertValid((string) $request->input('backupId'));
-            $this->catalog($request->input('driveId'))->delete($backupId);
+            $this->drives->catalog((int) $request->input('driveId'))->delete($backupId);
 
             return ['backupId' => $backupId];
         });
@@ -164,35 +136,12 @@ final class BackupController
         try {
             $backupId = BackupId::assertValid((string) $request->input('backupId'));
             $file     = self::checkedFile((string) $request->input('file'));
-            (new BackupFileSender())->send($this->catalog($request->input('driveId')), $backupId, $file, new PhpDownloadOutput());
+            (new BackupFileSender())->send($this->drives->catalog((int) $request->input('driveId')), $backupId, $file, new PhpDownloadOutput());
         } catch (Throwable $e) {
             return self::error($e);
         }
 
         exit;
-    }
-
-    /**
-     * Returns the catalog of this site's backups on the drive of the site.
-     */
-    public static function siteCatalog(DriveRecord $drive): BackupCatalog
-    {
-        return new BackupCatalog(StorageFactory::forSite()->forDrive($drive), BackupPaths::siteFolder(home_url()), DriveTempFolder::forSite());
-    }
-
-    /**
-     * Returns the catalog of a connected drive, or throws BackupRefused.
-     *
-     * @param mixed $driveId
-     */
-    private function catalog($driveId): BackupCatalog
-    {
-        $drive = $this->drives->find((int) $driveId);
-        if ($drive === null || $drive->status() !== DriveStatus::CONNECTED) {
-            throw new BackupRefused(self::DRIVE_UNAVAILABLE);
-        }
-
-        return ($this->catalogFor)($drive);
     }
 
     /**
@@ -208,23 +157,13 @@ final class BackupController
     }
 
     /**
-     * Turns a failure into an answer: known failures keep their safe message, anything else gets the fixed text.
+     * Turns a failure into an answer with a safe message.
      */
     private static function error(Throwable $e): Response
     {
-        if ($e instanceof BackupBusy) {
-            return Response::error([], self::HTTP_BUSY)->message($e->getMessage());
-        }
+        $error = BackupError::of($e);
 
-        if ($e instanceof BackupRefused || $e instanceof InvalidArgumentException) {
-            return Response::error([], self::HTTP_BAD_INPUT)->message($e->getMessage());
-        }
-
-        if ($e instanceof StorageException || $e instanceof SecretUnreadable) {
-            return Response::error([], self::HTTP_DRIVE_ERROR)->message($e->getMessage());
-        }
-
-        return Response::error([], self::HTTP_FAILED)->message(self::FAILED);
+        return Response::error([], $error->status())->message($error->message());
     }
 
     /**

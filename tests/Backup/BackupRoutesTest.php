@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\BackupCatalog;
+use BitApps\FM\Backup\BackupDrives;
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Drive\DriveRecord;
@@ -284,7 +285,7 @@ final class BackupRoutesTest extends TestCase
      */
     private function controller(): BackupController
     {
-        return new BackupController($this->jobs(), $this->drives, $this->catalogFor ?? fn (DriveRecord $drive): BackupCatalog => $this->catalog(), new BackupBackgroundRunner(fn () => $this->jobs()), new BackupSettings());
+        return new BackupController($this->jobs(), new BackupDrives($this->drives, $this->catalogFor ?? fn (DriveRecord $drive): BackupCatalog => $this->catalog()), new BackupBackgroundRunner(fn () => $this->jobs()), new BackupSettings());
     }
 
     /**
