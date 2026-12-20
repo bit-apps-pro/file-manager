@@ -129,6 +129,14 @@ final class CloudApiTest extends TestCase
         $this->assertSame('bytes=0-4', self::header($sent[2], 'Range'));
     }
 
+    public function testRedirectStatusWithoutLocationIsReturned(): void
+    {
+        $this->http->queue(new HttpResponse(308, ['Range' => 'bytes=0-9'], ''));
+
+        $this->assertSame(308, $this->api()->send(new HttpRequest('PUT', 'https://upload.example.com/s'), false)->status());
+        $this->assertCount(1, $this->http->sent());
+    }
+
     public function testTooManyRedirectsFail(): void
     {
         for ($i = 0; $i < 4; ++$i) {

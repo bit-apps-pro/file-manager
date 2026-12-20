@@ -147,11 +147,11 @@ final class FakeCloudStorage extends CloudStorage
         return $this->items[$id]['item'];
     }
 
-    protected function copyItem(string $id, string $newParentId, string $newName): CloudItem
+    protected function copyItem(CloudItem $item, string $newParentId, string $newName): CloudItem
     {
-        $this->calls[] = 'copy:' . $id;
+        $this->calls[] = 'copy:' . $item->id();
 
-        return $this->items[$this->add($newParentId, $newName, $this->items[$id]['content'])]['item'];
+        return $this->items[$this->add($newParentId, $newName, $this->items[$item->id()]['content'])]['item'];
     }
 
     protected function simpleUpload(string $parentId, string $name, string $localFile, ?string $replaceId): CloudItem

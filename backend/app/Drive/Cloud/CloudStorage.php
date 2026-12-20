@@ -193,7 +193,7 @@ abstract class CloudStorage implements Storage
     {
         $item              = $this->itemAt($from);
         [$parentId, $name] = $this->freeTarget($to);
-        $copy              = $this->copyItem($item->id(), $parentId, $name);
+        $copy              = $this->copyItem($item, $parentId, $name);
         $this->forgetParentOf($to);
 
         return self::storageItem($to, $copy);
@@ -294,9 +294,9 @@ abstract class CloudStorage implements Storage
     abstract protected function moveItem(string $id, string $newParentId, string $newName): CloudItem;
 
     /**
-     * Copies an item.
+     * Copies an item (a folder with everything inside it).
      */
-    abstract protected function copyItem(string $id, string $newParentId, string $newName): CloudItem;
+    abstract protected function copyItem(CloudItem $item, string $newParentId, string $newName): CloudItem;
 
     /**
      * Uploads a small local file in one request; $replaceId names a file whose content it replaces.

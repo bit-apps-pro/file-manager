@@ -17,6 +17,10 @@ abstract class ServiceDefinition
 
     public const OAUTH = 'oauth';
 
+    private const CLOUD_ID = '/^[A-Za-z0-9!._-]{1,256}$/';
+
+    private const MAX_NAME_LENGTH = 255;
+
     /**
      * Returns the service's key, stored in drive records.
      */
@@ -107,5 +111,50 @@ abstract class ServiceDefinition
             'limits' => $this->limits()->toArray(),
             'guide'  => $this->guide(),
         ];
+    }
+
+    /**
+     * Returns the start folder of a sign-in drive in clean form (id, name, and driveId when given), or [] when none is set.
+     */
+    protected static function cleanStartFolder(array $settings): array
+    {
+        $folder = $settings['startFolder'] ?? null;
+        if (!\is_array($folder) || ($folder['id'] ?? '') === '') {
+            return [];
+        }
+
+        $clean = ['id' => (string) $folder['id'], 'name' => self::plainName((string) ($folder['name'] ?? ''))];
+        if (($folder['driveId'] ?? '') !== '') {
+            $clean['driveId'] = (string) $folder['driveId'];
+        }
+
+        foreach (['id', 'driveId'] as $key) {
+            if (isset($clean[$key]) && !preg_match(self::CLOUD_ID, $clean[$key])) {
+                throw new InvalidArgumentException('The start folder is not valid. Pick it again.');
+            }
+        }
+
+        return ['startFolder' => $clean];
+    }
+
+    /**
+     * Returns the trimmed text of a required setting, or throws with the given message when it is empty.
+     */
+    protected static function requiredText(array $settings, string $key, string $message): string
+    {
+        $value = trim((string) ($settings[$key] ?? ''));
+        if ($value === '') {
+            throw new InvalidArgumentException($message);
+        }
+
+        return $value;
+    }
+
+    /**
+     * Returns a folder name without control characters, at most 255 characters long.
+     */
+    private static function plainName(string $name): string
+    {
+        return mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]/u', '', $name)), 0, self::MAX_NAME_LENGTH);
     }
 }

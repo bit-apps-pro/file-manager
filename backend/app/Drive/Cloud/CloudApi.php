@@ -82,7 +82,7 @@ final class CloudApi
         $current = $auth ? $request->withHeader('Authorization', $this->authScheme . ' ' . $this->tokens->accessToken()) : $request;
         for ($hop = 0; ; ++$hop) {
             $response = $this->http->send($current);
-            if (!\in_array($response->status(), self::REDIRECTS, true)) {
+            if (!self::isRedirect($response)) {
                 return $response;
             }
 
@@ -99,8 +99,7 @@ final class CloudApi
      */
     private static function redirected(HttpRequest $request, HttpResponse $response): HttpRequest
     {
-        $location = $response->header('Location') ?? throw new StorageException('The cloud service sent a redirect without a target.');
-        $url      = self::absolute($location, $request->url());
+        $url      = self::absolute((string) $response->header('Location'), $request->url());
         $method   = \in_array($response->status(), self::KEEP_METHOD_REDIRECTS, true) || $request->method() === 'HEAD' ? $request->method() : 'GET';
         $headers  = self::origin($url)                                                                      === self::origin($request->url()) ? $request->headers() : self::withoutAuthorization($request->headers());
         $body     = $method                                                                                 === $request->method() ? $request->body() : '';
@@ -147,6 +146,14 @@ final class CloudApi
     private static function withoutAuthorization(array $headers): array
     {
         return array_filter($headers, static fn (string $name): bool => strcasecmp($name, 'Authorization') !== 0, ARRAY_FILTER_USE_KEY);
+    }
+
+    /**
+     * Tells whether the answer sends the request elsewhere; a 3xx without Location (Google's 308 for a received chunk) does not.
+     */
+    private static function isRedirect(HttpResponse $response): bool
+    {
+        return \in_array($response->status(), self::REDIRECTS, true) && $response->header('Location') !== null;
     }
 
     /**

@@ -33,7 +33,7 @@ final class ServiceRegistry
      */
     public static function forSite(): self
     {
-        return new self([new S3Service()]);
+        return new self([new S3Service(), new GoogleService()]);
     }
 
     /**
