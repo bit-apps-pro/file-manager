@@ -11,6 +11,7 @@ use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\DriveTokenStore;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Drive\Http\HttpResponse;
+use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Service\DriveContext;
@@ -52,6 +53,11 @@ final class DriveManagerOAuthTest extends TestCase
 
     private FakeHttpTransport $http;
 
+    /**
+     * @var callable(DriveRecord): bool
+     */
+    private $hasBackups;
+
     protected function setUp(): void
     {
         if (!\defined('ABSPATH')) {
@@ -59,11 +65,12 @@ final class DriveManagerOAuthTest extends TestCase
         }
 
         $this->makeTempDir();
-        $this->records = new InMemoryDriveRecords();
-        $this->box     = new SecretBox('salt');
-        $this->service = new FakeOAuthService();
-        $this->http    = new FakeHttpTransport();
-        $this->tokens  = new DriveTokenStore($this->records, $this->box, new DriveLock(new DriveTempFolder($this->dir), 0));
+        $this->records    = new InMemoryDriveRecords();
+        $this->box        = new SecretBox('salt');
+        $this->service    = new FakeOAuthService();
+        $this->http       = new FakeHttpTransport();
+        $this->tokens     = new DriveTokenStore($this->records, $this->box, new DriveLock(new DriveTempFolder($this->dir), 0));
+        $this->hasBackups = static fn (DriveRecord $drive): bool => false;
     }
 
     protected function tearDown(): void
@@ -153,6 +160,33 @@ final class DriveManagerOAuthTest extends TestCase
         $drive = $this->manager()->save($id, 'G', FakeOAuthService::KEY, ['clientId' => 'CID-2', 'tenant' => 'common'], ['clientSecret' => ''], self::ACCESS);
 
         $this->assertArrayNotHasKey('apiHost', $drive->settings());
+    }
+
+    public function testStartFolderChangeWithBackupsNeedsAConfirm(): void
+    {
+        $id               = $this->driveWithStartFolder('F-old');
+        $this->hasBackups = static fn (DriveRecord $drive): bool => true;
+
+        $this->assertTrue($this->manager()->startFolderChangeHidesBackups($id, self::SIGN_IN + ['startFolder' => ['id' => 'F-new', 'name' => 'New']]));
+        $this->assertTrue($this->manager()->startFolderChangeHidesBackups($id, self::SIGN_IN));
+        $this->assertFalse($this->manager()->startFolderChangeHidesBackups($id, self::SIGN_IN + ['startFolder' => ['id' => 'F-old', 'name' => 'Renamed']]));
+    }
+
+    public function testStartFolderChangeWithoutBackupsSaves(): void
+    {
+        $id = $this->driveWithStartFolder('F-old');
+
+        $this->assertFalse($this->manager()->startFolderChangeHidesBackups($id, self::SIGN_IN + ['startFolder' => ['id' => 'F-new', 'name' => 'New']]));
+    }
+
+    public function testUnreadableDriveDoesNotBlockAStartFolderChange(): void
+    {
+        $id               = $this->driveWithStartFolder('F-old');
+        $this->hasBackups = static function (DriveRecord $drive): bool {
+            throw new StorageException('Sign in to finish connecting this drive.');
+        };
+
+        $this->assertFalse($this->manager()->startFolderChangeHidesBackups($id, self::SIGN_IN + ['startFolder' => ['id' => 'F-new', 'name' => 'New']]));
     }
 
     public function testEditKeepsTokensSavedByARefresh(): void
@@ -245,6 +279,11 @@ final class DriveManagerOAuthTest extends TestCase
         return $id;
     }
 
+    private function driveWithStartFolder(string $folderId): int
+    {
+        return (int) $this->manager()->save(null, 'G', FakeOAuthService::KEY, self::SIGN_IN + ['startFolder' => ['id' => $folderId, 'name' => 'Old']], ['clientSecret' => 'CS'], self::ACCESS)->id();
+    }
+
     private function createDrive(): DriveRecord
     {
         return $this->manager()->save(null, 'G', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => 'CS'], self::ACCESS);
@@ -256,6 +295,6 @@ final class DriveManagerOAuthTest extends TestCase
         $registry = new ServiceRegistry([new S3Service(), $this->service]);
         $factory  = new StorageFactory($this->box, static fn (bool $insecure) => $http, $registry);
 
-        return new DriveManager($this->records, $this->box, $factory, static fn (): int => 9, $this->tokens);
+        return new DriveManager($this->records, $this->box, $factory, static fn (): int => 9, $this->tokens, $this->hasBackups);
     }
 }

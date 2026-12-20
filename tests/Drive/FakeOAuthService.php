@@ -8,6 +8,7 @@ use BitApps\FM\Drive\OAuth\OAuthDefinition;
 use BitApps\FM\Drive\Service\DriveContext;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use BitApps\FM\Drive\Service\ServiceField;
+use BitApps\FM\Drive\Service\ServiceLimits;
 use BitApps\FM\Drive\Storage\Storage;
 
 require_once __DIR__ . '/InMemoryStorage.php';
@@ -27,6 +28,16 @@ final class FakeOAuthService extends ServiceDefinition
     public $onStorage;
 
     public bool $pkce = false;
+
+    public ?int $maxPartBytes = null;
+
+    /**
+     * Returns the backup part cap the test set.
+     */
+    public function limits(): ServiceLimits
+    {
+        return new ServiceLimits($this->maxPartBytes);
+    }
 
     /**
      * @inheritDoc
@@ -109,7 +120,7 @@ final class FakeOAuthService extends ServiceDefinition
      */
     public function cleanSettings(array $settings): array
     {
-        return ['clientId' => (string) ($settings['clientId'] ?? ''), 'tenant' => (string) ($settings['tenant'] ?? 'common')];
+        return ['clientId' => (string) ($settings['clientId'] ?? ''), 'tenant' => (string) ($settings['tenant'] ?? 'common')] + self::cleanStartFolder($settings);
     }
 
     /**

@@ -14,13 +14,18 @@ use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Manifest;
+use BitApps\FM\Drive\DriveRecord;
+use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\Service\ServiceRegistry;
+use BitApps\FM\Tests\Drive\FakeOAuthService;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
 require_once __DIR__ . '/BackupJobFixture.php';
+require_once __DIR__ . '/../Drive/FakeOAuthService.php';
 
 /**
  * The backup runner: scan, database parts, file parts and the manifest, in short resumable steps.
@@ -196,6 +201,36 @@ final class BackupRunnerTest extends TestCase
         $this->assertSame($expected, $this->partContents($id));
         $this->assertSame(\count($expected) + 1, $this->storage->callCount('startUpload') + $this->storage->callCount('write'));
         $this->assertSame(\count($expected), $this->storage->callCount('finishUpload'));
+    }
+
+    public function testCappedDriveKeepsEveryPartUnderTheCapAndLeavesOutTooBigFiles(): void
+    {
+        $this->writeFiles(['site/wp-content/uploads/big.bin' => random_bytes(1900)]);
+        $service               = new FakeOAuthService();
+        $service->maxPartBytes = 2000;
+        $this->services        = new ServiceRegistry([$service]);
+        $driveId               = (int) $this->drives->save(new DriveRecord(null, 'Zoho', FakeOAuthService::KEY, DriveStatus::CONNECTED, [], '', [], 1))->id();
+
+        $id     = $this->runner()->begin(new BackupOptions($driveId, true, true, false, [], 4096))->id();
+        $record = $this->runToEnd();
+
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame(['Left out (too big for one backup part on this drive): wp-content/uploads/big.bin'], $manifest->toArray()['warnings']);
+        foreach ($manifest->parts() as $part) {
+            $this->assertLessThanOrEqual(2000, $part['size']);
+        }
+    }
+
+    public function testOtherDrivesKeepThePartSizeSetting(): void
+    {
+        $this->writeFiles(['site/wp-content/uploads/big.bin' => random_bytes(1900)]);
+
+        $this->runner()->begin(new BackupOptions($this->driveId, true, true, false, [], 4096));
+        $record = $this->runToEnd();
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame(0, $record->warningCount());
     }
 
     public function testVanishedFileIsAWarningNotAFailure(): void

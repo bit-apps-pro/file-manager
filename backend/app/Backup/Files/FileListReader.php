@@ -26,11 +26,11 @@ final class FileListReader
     }
 
     /**
-     * Returns the next batch from a list offset: one source, at least one item, then items while the bytes stay within $maxBytes; null at the end.
+     * Returns the next batch from a list offset: one source, at least one item, then items while their bytes plus $entryBytes each stay within $maxBytes; null at the end.
      *
      * @return null|array{sourceId: string, from: int, to: int, bytes: int, count: int}
      */
-    public function nextBatch(int $offset, int $maxBytes): ?array
+    public function nextBatch(int $offset, int $maxBytes, int $entryBytes = 0): ?array
     {
         $handle = FileOps::open($this->listFile, 'rb');
         $batch  = ['sourceId' => null, 'from' => $offset, 'to' => $offset, 'bytes' => 0, 'count' => 0];
@@ -39,7 +39,7 @@ final class FileListReader
             FileOps::seek($handle, $offset);
             while (($line = fgets($handle)) !== false) {
                 $item = self::decode($line);
-                if ($batch['sourceId'] !== null && ($item['s'] !== $batch['sourceId'] || $batch['bytes'] + $item['size'] > $maxBytes)) {
+                if ($batch['sourceId'] !== null && ($item['s'] !== $batch['sourceId'] || $batch['bytes'] + $item['size'] + ($batch['count'] + 1) * $entryBytes > $maxBytes)) {
                     break;
                 }
 

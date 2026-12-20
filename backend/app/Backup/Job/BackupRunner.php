@@ -17,6 +17,7 @@ use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Drive\DriveRecords;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\SignedJsonFile;
@@ -61,6 +62,10 @@ final class BackupRunner
 
     private const SKIPPED_WHILE_READING = 'Skipped (changed while reading): ';
 
+    private const TOO_BIG_FOR_DRIVE = 'Left out (too big for one backup part on this drive): ';
+
+    private const ZIP_ENTRY_BYTES = 512;
+
     private const NOT_PAUSED = [
         SitePause::BUSY         => 'The site was not paused: another maintenance is running.',
         SitePause::NOT_WRITABLE => 'The site was not paused: WordPress cannot write the .maintenance file in the site folder.',
@@ -88,13 +93,15 @@ final class BackupRunner
      */
     private $clock;
 
+    private ServiceRegistry $services;
+
     /**
-     * Keeps what a backup reads and writes.
+     * Keeps what a backup reads and writes, and the drive services whose limits shape the parts.
      *
      * @param callable(\BitApps\FM\Drive\DriveRecord): Storage $storageFor opens a drive's storage
      * @param callable(): int                                  $clock      the current Unix time
      */
-    public function __construct(BackupJobStore $store, callable $storageFor, DriveRecords $drives, DatabaseReader $db, BackupSite $site, string $secret, callable $clock)
+    public function __construct(BackupJobStore $store, callable $storageFor, DriveRecords $drives, DatabaseReader $db, BackupSite $site, string $secret, callable $clock, ?ServiceRegistry $services = null)
     {
         $this->store      = $store;
         $this->storageFor = $storageFor;
@@ -103,6 +110,7 @@ final class BackupRunner
         $this->site       = $site;
         $this->secret     = $secret;
         $this->clock      = $clock;
+        $this->services   = $services ?? ServiceRegistry::forSite();
     }
 
     /**
@@ -110,6 +118,7 @@ final class BackupRunner
      */
     public function begin(BackupOptions $options): BackupJobRecord
     {
+        $options    = $this->fitToDrive($options);
         $params     = $options->encrypt() ? KeyParams::create() : null;
         $key        = $params === null ? null : PartKey::forPassphrase($this->site->passphrase()->forNewBackup(), $params, $this->site->secretBox());
         $now        = ($this->clock)();
@@ -371,7 +380,7 @@ final class BackupRunner
 
         $options = BackupOptions::fromArray($state['options']);
         $reader  = new FileListReader($this->workDir($state['id']) . '/' . self::LIST_FILE);
-        $batch   = $options->files() ? $reader->nextBatch($state['listOffset'], $options->partSize()) : null;
+        $batch   = $options->files() ? $reader->nextBatch($state['listOffset'], $options->partSize(), $options->partCap() === null ? 0 : self::ZIP_ENTRY_BYTES) : null;
         if ($batch === null) {
             $state['phase'] = BackupJobRecord::MANIFEST;
 
@@ -379,8 +388,38 @@ final class BackupRunner
         }
 
         $source = $this->source($options, $batch['sourceId']);
+        if ($options->partCap() !== null && $batch['count'] === 1 && $batch['bytes'] + self::ZIP_ENTRY_BYTES > $options->partSize()) {
+            return $this->leaveOut($state, $reader, $batch, $source);
+        }
 
         return $this->startPart($state, $source->id(), $source->root(), $reader->entries($batch['from'], $batch['to']), $storage, $batch['to']);
+    }
+
+    /**
+     * Skips a batch's one file that is too big for any part the drive takes, with a warning, so the backup goes on.
+     */
+    private function leaveOut(array $state, FileListReader $reader, array $batch, SourceRoot $source): array
+    {
+        $warnings = [];
+        foreach ($reader->entries($batch['from'], $batch['to']) as $entry) {
+            $warnings[] = self::TOO_BIG_FOR_DRIVE . $source->sitePath($entry->name());
+        }
+
+        $state['listOffset'] = $batch['to'];
+        $state['bytesDone'] += $batch['bytes'];
+
+        return self::withWarnings($state, $warnings, \count($warnings));
+    }
+
+    /**
+     * Returns the options with the part size the drive's service can take.
+     */
+    private function fitToDrive(BackupOptions $options): BackupOptions
+    {
+        $drive = $this->drives->find($options->driveId());
+        $cap   = $drive === null ? null : $this->services->get($drive->service())->limits()->maxPartBytes();
+
+        return $cap === null ? $options : $options->withPartCap($cap);
     }
 
     /**

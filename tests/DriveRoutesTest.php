@@ -6,6 +6,7 @@ namespace BitApps\FM\Tests;
 
 use BitApps\FM\Drive\DriveManager;
 use BitApps\FM\Drive\DriveRecord;
+use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\StorageFactory;
@@ -139,6 +140,27 @@ class DriveRoutesTest extends TestCase
         $this->assertSame([], $this->records->all());
     }
 
+    public function testStartFolderChangeWithBackupsAsksForAConfirm(): void
+    {
+        $box      = new SecretBox('salt');
+        $settings = ['clientId' => 'c', 'startFolder' => ['id' => 'F-old', 'name' => 'Old']];
+        $id       = $this->records->save(new DriveRecord(null, 'G', 'google', DriveStatus::NEEDS_RECONNECT, $settings, $box->seal(['clientSecret' => 'CS']), [], 1))->id();
+
+        $this->controller(static fn (DriveRecord $drive): bool => true)->save(self::request(DriveSaveRequest::class, [
+            'id'       => $id,
+            'name'     => 'G',
+            'service'  => 'google',
+            'settings' => ['clientId' => 'c', 'startFolder' => ['id' => 'F-new', 'name' => 'New']],
+            'secrets'  => ['clientSecret' => ''],
+            'access'   => [],
+        ]));
+
+        $this->assertSame(409, Response::getHttpStatusCode());
+        $this->assertSame('Backups saved under the old folder will not show in the list. They stay in the cloud.', Response::getMessage());
+        $this->assertSame(['confirm' => 'startFolder'], Response::getData());
+        $this->assertSame($settings, $this->records->find($id)->settings());
+    }
+
     public function testUnknownDriveIsNotFound(): void
     {
         $this->controller()->toggle(self::request(DriveToggleRequest::class, ['id' => 99, 'enabled' => 'false']));
@@ -229,12 +251,12 @@ class DriveRoutesTest extends TestCase
         return (string) json_encode(['data' => Response::getData(), 'message' => Response::getMessage()]);
     }
 
-    private function controller(): DriveController
+    private function controller(?callable $hasBackups = null): DriveController
     {
         $box     = new SecretBox('salt');
         $factory = new StorageFactory($box, fn (bool $insecure): FakeHttpTransport => $this->http);
 
-        return new DriveController(new DriveManager($this->records, $box, $factory, static fn (): int => 1));
+        return new DriveController(new DriveManager($this->records, $box, $factory, static fn (): int => 1, null, $hasBackups));
     }
 
     private function seedPlugin(): void

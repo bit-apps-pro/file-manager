@@ -4,6 +4,9 @@ namespace BitApps\FM\Drive;
 
 \defined('ABSPATH') || exit();
 
+use BitApps\FM\Backup\BackupCatalog;
+use BitApps\FM\Backup\BackupPaths;
+use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
 use BitApps\FM\Drive\Secret\SecretBox;
@@ -28,6 +31,11 @@ final class DriveManager
     private DriveTokenStore $tokens;
 
     /**
+     * @var callable(DriveRecord): bool
+     */
+    private $hasBackups;
+
+    /**
      * @var callable(): int
      */
     private $currentUserId;
@@ -35,13 +43,14 @@ final class DriveManager
     /**
      * Uses the drive records, the secret box, the storage factory, a function that returns the current user id and the token store.
      */
-    public function __construct(DriveRecords $records, SecretBox $secrets, StorageFactory $factory, callable $currentUserId, ?DriveTokenStore $tokens = null)
+    public function __construct(DriveRecords $records, SecretBox $secrets, StorageFactory $factory, callable $currentUserId, ?DriveTokenStore $tokens = null, ?callable $hasBackups = null)
     {
         $this->records       = $records;
         $this->secrets       = $secrets;
         $this->factory       = $factory;
         $this->currentUserId = $currentUserId;
-        $this->tokens        = $tokens ?? new DriveTokenStore($records, $secrets, new DriveLock());
+        $this->tokens        = $tokens     ?? new DriveTokenStore($records, $secrets, new DriveLock());
+        $this->hasBackups    = $hasBackups ?? static fn (DriveRecord $drive): bool => false;
     }
 
     /**
@@ -49,7 +58,10 @@ final class DriveManager
      */
     public static function forSite(): self
     {
-        return new self(new WpDriveRecords(), SecretBox::forSite(), StorageFactory::forSite(), 'get_current_user_id');
+        $factory    = StorageFactory::forSite();
+        $hasBackups = static fn (DriveRecord $drive): bool => (new BackupCatalog($factory->forDrive($drive), BackupPaths::siteFolder(home_url()), DriveTempFolder::forSite()))->list() !== [];
+
+        return new self(new WpDriveRecords(), SecretBox::forSite(), $factory, 'get_current_user_id', null, $hasBackups);
     }
 
     /**
@@ -100,6 +112,24 @@ final class DriveManager
             : $saved->withName($name)->withSettings($settings)->withSecrets($sealed)->withAccess($access)->withStatus(self::statusAfterSave($saved));
 
         return $this->records->save($drive);
+    }
+
+    /**
+     * Tells whether new settings move a saved drive's start folder away from backups this site keeps there; an unreadable drive never blocks the change.
+     */
+    public function startFolderChangeHidesBackups(int $id, array $settings): bool
+    {
+        $saved     = $this->find($id);
+        $newFolder = $this->factory->services()->get($saved->service())->cleanSettings($settings)['startFolder']['id'] ?? '';
+        if ((string) ($saved->settings()['startFolder']['id'] ?? '') === (string) $newFolder) {
+            return false;
+        }
+
+        try {
+            return ($this->hasBackups)($saved);
+        } catch (StorageException|SecretUnreadable|InvalidArgumentException $e) {
+            return false;
+        }
     }
 
     /**

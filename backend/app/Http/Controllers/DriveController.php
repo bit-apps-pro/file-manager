@@ -15,6 +15,7 @@ use BitApps\FM\Drive\OAuth\OAuthFlow;
 use BitApps\FM\Drive\Secret\SecretUnreadable;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use BitApps\FM\Drive\Service\ServiceRegistry;
+use BitApps\FM\Drive\StartFolderConfirm;
 use BitApps\FM\Http\Requests\Drives\DriveConnectRequest;
 use BitApps\FM\Http\Requests\Drives\DriveDeleteRequest;
 use BitApps\FM\Http\Requests\Drives\DriveListRequest;
@@ -37,6 +38,8 @@ final class DriveController
     private const HTTP_FAILED_TEST = 400;
 
     private const HTTP_NOT_FOUND = 404;
+
+    private const HTTP_CONFLICT = 409;
 
     private const USER_FIELDS = ['ID', 'display_name', 'user_login'];
 
@@ -100,18 +103,20 @@ final class DriveController
     }
 
     /**
-     * Creates or changes a drive after a passing connection test.
+     * Creates or changes a drive after a passing connection test; a start folder change that hides backups needs confirmStartFolder.
      */
     public function save(DriveSaveRequest $request)
     {
-        return $this->respond(fn (): array => $this->drives->save(
-            self::id($request),
-            (string) $request->input('name'),
-            (string) $request->input('service'),
-            (array) $request->input('settings', []),
-            (array) $request->input('secrets', []),
-            self::cleanAccess((array) $request->input('access', []))
-        )->toPublicArray());
+        return $this->respond(function () use ($request): array {
+            $id       = self::id($request);
+            $settings = (array) $request->input('settings', []);
+            $confirm  = filter_var($request->input('confirmStartFolder'), FILTER_VALIDATE_BOOLEAN);
+            if ($id !== null && !$confirm && $this->drives->startFolderChangeHidesBackups($id, $settings)) {
+                throw new StartFolderConfirm();
+            }
+
+            return $this->drives->save($id, (string) $request->input('name'), (string) $request->input('service'), $settings, (array) $request->input('secrets', []), self::cleanAccess((array) $request->input('access', [])))->toPublicArray();
+        });
     }
 
     /**
@@ -158,6 +163,8 @@ final class DriveController
             return Response::success($action());
         } catch (DriveNotFound $e) {
             return Response::error([], self::HTTP_NOT_FOUND)->message($e->getMessage());
+        } catch (StartFolderConfirm $e) {
+            return Response::error(['confirm' => 'startFolder'], self::HTTP_CONFLICT)->message($e->getMessage());
         } catch (InvalidArgumentException $e) {
             return Response::error([], self::HTTP_BAD_INPUT)->message($e->getMessage());
         } catch (StorageException|SecretUnreadable $e) {

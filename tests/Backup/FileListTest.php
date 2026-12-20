@@ -205,6 +205,19 @@ final class FileListTest extends TestCase
         $this->assertSame(['b.txt', 'c.txt'], self::entryNames($reader->entries($second['from'], $second['to'])));
     }
 
+    public function testEntryBytesCountTowardTheLimitButNotTheBytes(): void
+    {
+        $this->files(['site/content/a.txt' => 'aa', 'site/content/b.txt' => 'bb']);
+        $this->runAll([$this->content()]);
+        $reader = new FileListReader($this->list);
+
+        $first = $reader->nextBatch(0, 10, 4);
+
+        $this->assertSame(['a.txt'], self::entryNames($reader->entries($first['from'], $first['to'])));
+        $this->assertSame(2, $first['bytes']);
+        $this->assertSame(2, $reader->nextBatch(0, 12, 4)['count']);
+    }
+
     private function content(): SourceRoot
     {
         return new SourceRoot('wp-content', $this->dir . '/site/content', 'wp-content');

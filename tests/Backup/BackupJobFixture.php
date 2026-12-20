@@ -21,6 +21,7 @@ use BitApps\FM\Backup\Restore\RestoreJobStore;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
@@ -55,6 +56,8 @@ trait BackupJobFixture
     private bool $multisite = false;
 
     private float $diskFree = 1.0e15;
+
+    private ?ServiceRegistry $services = null;
 
     /**
      * Builds the site tree, the drive, the database and the option mocks.
@@ -145,7 +148,7 @@ trait BackupJobFixture
             $this->secretBox()
         );
 
-        return new BackupRunner($this->store(), fn (DriveRecord $drive): Storage => $this->driveStorage(), $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now);
+        return new BackupRunner($this->store(), fn (DriveRecord $drive): Storage => $this->driveStorage(), $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now, $this->services);
     }
 
     /**

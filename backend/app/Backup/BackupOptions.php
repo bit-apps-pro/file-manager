@@ -13,6 +13,8 @@ final class BackupOptions
 {
     private const RETIRED_INPUTS = ['core', 'wpConfig'];
 
+    private const CAP_SHARE_PERCENT = 90;
+
     private int $driveId;
 
     private bool $database;
@@ -30,12 +32,14 @@ final class BackupOptions
 
     private bool $encrypt;
 
+    private ?int $partCap;
+
     /**
-     * Keeps the options.
+     * Keeps the options; $partCap is the largest part the drive takes, or null.
      *
      * @param string[] $skipPatterns
      */
-    public function __construct(int $driveId, bool $database, bool $files, bool $pauseSite, array $skipPatterns, int $partSize, bool $encrypt = false)
+    public function __construct(int $driveId, bool $database, bool $files, bool $pauseSite, array $skipPatterns, int $partSize, bool $encrypt = false, ?int $partCap = null)
     {
         $this->driveId      = $driveId;
         $this->database     = $database;
@@ -44,6 +48,7 @@ final class BackupOptions
         $this->skipPatterns = $skipPatterns;
         $this->partSize     = $partSize;
         $this->encrypt      = $encrypt;
+        $this->partCap      = $partCap;
     }
 
     /**
@@ -88,7 +93,8 @@ final class BackupOptions
             (bool) $data['pauseSite'],
             array_map('strval', (array) $data['skipPatterns']),
             (int) $data['partSize'],
-            (bool) ($data['encrypt'] ?? false)
+            (bool) ($data['encrypt'] ?? false),
+            isset($data['partCap']) ? (int) $data['partCap'] : null
         );
     }
 
@@ -105,7 +111,26 @@ final class BackupOptions
             'skipPatterns' => $this->skipPatterns,
             'partSize'     => $this->partSize,
             'encrypt'      => $this->encrypt,
+            'partCap'      => $this->partCap,
         ];
+    }
+
+    /**
+     * Returns the options for a drive that takes parts of at most $cap bytes: parts aim at 90% of it, leaving room for zip and encryption bytes.
+     */
+    public function withPartCap(int $cap): self
+    {
+        $target = intdiv($cap * self::CAP_SHARE_PERCENT, 100);
+
+        return new self($this->driveId, $this->database, $this->files, $this->pauseSite, $this->skipPatterns, min($this->partSize, $target), $this->encrypt, $cap);
+    }
+
+    /**
+     * Returns the largest part the drive takes, or null when it takes any size.
+     */
+    public function partCap(): ?int
+    {
+        return $this->partCap;
     }
 
     /**
