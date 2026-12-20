@@ -210,6 +210,22 @@ final class BackupRunnerTest extends TestCase
         $this->assertSame(['The site was not paused: another maintenance is running.'], $manifest['warnings']);
     }
 
+    public function testUnwritableSiteFolderIsAWarning(): void
+    {
+        $id = $this->runner()->begin($this->pausingOptions())->id();
+        chmod($this->dir . '/site', 0555);
+
+        try {
+            $record = $this->runToEnd();
+        } finally {
+            chmod($this->dir . '/site', 0700);
+        }
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'))->toArray();
+        $this->assertSame(['The site was not paused: WordPress cannot write the .maintenance file in the site folder.'], $manifest['warnings']);
+    }
+
     public function testRunWithoutAJobReturnsNull(): void
     {
         $this->assertNull($this->runner()->run(1.0));

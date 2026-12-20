@@ -38,7 +38,7 @@ final class SitePauseTest extends TestCase
 
     public function testBeginWritesMarkedFile(): void
     {
-        $this->assertTrue($this->pause()->begin());
+        $this->assertSame(SitePause::PAUSED, $this->pause()->begin());
 
         $this->assertSame('<?php $upgrading = 1797760800; ' . SitePause::MARKER . "\n", file_get_contents($this->dir . '/.maintenance'));
     }
@@ -47,8 +47,20 @@ final class SitePauseTest extends TestCase
     {
         file_put_contents($this->dir . '/.maintenance', '<?php $upgrading = 1;');
 
-        $this->assertFalse($this->pause()->begin());
+        $this->assertSame(SitePause::BUSY, $this->pause()->begin());
         $this->assertSame('<?php $upgrading = 1;', file_get_contents($this->dir . '/.maintenance'));
+    }
+
+    public function testBeginInAFolderItCannotWriteIsNotWritable(): void
+    {
+        chmod($this->dir, 0555);
+
+        try {
+            $this->assertSame(SitePause::NOT_WRITABLE, $this->pause()->begin());
+            $this->assertFileDoesNotExist($this->dir . '/.maintenance');
+        } finally {
+            chmod($this->dir, 0700);
+        }
     }
 
     public function testEndOnlyRemovesOurFile(): void

@@ -51,7 +51,10 @@ final class BackupRunner
 
     private const SKIPPED_WHILE_READING = 'Skipped (changed while reading): ';
 
-    private const NOT_PAUSED = 'The site was not paused: another maintenance is running.';
+    private const NOT_PAUSED = [
+        SitePause::BUSY         => 'The site was not paused: another maintenance is running.',
+        SitePause::NOT_WRITABLE => 'The site was not paused: WordPress cannot write the .maintenance file in the site folder.',
+    ];
 
     private const DATABASE_SOURCE = 'database';
 
@@ -325,9 +328,10 @@ final class BackupRunner
             return $state;
         }
 
-        $state['paused'] = $this->site->pause()->begin();
+        $result          = $this->site->pause()->begin();
+        $state['paused'] = $result === SitePause::PAUSED;
 
-        return $state['paused'] ? $state : self::withWarnings($state, [self::NOT_PAUSED], 1);
+        return $state['paused'] ? $state : self::withWarnings($state, [self::NOT_PAUSED[$result]], 1);
     }
 
     /**

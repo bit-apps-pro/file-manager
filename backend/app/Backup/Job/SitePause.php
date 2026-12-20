@@ -13,6 +13,12 @@ final class SitePause
 {
     public const MARKER = '// bit-file-manager-backup';
 
+    public const PAUSED = 'paused';
+
+    public const BUSY = 'busy';
+
+    public const NOT_WRITABLE = 'not_writable';
+
     private const FILE_NAME = '.maintenance';
 
     private string $path;
@@ -32,18 +38,22 @@ final class SitePause
     }
 
     /**
-     * Pauses the site (or renews our own pause after a lost request); returns false, and changes nothing, when another .maintenance file exists (WordPress is updating).
+     * Pauses the site (or renews our own pause after a lost request); BUSY when another .maintenance file exists (WordPress is updating), NOT_WRITABLE when the site folder is read-only. Only PAUSED changes anything.
      */
-    public function begin(): bool
+    public function begin(): string
     {
         if ($this->isOurs()) {
             $this->refresh();
 
-            return true;
+            return self::PAUSED;
         }
 
         if (file_exists($this->path)) {
-            return false;
+            return self::BUSY;
+        }
+
+        if (!is_writable(\dirname($this->path))) {
+            return self::NOT_WRITABLE;
         }
 
         $handle = FileOps::createPrivateFile($this->path, 'xb');
@@ -54,7 +64,7 @@ final class SitePause
             FileOps::close($handle);
         }
 
-        return true;
+        return self::PAUSED;
     }
 
     /**
