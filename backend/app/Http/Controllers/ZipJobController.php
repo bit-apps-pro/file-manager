@@ -114,7 +114,7 @@ final class ZipJobController
     }
 
     /**
-     * Builds the scanner over the same volumes and rules as this request's connector.
+     * Builds the scanner over the same volumes and rules as this request's connector; closes the session elFinder opened, so a long step or download does not block the user's other requests.
      *
      * @throws ZipSourceException NO_PERMISSION when the user has no readable volume
      */
@@ -125,6 +125,8 @@ final class ZipJobController
         } catch (PreCommandException $e) {
             throw new ZipSourceException(ZipSourceException::NO_PERMISSION, $e->getMessage());
         }
+
+        $finder->getSession()->close();
 
         return new ZipSourceScanner($finder, Plugin::instance()->accessControl());
     }

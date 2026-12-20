@@ -96,7 +96,7 @@ final class ZipJobService
     /**
      * Runs one time-boxed step of a running job and saves its progress; a writer failure fails the job and deletes its files.
      *
-     * @throws ZipJobException INVALID_ID, NOT_FOUND, or BUSY while another request works on the job (the job is kept)
+     * @throws ZipJobException INVALID_ID, NOT_FOUND (also when the job is cancelled or replaced during the step), or BUSY while another request works on the job (the job is kept)
      */
     public function step(string $id): ZipJobRecord
     {
@@ -110,6 +110,10 @@ final class ZipJobService
         } catch (ZipJobBusyException $e) {
             throw new ZipJobException(ZipJobException::BUSY);
         } catch (ZipWriterException $e) {
+            if (!$this->store->isCurrent($record)) {
+                throw new ZipJobException(ZipJobException::NOT_FOUND);
+            }
+
             return $this->fail($record);
         }
 

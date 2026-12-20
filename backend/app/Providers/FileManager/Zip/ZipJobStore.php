@@ -62,7 +62,7 @@ final class ZipJobStore
      */
     public function saveIfCurrent(ZipJobRecord $record): void
     {
-        if ($this->holds($record)) {
+        if ($this->isCurrent($record)) {
             $this->records->save($record);
         }
     }
@@ -114,7 +114,7 @@ final class ZipJobStore
      */
     public function deleteRecord(ZipJobRecord $record): void
     {
-        if ($this->holds($record)) {
+        if ($this->isCurrent($record)) {
             $this->records->delete($record->ownerId());
         }
     }
@@ -129,9 +129,9 @@ final class ZipJobStore
     }
 
     /**
-     * Tells whether the record's owner slot holds this job.
+     * Tells whether the record's owner slot still holds this job (not cancelled or replaced).
      */
-    private function holds(ZipJobRecord $record): bool
+    public function isCurrent(ZipJobRecord $record): bool
     {
         $current = $this->records->forUser($record->ownerId());
 

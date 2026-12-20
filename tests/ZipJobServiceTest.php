@@ -8,7 +8,9 @@ use BitApps\FM\Providers\FileManager\Zip\ResumableZipWriter;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobException;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobId;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobRecord;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobRecords;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobService;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobStore;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceException;
 use BitApps\FM\Providers\FileManager\Zip\ZipWriterException;
 use Closure;
@@ -283,6 +285,18 @@ final class ZipJobServiceTest extends ZipJobTestCase
         $this->assertSame(ZipJobRecord::FAILED, $this->service()->step($id)->status());
     }
 
+    public function testStepOfAJobReplacedDuringTheStepIsNotFound(): void
+    {
+        $old = $this->startJob();
+        file_put_contents($this->folder->jobDir($old->id()) . '/state.json', '{"broken":true}');
+        $newer   = ZipJobRecord::create(ZipJobId::generate(), self::USER_A, 'b.zip', time(), $this->root, self::TARGETS);
+        $records = self::replacedAfterFirstRead($this->records, $newer);
+        $service = new ZipJobService(self::USER_A, new ZipJobStore($records, $this->folder), self::SECRET);
+
+        $this->assertReason(ZipJobException::NOT_FOUND, fn () => $service->step($old->id()));
+        $this->assertSame($newer->id(), $this->store->forUser(self::USER_A)->id());
+    }
+
     public function testStatusNeverOpensTheWriter(): void
     {
         $id     = $this->startJob()->id();
@@ -388,5 +402,54 @@ final class ZipJobServiceTest extends ZipJobTestCase
         }
 
         $this->fail('Expected ZipJobException ' . $reason);
+    }
+
+    /**
+     * Wraps records so the user's slot gets the replacement right after the first read, like a start in a parallel request.
+     */
+    private static function replacedAfterFirstRead(ZipJobRecords $inner, ZipJobRecord $replacement): ZipJobRecords
+    {
+        return new class($inner, $replacement) implements ZipJobRecords {
+            private ZipJobRecords $inner;
+
+            private ?ZipJobRecord $replacement;
+
+            public function __construct(ZipJobRecords $inner, ZipJobRecord $replacement)
+            {
+                $this->inner       = $inner;
+                $this->replacement = $replacement;
+            }
+
+            public function forUser(int $userId): ?ZipJobRecord
+            {
+                $record = $this->inner->forUser($userId);
+                if ($this->replacement !== null) {
+                    $this->inner->save($this->replacement);
+                    $this->replacement = null;
+                }
+
+                return $record;
+            }
+
+            public function save(ZipJobRecord $record): void
+            {
+                $this->inner->save($record);
+            }
+
+            public function delete(int $userId): void
+            {
+                $this->inner->delete($userId);
+            }
+
+            public function deleteAll(): void
+            {
+                $this->inner->deleteAll();
+            }
+
+            public function all(): array
+            {
+                return $this->inner->all();
+            }
+        };
     }
 }
