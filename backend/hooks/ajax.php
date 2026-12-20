@@ -39,3 +39,4 @@ Route::noAuth()
 Route::noAuth()->post(BackupBackgroundRunner::LOOPBACK_ROUTE, [BackupRunController::class, 'run']);
 
 Route::middleware('nonce:admin')->get('backups/download', [BackupController::class, 'download']);
+Route::middleware('nonce:admin')->get('backups/decrypt-tool', [BackupController::class, 'decryptTool']);

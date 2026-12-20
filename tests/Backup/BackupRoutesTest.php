@@ -18,6 +18,7 @@ use BitApps\FM\Http\Requests\Backups\BackupRequest;
 use BitApps\FM\Http\Requests\Backups\BackupSettingsRequest;
 use BitApps\FM\Http\Requests\Backups\BackupStartRequest;
 use BitApps\FM\Http\Services\Backups\BackupFileSender;
+use BitApps\FM\Http\Services\Backups\DecryptToolSender;
 use BitApps\FM\Http\Services\ZipJob\DownloadOutput;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Request\Request;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Response;
@@ -60,6 +61,7 @@ final class BackupRoutesTest extends TestCase
         WP_Mock::userFunction('wp_salt')->andReturn('test-auth-salt');
         WP_Mock::userFunction('admin_url')->andReturn('https://example.com/wp-admin/admin-ajax.php');
         WP_Mock::userFunction('wp_schedule_single_event')->andReturn(true);
+        WP_Mock::userFunction('wp_clear_scheduled_hook')->andReturn(1);
         WP_Mock::userFunction('wp_remote_post')->andReturnUsing(function (string $url, array $request): array {
             $this->posts[] = $request['body'];
 
@@ -79,12 +81,12 @@ final class BackupRoutesTest extends TestCase
     public static function requests(): array
     {
         return [
-            'get, step, cancel' => [BackupRequest::class],
-            'start'             => [BackupStartRequest::class],
-            'list'              => [BackupListRequest::class],
-            'delete'            => [BackupDeleteRequest::class],
-            'settings'          => [BackupSettingsRequest::class],
-            'download'          => [BackupDownloadRequest::class],
+            'get, step, cancel, decrypt-tool' => [BackupRequest::class],
+            'start'                           => [BackupStartRequest::class],
+            'list'                            => [BackupListRequest::class],
+            'delete'                          => [BackupDeleteRequest::class],
+            'settings'                        => [BackupSettingsRequest::class],
+            'download'                        => [BackupDownloadRequest::class],
         ];
     }
 
@@ -240,6 +242,23 @@ final class BackupRoutesTest extends TestCase
         (new BackupFileSender())->send($this->catalog(), self::ID, 'manifest.json', $output);
 
         $this->assertSame('application/json', $output->headers['Content-Type']);
+    }
+
+    public function testDecryptToolRouteNeedsAnAdminAndSendsTheScript(): void
+    {
+        $this->isAdmin = false;
+        $this->assertFalse(self::request(BackupRequest::class, [])->authorize());
+        $output = self::recordingOutput();
+
+        (new DecryptToolSender())->send($output);
+
+        $this->assertSame(200, $output->status);
+        $this->assertSame('text/plain; charset=utf-8', $output->headers['Content-Type']);
+        $this->assertStringStartsWith('attachment; filename="bfm-decrypt.php"', $output->headers['Content-Disposition']);
+        $this->assertSame('nosniff', $output->headers['X-Content-Type-Options']);
+        $this->assertSame(file_get_contents(__DIR__ . '/../../backend/tools/bfm-decrypt.php'), $output->body);
+        $this->assertSame((string) \strlen($output->body), $output->headers['Content-Length']);
+        $this->assertStringContainsString("Route::middleware('nonce:admin')->get('backups/decrypt-tool', [BackupController::class, 'decryptTool']);", (string) file_get_contents(__DIR__ . '/../../backend/hooks/ajax.php'));
     }
 
     public function testDownloadRefusesUnknownFile(): void

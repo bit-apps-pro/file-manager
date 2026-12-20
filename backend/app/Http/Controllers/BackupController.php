@@ -24,6 +24,7 @@ use BitApps\FM\Http\Requests\Backups\BackupSettingsRequest;
 use BitApps\FM\Http\Requests\Backups\BackupStartRequest;
 use BitApps\FM\Http\Services\Backups\BackupFileSender;
 use BitApps\FM\Http\Services\Backups\BackupResponse;
+use BitApps\FM\Http\Services\Backups\DecryptToolSender;
 use BitApps\FM\Http\Services\ZipJob\PhpDownloadOutput;
 use InvalidArgumentException;
 use Throwable;
@@ -136,6 +137,20 @@ final class BackupController
             $backupId = BackupId::assertValid((string) $request->input('backupId'));
             $file     = self::checkedFile((string) $request->input('file'));
             (new BackupFileSender())->send($this->drives()->catalog((int) $request->input('driveId')), $backupId, $file, new PhpDownloadOutput());
+        } catch (Throwable $e) {
+            return BackupResponse::error($e);
+        }
+
+        exit;
+    }
+
+    /**
+     * Sends the command-line decrypt script for encrypted backups as a download.
+     */
+    public function decryptTool(BackupRequest $request)
+    {
+        try {
+            (new DecryptToolSender())->send(new PhpDownloadOutput());
         } catch (Throwable $e) {
             return BackupResponse::error($e);
         }
