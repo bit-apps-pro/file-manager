@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BitApps\FM\Tests\Backup;
+
+use BitApps\FM\Backup\Manifest;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The backup manifest: built last, read back from the drive as untrusted input.
+ *
+ * @internal
+ *
+ * @coversNothing
+ */
+final class ManifestTest extends TestCase
+{
+    private const SHA = 'aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404';
+
+    protected function setUp(): void
+    {
+        if (!\defined('ABSPATH')) {
+            \define('ABSPATH', '/tmp/');
+        }
+    }
+
+    public function testJsonRoundTrip(): void
+    {
+        $manifest = Manifest::build(self::fields());
+        $read     = Manifest::fromJson($manifest->toJson());
+
+        $this->assertSame($manifest->toArray(), $read->toArray());
+        $this->assertSame(1, $read->format());
+        $this->assertFalse($read->toArray()['encrypted']);
+        $this->assertSame('20261220-153000-a1b2c3', $read->id());
+        $this->assertSame(30, $read->totalSize());
+        $this->assertSame(['database-001.zip', 'wp-content-001.zip'], array_column($read->parts(), 'file'));
+        $this->assertStringNotContainsString('\\/', $manifest->toJson());
+    }
+
+    public static function badParts(): array
+    {
+        return [
+            'parent'        => ['../x.zip'],
+            'after part'    => ['wp-content-001.zip/..'],
+            'sub folder'    => ['a/b.zip'],
+            'other site'    => ['../../other-site/20261220-153000-a1b2c3/database-001.zip'],
+        ];
+    }
+
+    #[DataProvider('badParts')]
+    public function testRefusesBadPartName(string $file): void
+    {
+        $fields                     = self::fields();
+        $fields['parts'][0]['file'] = $file;
+
+        $this->expectException(InvalidArgumentException::class);
+        Manifest::fromJson(json_encode($fields + ['format' => 1]));
+    }
+
+    public function testRefusesBadId(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        Manifest::fromJson(json_encode(['id' => '../x'] + self::fields() + ['format' => 1]));
+    }
+
+    public static function badJson(): array
+    {
+        return [
+            'not json'       => ['{'],
+            'not an object'  => ['[1]'],
+            'format text'    => [json_encode(['format' => '1'] + self::fields())],
+            'bad sha'        => [json_encode(['format' => 1, 'parts' => [['file' => 'database-001.zip', 'source' => 'database', 'size' => 1, 'sha256' => 'xyz']]] + self::fields())],
+            'negative size'  => [json_encode(['format' => 1, 'parts' => [['file' => 'database-001.zip', 'source' => 'database', 'size' => -1, 'sha256' => self::SHA]]] + self::fields())],
+        ];
+    }
+
+    #[DataProvider('badJson')]
+    public function testRefusesBrokenManifests(string $json): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        Manifest::fromJson($json);
+    }
+
+    public function testWarningsCappedWithCount(): void
+    {
+        $fields                 = self::fields();
+        $fields['warnings']     = array_fill(0, 250, 'Skipped link: wp-content/x');
+        $fields['warningCount'] = 260;
+
+        $manifest = Manifest::build($fields);
+
+        $this->assertCount(Manifest::MAX_WARNINGS, $manifest->toArray()['warnings']);
+        $this->assertSame(260, $manifest->warningCount());
+    }
+
+    public function testNewerFormatStillLists(): void
+    {
+        $this->assertSame(7, Manifest::fromJson(json_encode(['format' => 7] + self::fields()))->format());
+    }
+
+    private static function fields(): array
+    {
+        return [
+            'id'           => '20261220-153000-a1b2c3',
+            'createdAt'    => '2026-12-20T15:30:00Z',
+            'finishedAt'   => '2026-12-20T15:40:00Z',
+            'siteUrl'      => 'https://example.com/blog',
+            'wordpress'    => '6.9',
+            'php'          => '8.3.1',
+            'plugin'       => '7.1',
+            'tablePrefix'  => 'wp_',
+            'dbCharset'    => 'utf8mb4',
+            'dbCollate'    => 'utf8mb4_unicode_ci',
+            'contents'     => ['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false],
+            'parts'        => [
+                ['file' => 'database-001.zip', 'source' => 'database', 'size' => 10, 'sha256' => self::SHA],
+                ['file' => 'wp-content-001.zip', 'source' => 'wp-content', 'size' => 20, 'sha256' => self::SHA],
+            ],
+            'tables'       => [['name' => 'wp_posts', 'type' => 'table', 'rows' => 3]],
+            'fileCount'    => 12,
+            'skip'         => ['*.log'],
+            'warnings'     => [],
+            'warningCount' => 0,
+        ];
+    }
+}
