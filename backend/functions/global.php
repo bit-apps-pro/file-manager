@@ -5,6 +5,8 @@ if (! \defined('ABSPATH')) {
     exit;
 }
 
+use BitApps\FM\Backup\Job\BackupBackgroundRunner;
+
 use BitApps\FM\Config;
 
 use function BitApps\FM\Functions\view;
@@ -87,6 +89,7 @@ function bitapps_fm_uninstall()
     $installerProvider->register();
     do_action(Config::withPrefix('uninstall'));
     (new ZipJobCleanupSchedule())->uninstall();
+    (new BackupBackgroundRunner())->uninstall();
 }
 
 /**
@@ -102,6 +105,7 @@ function bitapps_fm_deactivate($networkWide = false)
     $installerProvider->register();
     do_action(Config::withPrefix('deactivate'));
     (new ZipJobCleanupSchedule())->deactivate((bool) $networkWide);
+    (new BackupBackgroundRunner())->deactivate();
 }
 
 function bitapps_fm_loaded()

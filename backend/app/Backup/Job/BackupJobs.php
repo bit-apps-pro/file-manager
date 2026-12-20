@@ -113,4 +113,14 @@ final class BackupJobs
     {
         return $this->runner->cancel();
     }
+
+    /**
+     * Cancels a running backup, then deletes the job record and every work folder (for uninstall).
+     */
+    public function purge(): void
+    {
+        $this->runner->cancel();
+        $this->store->clear();
+        $this->store->folder()->deleteAll();
+    }
 }

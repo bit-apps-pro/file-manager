@@ -4,7 +4,9 @@ if (!\defined('ABSPATH')) {
     exit;
 }
 
+use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Http\ConnectorActions;
+use BitApps\FM\Http\Controllers\BackupRunController;
 use BitApps\FM\Http\Controllers\FileManagerController;
 use BitApps\FM\Http\Controllers\ZipJobController;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Router\Route;
@@ -32,3 +34,5 @@ Route::middleware('nonce:admin', 'frontend_access')
 Route::noAuth()
     ->middleware('nonce:public', 'frontend_access')
     ->group(static fn () => $zipJobRoutes(true));
+
+Route::noAuth()->post(BackupBackgroundRunner::LOOPBACK_ROUTE, [BackupRunController::class, 'run']);
