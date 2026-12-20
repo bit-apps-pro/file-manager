@@ -20,18 +20,27 @@ function bitapps_fm_activate()
 
     do_action(Config::withPrefix('activate'));
 
-    $baseDir      = Config::uploadBaseDir();
-    $trashDir     = Config::getTrashDir();
+    bitapps_fm_prepare_upload_dirs();
+}
 
-    wp_mkdir_p($baseDir);
-    wp_mkdir_p($baseDir . DIRECTORY_SEPARATOR . '.tmb');
-    wp_mkdir_p($baseDir . DIRECTORY_SEPARATOR . '.tmp');
-    wp_mkdir_p($trashDir);
+/**
+ * Create the base, thumbnail, temp and trash folders and harden each one.
+ */
+function bitapps_fm_prepare_upload_dirs()
+{
+    $baseDir = Config::uploadBaseDir();
 
-    bitapps_fm_harden_dir($baseDir);
-    bitapps_fm_harden_dir($baseDir . DIRECTORY_SEPARATOR . '.tmb');
-    bitapps_fm_harden_dir($baseDir . DIRECTORY_SEPARATOR . '.tmp');
-    bitapps_fm_harden_dir($trashDir);
+    $dirs = [
+        $baseDir,
+        $baseDir . DIRECTORY_SEPARATOR . '.tmb',
+        $baseDir . DIRECTORY_SEPARATOR . '.tmp',
+        Config::getTrashDir(),
+    ];
+
+    foreach ($dirs as $dir) {
+        wp_mkdir_p($dir);
+        bitapps_fm_harden_dir($dir);
+    }
 }
 
 /**

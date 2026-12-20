@@ -95,8 +95,13 @@ final class FileManagerController
 
         $finderOptions->setBind('file.pre', [new DownloadNotifyCookie(), 'onFilePre']);
 
-        if (fileSystemAdapter()->is_writable(Config::uploadBaseDir() . '/.tmp/')) {
-            $finderOptions->setCommonTempPath(Config::uploadBaseDir() . '/.tmp/');
+        $tempPath = Config::uploadBaseDir() . '/.tmp/';
+        if (!is_dir($tempPath)) {
+            bitapps_fm_prepare_upload_dirs();
+        }
+
+        if (fileSystemAdapter()->is_writable($tempPath)) {
+            $finderOptions->setCommonTempPath($tempPath);
         }
 
         $allVolumes         = $this->getFileRoots();

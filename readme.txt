@@ -351,6 +351,10 @@ This plugin sends data to external services for certain features. Below is a sum
 
 == Changelog ==
 
+= 7.1 =
+- Fix: The temp folder is created again when it is missing, so extracting a zip into a new folder works.
+- New: System Information shows the temp folder path and if it is writable.
+
 = 7.0.1 =
 - Chore: Tested with WordPress 7.2.
 - Fix: The plugin always loads its own startup files. Before, WP-CLI run from another plugin's folder could load that plugin's file instead, and activation did nothing.

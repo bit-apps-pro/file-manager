@@ -258,6 +258,8 @@ class Admin
 
     private function getSystemInfo()
     {
+        $tempDir = Config::uploadBaseDir() . DIRECTORY_SEPARATOR . '.tmp';
+
         return [
             'currentMediaDir'    => esc_url(wp_upload_dir()['path']),
             'phpVersion'         => esc_html(PHP_VERSION),
@@ -267,6 +269,8 @@ class Admin
             'memoryLimit'        => esc_html(\ini_get('memory_limit')),
             'maxExecutionTime'   => esc_html(\ini_get('max_execution_time')),
             'ua'                 => isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'])) : '',
+            'tempDir'            => esc_html($tempDir),
+            'tempDirWritable'    => wp_is_writable($tempDir),
             'fileEditNotAllowed' => \defined('DISALLOW_FILE_EDIT') && DISALLOW_FILE_EDIT,
         ];
     }
