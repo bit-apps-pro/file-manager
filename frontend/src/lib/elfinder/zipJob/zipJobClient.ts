@@ -33,6 +33,7 @@ export interface ZipJobApi {
 
 export const ZIP_JOB_ERROR = {
   NOT_SUPPORTED: 'NOT_SUPPORTED',
+  MIXED_VOLUMES: 'MIXED_VOLUMES',
   BUSY: 'BUSY',
   BAD_ANSWER: 'BAD_ANSWER'
 } as const

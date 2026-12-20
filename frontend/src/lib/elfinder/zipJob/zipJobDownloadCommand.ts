@@ -135,7 +135,7 @@ async function zipAndSave(
     )
   } catch (error) {
     notice.close()
-    if (hasZipJobCode(error, ZIP_JOB_ERROR.NOT_SUPPORTED)) return 'unsupported'
+    if (isDirectDownloadCase(error)) return 'unsupported'
     throw error
   }
   if (!job) return 'cancelled'
@@ -211,4 +211,12 @@ export default function registerZipJobDownload(): void {
   zipJobDownloadCommand.prototype = directCommand.prototype
   wrappedCommands.add(zipJobDownloadCommand)
   commands.download = zipJobDownloadCommand
+}
+
+/** Tells whether the server asks for elFinder's own zip download: unsupported storage or guest, or files from several storages. */
+function isDirectDownloadCase(error: unknown): boolean {
+  return (
+    hasZipJobCode(error, ZIP_JOB_ERROR.NOT_SUPPORTED) ||
+    hasZipJobCode(error, ZIP_JOB_ERROR.MIXED_VOLUMES)
+  )
 }

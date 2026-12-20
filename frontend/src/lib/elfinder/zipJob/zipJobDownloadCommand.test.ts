@@ -251,19 +251,22 @@ describe('registerZipJobDownload', () => {
     )
   })
 
-  it('falls back to the direct download, silently, when jobs are not supported', async () => {
-    stubRoutes({ start: [errorAnswer('NOT_SUPPORTED', 'Use the normal download.')] })
-    const fm = fakeFinder('bitapps_fm_connector_front')
+  it.each(['NOT_SUPPORTED', 'MIXED_VOLUMES'])(
+    'falls back to the direct download, silently, on %s',
+    async code => {
+      stubRoutes({ start: [errorAnswer(code, 'Use the normal download.')] })
+      const fm = fakeFinder('bitapps_fm_connector_front')
 
-    const result = buildCommand(fm).exec(['d1'], { opt: 1 })
-    await settled(result)
+      const result = buildCommand(fm).exec(['d1'], { opt: 1 })
+      await settled(result)
 
-    expect(directExec).toHaveBeenCalledWith(['d1'], { opt: 1 })
-    expect((result as FakeDeferred).state()).toBe('resolved')
-    expect(fm.error).not.toHaveBeenCalled()
-    expect(fm.notify).toHaveBeenLastCalledWith(expect.objectContaining({ cnt: -1 }))
-    expect(clickedLinks).toHaveLength(0)
-  })
+      expect(directExec).toHaveBeenCalledWith(['d1'], { opt: 1 })
+      expect((result as FakeDeferred).state()).toBe('resolved')
+      expect(fm.error).not.toHaveBeenCalled()
+      expect(fm.notify).toHaveBeenLastCalledWith(expect.objectContaining({ cnt: -1 }))
+      expect(clickedLinks).toHaveLength(0)
+    }
+  )
 
   it('shows the server message and stops at any other error', async () => {
     const fetchSpy = stubRoutes({
