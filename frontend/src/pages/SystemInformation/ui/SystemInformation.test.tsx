@@ -14,7 +14,10 @@ vi.mock('@config/config', () => ({
     get SYS_INFO() {
       return sysInfo.value
     }
-  },
+  }
+}))
+
+vi.mock('@config/serverVariables', () => ({
   getServerVariable: (_key: string, fallback: unknown) => fallback
 }))
 

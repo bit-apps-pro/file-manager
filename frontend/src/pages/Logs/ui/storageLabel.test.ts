@@ -2,8 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import storageLabel from './storageLabel'
 
-vi.mock('@config/config', () => ({
-  default: {},
+vi.mock('@config/serverVariables', () => ({
   getServerVariable: (_key: string, fallback: unknown) => fallback
 }))
 

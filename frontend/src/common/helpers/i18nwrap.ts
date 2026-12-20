@@ -1,4 +1,4 @@
-import { getServerVariable } from '@config/config'
+import { getServerVariable } from '@config/serverVariables'
 
 // eslint-disable-next-line no-underscore-dangle, @typescript-eslint/naming-convention
 const __ = (text: string) => {

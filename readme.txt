@@ -352,6 +352,7 @@ This plugin sends data to external services for certain features. Below is a sum
 == Changelog ==
 
 = 7.1 =
+- New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
 - Fix: The temp folder is created again when it is missing, so extracting a zip into a new folder works.
 - Fix: Downloading a folder as a zip works again on sites without HTTPS.
 - New: System Information shows the temp folder path and if it is writable.

@@ -10,6 +10,7 @@ import {
   patchToFront
 } from '@lib/elfinder/patches'
 import { type BitappsFmGlobals, type FinderWithDialog, type JQueryWithUi } from '@lib/elfinder/types'
+import registerZipJobDownload from '@lib/elfinder/zipJob/zipJobDownloadCommand'
 
 const w = window as typeof window & { jQuery: JQueryWithUi; bitapps_fm: BitappsFmGlobals }
 
@@ -18,6 +19,7 @@ w.jQuery(document).ready(() => {
   const fmConfig = w.bitapps_fm
 
   registerEmailtoCommand()
+  registerZipJobDownload()
   applyAppendToBodyDefault(jq)
 
   const $finderEl = jq('#file-manager')
