@@ -143,6 +143,22 @@ class S3StorageTest extends TestCase
         }
     }
 
+    public function testFailedAbortKeepsTheFirstError(): void
+    {
+        $this->http->queue(self::uploadStarted());
+        $this->http->queue(new HttpResponse(200, ['ETag' => '"p1"'], ''));
+        $this->http->queue(new HttpResponse(500, [], '<Error><Code>InternalError</Code></Error>'));
+        $this->http->queue(new HttpResponse(500, [], '<Error><Code>NoSuchUpload</Code></Error>'));
+
+        try {
+            $this->storage()->write('big.bin', $this->tempFile('AAAABBBBCC'));
+            $this->fail('No exception.');
+        } catch (StorageException $e) {
+            $this->assertStringContainsString('InternalError', $e->getMessage());
+            $this->assertCount(4, $this->http->sent());
+        }
+    }
+
     public function testCopyOverFiveGigabytesRefused(): void
     {
         $this->http->queue(new HttpResponse(200, ['Content-Length' => (string) (5 * 1024 ** 3 + 1)], ''));

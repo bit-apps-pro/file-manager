@@ -102,6 +102,38 @@ class RemoteVolumeDriverTest extends TestCase
         $this->assertSame([], $this->tempFiles());
     }
 
+    public function testUploadFromAPlainFileSkipsTheTempCopy(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'bfm-up');
+        file_put_contents($file, 'plain');
+        $source = fopen($file, 'rb');
+
+        try {
+            $stat = $this->volume()->upload($source, $this->volume()->getHash('/docs'), 'plain.txt', '');
+
+            $this->assertIsArray($stat, json_encode($this->volume()->error()));
+            $this->assertSame($file, $this->storage->writtenFrom['docs/plain.txt']);
+            $this->assertSame([], $this->tempFiles());
+        } finally {
+            fclose($source);
+            unlink($file);
+        }
+    }
+
+    public function testUploadFromAMemoryStreamUsesATempFile(): void
+    {
+        $source = fopen('php://memory', 'w+b');
+        fwrite($source, 'memory');
+        rewind($source);
+
+        $stat = $this->volume()->upload($source, $this->volume()->getHash('/docs'), 'mem.txt', '');
+
+        $this->assertIsArray($stat, json_encode($this->volume()->error()));
+        $this->assertSame('memory', $this->storage->items['docs/mem.txt']);
+        $this->assertStringStartsWith($this->tempDir, $this->storage->writtenFrom['docs/mem.txt']);
+        $this->assertSame([], $this->tempFiles());
+    }
+
     public function testDownloadUsesAndDeletesTempFile(): void
     {
         $volume = $this->volume();
@@ -227,6 +259,6 @@ class RemoteVolumeDriverTest extends TestCase
 
     private function tempFiles(): array
     {
-        return array_values(array_filter(scandir($this->tempDir) ?: [], static fn (string $n): bool => strpos($n, 'drv-') === 0));
+        return array_values(array_filter(is_dir($this->tempDir) ? (scandir($this->tempDir) ?: []) : [], static fn (string $n): bool => strpos($n, 'drv-') === 0));
     }
 }

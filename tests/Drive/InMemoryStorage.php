@@ -27,6 +27,11 @@ final class InMemoryStorage implements Storage
     public ?StorageException $listError = null;
 
     /**
+     * @var array<string, string> drive path => local file the content was read from
+     */
+    public array $writtenFrom = [];
+
+    /**
      * Starts with the given items; folders are created for every parent.
      */
     public function __construct(array $items = [])
@@ -81,6 +86,7 @@ final class InMemoryStorage implements Storage
     public function write(string $path, string $localFile): StorageItem
     {
         $this->count('write');
+        $this->writtenFrom[$path] = $localFile;
         $this->put($path, (string) file_get_contents($localFile));
 
         return $this->item($path);

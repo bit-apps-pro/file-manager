@@ -426,7 +426,12 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
     protected function _save($fp, $dir, $name, $stat)
     {
         $target = $this->_joinPath($dir, $name);
-        $file   = $this->temp->newFile();
+        $local  = self::plainFileOf($fp);
+        if ($local !== null) {
+            return $this->changed($dir, fn () => $this->storage->write(self::storagePath($target), $local)) ? $target : false;
+        }
+
+        $file = $this->temp->newFile();
 
         try {
             $out = fopen($file, 'wb');
@@ -517,6 +522,19 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
     protected function _chmod($path, $mode)
     {
         return false;
+    }
+
+    /**
+     * Returns the local file behind a stream when it is a plain readable file (an upload's temp file), so it needs no copy.
+     *
+     * @param resource $fp
+     */
+    private static function plainFileOf($fp): ?string
+    {
+        $meta = stream_get_meta_data($fp);
+        $uri  = (string) ($meta['uri'] ?? '');
+
+        return ($meta['wrapper_type'] ?? '') === 'plainfile' && $uri !== '' && is_file($uri) && is_readable($uri) ? $uri : null;
     }
 
     /**

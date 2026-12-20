@@ -108,20 +108,20 @@ final class S3Storage implements Storage
         }
 
         $session = $this->startUpload($path);
+        $handle  = fopen($localFile, 'rb');
 
         try {
-            $handle = fopen($localFile, 'rb');
             while (!feof($handle) && ($bytes = fread($handle, $this->partSize)) !== '') {
                 $session = $this->uploadPart($session, (string) $bytes);
             }
 
-            fclose($handle);
-
             return $this->finishUpload($session);
         } catch (Throwable $e) {
-            $this->abortUpload($session);
+            $this->abortQuietly($session);
 
             throw $e;
+        } finally {
+            fclose($handle);
         }
     }
 
@@ -246,6 +246,18 @@ final class S3Storage implements Storage
     public function test(): void
     {
         $this->client->listObjects($this->config->prefix(), self::SEPARATOR, null, 1);
+    }
+
+    /**
+     * Cancels an upload in parts as a best effort, so the error that caused the cancel is the one reported.
+     */
+    private function abortQuietly(UploadSession $session): void
+    {
+        try {
+            $this->abortUpload($session);
+        } catch (StorageException $e) {
+            return;
+        }
     }
 
     /**
