@@ -17,7 +17,7 @@ use BitApps\FM\Providers\FileManager\Zip\ZipJobService;
 /**
  * The site's one backup job: start it, step it from the browser or the background, read its status, cancel it.
  */
-final class BackupJobs
+final class BackupJobs implements BackgroundJobs
 {
     private const DISK_MARGIN_BYTES = 50 * 1048576;
 

@@ -3,6 +3,7 @@
 namespace BitApps\FM\Backup\Restore;
 
 use BitApps\FM\Backup\BackupId;
+use BitApps\FM\Backup\Job\BackgroundJob;
 use BitApps\FM\Backup\Job\JobPercent;
 
 \defined('ABSPATH') || exit();
@@ -10,7 +11,7 @@ use BitApps\FM\Backup\Job\JobPercent;
 /**
  * What the site knows about its restore job: status, phase, progress, the safety backup and times; immutable.
  */
-final class RestoreJobRecord
+final class RestoreJobRecord implements BackgroundJob
 {
     public const RUNNING = 'running';
 
@@ -208,6 +209,14 @@ final class RestoreJobRecord
     public function isRunning(): bool
     {
         return $this->status === self::RUNNING;
+    }
+
+    /**
+     * Returns the kind of job.
+     */
+    public function kind(): string
+    {
+        return BackgroundJob::RESTORE;
     }
 
     /**

@@ -9,7 +9,7 @@ use BitApps\FM\Backup\BackupId;
 /**
  * What the site knows about its backup job: status, phase, progress and times; immutable.
  */
-final class BackupJobRecord
+final class BackupJobRecord implements BackgroundJob
 {
     public const RUNNING = 'running';
 
@@ -175,6 +175,14 @@ final class BackupJobRecord
     public function isRunning(): bool
     {
         return $this->status === self::RUNNING;
+    }
+
+    /**
+     * Returns the kind of job.
+     */
+    public function kind(): string
+    {
+        return BackgroundJob::BACKUP;
     }
 
     /**

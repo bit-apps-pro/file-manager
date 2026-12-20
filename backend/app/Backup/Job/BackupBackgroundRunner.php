@@ -3,14 +3,15 @@
 namespace BitApps\FM\Backup\Job;
 
 use BitApps\FM\Backup\BackupSettings;
+use BitApps\FM\Backup\Restore\RestoreJobs;
 use BitApps\FM\Config;
 
 \defined('ABSPATH') || exit();
 
 /**
- * Keeps a backup moving without the browser: a non-blocking loopback request after every run, and a WP-Cron watchdog in case the loopback is lost.
+ * Keeps a backup or a restore moving without the browser: a non-blocking loopback request after every run, and a WP-Cron watchdog in case the loopback is lost.
  *
- * A loopback carries a token signed for one job and one tick, so an outside caller can never start work, and a token works once.
+ * A loopback carries a token signed for one job kind, one job and one tick, so an outside caller can never start work, and a token works once.
  */
 final class BackupBackgroundRunner
 {
@@ -27,22 +28,26 @@ final class BackupBackgroundRunner
     private const LOOPBACK_TIMEOUT = 0.01;
 
     /**
-     * @var callable(): BackupJobs
+     * @var array<string, callable(): BackgroundJobs>
      */
-    private $jobsFactory;
+    private array $factories;
 
     private float $runSeconds;
 
     private SitePause $pause;
 
     /**
-     * @param null|callable(): BackupJobs $jobsFactory builds the site's backup jobs when work comes; defaults to BackupJobs::forSite()
+     * @param null|callable(): BackupJobs  $backups  builds the site's backup jobs when work comes; defaults to BackupJobs::forSite()
+     * @param null|callable(): RestoreJobs $restores builds the site's restore jobs when work comes; defaults to RestoreJobs::forSite()
      */
-    public function __construct(?callable $jobsFactory = null, float $runSeconds = self::RUN_SECONDS, ?SitePause $pause = null)
+    public function __construct(?callable $backups = null, ?callable $restores = null, float $runSeconds = self::RUN_SECONDS, ?SitePause $pause = null)
     {
-        $this->jobsFactory = $jobsFactory ?? [BackupJobs::class, 'forSite'];
-        $this->runSeconds  = $runSeconds;
-        $this->pause       = $pause ?? SitePause::forSite();
+        $this->factories = [
+            BackgroundJob::BACKUP  => $backups  ?? [BackupJobs::class, 'forSite'],
+            BackgroundJob::RESTORE => $restores ?? [RestoreJobs::class, 'forSite'],
+        ];
+        $this->runSeconds = $runSeconds;
+        $this->pause      = $pause ?? SitePause::forSite();
     }
 
     /**
@@ -50,14 +55,18 @@ final class BackupBackgroundRunner
      */
     public function register(): void
     {
-        add_action(self::CRON_HOOK, [$this, 'onCron'], 10, 2);
+        add_action(self::CRON_HOOK, [$this, 'onCron'], 10, 3);
     }
 
     /**
-     * Schedules the watchdog and sends one loopback request for a running job.
+     * Schedules the watchdog and sends one loopback request for a running job; a job that waits for the admin gets neither.
      */
-    public function kick(BackupJobRecord $job): void
+    public function kick(BackgroundJob $job): void
     {
+        if (!$job->isRunning()) {
+            return;
+        }
+
         $this->scheduleWatchdog($job);
         wp_remote_post(admin_url('admin-ajax.php'), [
             'blocking'  => false,
@@ -66,9 +75,10 @@ final class BackupBackgroundRunner
             'headers'   => $this->pauseHeaders(),
             'body'      => [
                 'action' => Config::withPrefix(self::LOOPBACK_ROUTE),
+                'kind'   => $job->kind(),
                 'id'     => $job->id(),
                 'tick'   => $job->tick(),
-                'token'  => self::token($job->id(), $job->tick()),
+                'token'  => self::token($job->kind(), $job->id(), $job->tick()),
             ],
         ]);
     }
@@ -76,25 +86,25 @@ final class BackupBackgroundRunner
     /**
      * Runs the job when the watchdog fires and it is still the running job; the tick only keeps the event arguments unique.
      */
-    public function onCron(string $id, int $tick): void
+    public function onCron(string $kind, string $id, int $tick): void
     {
-        $jobs    = ($this->jobsFactory)();
-        $current = $jobs->status();
+        $jobs    = $this->jobs($kind);
+        $current = $jobs === null ? null : $jobs->status();
         if ($current !== null && $current->id() === $id && $current->isRunning()) {
             $this->runAndKick($jobs, $current);
         }
     }
 
     /**
-     * Runs the job for a loopback request; returns false (and does nothing) unless the token is valid for the running job and its current tick.
+     * Runs the job for a loopback request; returns false (and does nothing) unless the token is valid for the running job of this kind and its current tick.
      */
-    public function onLoopback(string $id, int $tick, string $token): bool
+    public function onLoopback(string $kind, string $id, int $tick, string $token): bool
     {
-        if (!hash_equals(self::token($id, $tick), $token)) {
+        $jobs = $this->jobs($kind);
+        if ($jobs === null || !hash_equals(self::token($kind, $id, $tick), $token)) {
             return false;
         }
 
-        $jobs    = ($this->jobsFactory)();
         $current = $jobs->status();
         if ($current === null || $current->id() !== $id || $current->tick() !== $tick || !$current->isRunning()) {
             return false;
@@ -107,20 +117,20 @@ final class BackupBackgroundRunner
     }
 
     /**
-     * Returns the loopback token of one job and tick.
+     * Returns the loopback token of one job kind, job and tick.
      */
-    public static function token(string $id, int $tick): string
+    public static function token(string $kind, string $id, int $tick): string
     {
-        return hash_hmac('sha256', 'backup-run|' . $id . '|' . $tick, wp_salt('auth'));
+        return hash_hmac('sha256', $kind . '-run|' . $id . '|' . $tick, wp_salt('auth'));
     }
 
     /**
-     * Removes the watchdog and cancels a running backup.
+     * Removes the watchdog and cancels a running backup; a restore is left as it is, to be finished, kept or undone after reactivation.
      */
     public function deactivate(): void
     {
         wp_clear_scheduled_hook(self::CRON_HOOK);
-        ($this->jobsFactory)()->cancel();
+        ($this->factories[BackgroundJob::BACKUP])()->cancel();
     }
 
     /**
@@ -129,8 +139,18 @@ final class BackupBackgroundRunner
     public function uninstall(): void
     {
         wp_clear_scheduled_hook(self::CRON_HOOK);
-        ($this->jobsFactory)()->purge();
+        ($this->factories[BackgroundJob::BACKUP])()->purge();
         delete_option(BackupSettings::OPTION);
+    }
+
+    /**
+     * Returns the jobs service of this kind, or null for an unknown kind.
+     */
+    private function jobs(string $kind): ?BackgroundJobs
+    {
+        $factory = $this->factories[$kind] ?? null;
+
+        return $factory === null ? null : $factory();
     }
 
     /**
@@ -146,7 +166,7 @@ final class BackupBackgroundRunner
     /**
      * Runs the job; sends the next loopback when this run moved it, or only keeps the watchdog when another request held it.
      */
-    private function runAndKick(BackupJobs $jobs, BackupJobRecord $before): void
+    private function runAndKick(BackgroundJobs $jobs, BackgroundJob $before): void
     {
         $after = $jobs->runFor($this->runSeconds());
         if ($after === null || !$after->isRunning()) {
@@ -159,10 +179,10 @@ final class BackupBackgroundRunner
     /**
      * Replaces the watchdog event with one for this tick; its arguments change with every tick, as WordPress refuses an identical event within 10 minutes.
      */
-    private function scheduleWatchdog(BackupJobRecord $job): void
+    private function scheduleWatchdog(BackgroundJob $job): void
     {
         wp_clear_scheduled_hook(self::CRON_HOOK);
-        wp_schedule_single_event(time() + self::WATCHDOG_SECONDS, self::CRON_HOOK, [$job->id(), $job->tick()]);
+        wp_schedule_single_event(time() + self::WATCHDOG_SECONDS, self::CRON_HOOK, [$job->kind(), $job->id(), $job->tick()]);
     }
 
     /**

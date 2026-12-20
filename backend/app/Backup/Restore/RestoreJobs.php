@@ -7,6 +7,7 @@ use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Database\WpDatabaseReader;
+use BitApps\FM\Backup\Job\BackgroundJobs;
 use BitApps\FM\Backup\Job\BackupBusy;
 use BitApps\FM\Backup\Job\BackupJobs;
 use BitApps\FM\Backup\Job\BackupRefused;
@@ -20,7 +21,7 @@ use BitApps\FM\Providers\FileManager\Zip\ZipJobService;
 /**
  * The site's one restore job: start it after the checks, step it, read its status, cancel it, and keep or undo it.
  */
-final class RestoreJobs
+final class RestoreJobs implements BackgroundJobs
 {
     private const NOT_READABLE = 'This backup is not complete or its manifest cannot be read.';
 
