@@ -322,7 +322,7 @@ final class SqlExporter
      */
     private function header(): string
     {
-        return 'SET NAMES ' . preg_replace('/[^A-Za-z0-9_]/', '', $this->db->charset()) . ";\nSET foreign_key_checks = 0;\nSET sql_mode = 'NO_AUTO_VALUE_ON_ZERO';\n";
+        return 'SET NAMES ' . preg_replace('/[^A-Za-z0-9_]/', '', $this->db->charset()) . ";\nSET foreign_key_checks = 0;\nSET sql_mode = 'NO_AUTO_VALUE_ON_ZERO';\nSET time_zone = '" . DatabaseReader::TIME_ZONE . "';\n";
     }
 
     /**

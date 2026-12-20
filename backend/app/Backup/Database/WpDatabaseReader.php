@@ -21,7 +21,9 @@ final class WpDatabaseReader implements DatabaseReader
 
     private const INTEGER_TYPE = '/^(tiny|small|medium|big)?int/i';
 
-    private const GENERATED = 'GENERATED';
+    private const GENERATED = '/\b(VIRTUAL|STORED|PERSISTENT) GENERATED\b/i';
+
+    private const SYSTEM_ZONE = 'SYSTEM';
 
     private const TABLE_TYPES = ['BASE TABLE' => 'table', 'VIEW' => 'view'];
 
@@ -88,7 +90,7 @@ final class WpDatabaseReader implements DatabaseReader
         return array_map(static fn (array $column): array => [
             'name'      => (string) $column['Field'],
             'binary'    => preg_match(self::BINARY_TYPE, (string) $column['Type']) === 1,
-            'generated' => stripos((string) $column['Extra'], self::GENERATED) !== false,
+            'generated' => preg_match(self::GENERATED, (string) $column['Extra'])  === 1,
         ], $this->columnRows($table));
     }
 
@@ -130,7 +132,7 @@ final class WpDatabaseReader implements DatabaseReader
         $where = $after === null ? '' : $this->wpdb->prepare(' WHERE ' . self::name($key) . ' > %s', $after);
         $sql   = 'SELECT ' . self::names($columns) . ' FROM ' . self::name($table) . $where . ' ORDER BY ' . self::name($key) . ' LIMIT ' . (int) $limit;
 
-        return $this->read(fn () => $this->wpdb->get_results($sql, ARRAY_A));
+        return $this->inExportZone(fn () => $this->wpdb->get_results($sql, ARRAY_A));
     }
 
     /**
@@ -141,7 +143,7 @@ final class WpDatabaseReader implements DatabaseReader
         $orderBy = $order === [] ? '' : ' ORDER BY ' . self::names($order);
         $sql     = 'SELECT ' . self::names($columns) . ' FROM ' . self::name($table) . $orderBy . ' LIMIT ' . (int) $limit . ' OFFSET ' . (int) $offset;
 
-        return $this->read(fn () => $this->wpdb->get_results($sql, ARRAY_A));
+        return $this->inExportZone(fn () => $this->wpdb->get_results($sql, ARRAY_A));
     }
 
     /**
@@ -197,6 +199,21 @@ final class WpDatabaseReader implements DatabaseReader
     private function columnRows(string $table): array
     {
         return $this->read(fn () => $this->wpdb->get_results('SHOW COLUMNS FROM ' . self::name($table), ARRAY_A)) ?? [];
+    }
+
+    /**
+     * Reads rows with the session time zone set to TIME_ZONE, then puts the old zone back, as $wpdb is shared with the rest of the request.
+     */
+    private function inExportZone(callable $query): ?array
+    {
+        $zone = (string) ($this->wpdb->get_var('SELECT @@session.time_zone') ?: self::SYSTEM_ZONE);
+        $this->wpdb->query($this->wpdb->prepare('SET time_zone = %s', self::TIME_ZONE));
+
+        try {
+            return $this->read($query);
+        } finally {
+            $this->wpdb->query($this->wpdb->prepare('SET time_zone = %s', $zone));
+        }
     }
 
     /**

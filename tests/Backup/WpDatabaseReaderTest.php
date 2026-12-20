@@ -79,6 +79,10 @@ final class WpDatabaseReaderTest extends TestCase
             ['Field' => 'data', 'Type' => 'longblob', 'Extra' => ''],
             ['Field' => 'hash', 'Type' => 'varbinary(32)', 'Extra' => ''],
             ['Field' => 'total', 'Type' => 'int(11)', 'Extra' => 'STORED GENERATED'],
+            ['Field' => 'twice', 'Type' => 'int(11)', 'Extra' => 'VIRTUAL GENERATED'],
+            ['Field' => 'maria', 'Type' => 'int(11)', 'Extra' => 'PERSISTENT GENERATED'],
+            ['Field' => 'created', 'Type' => 'datetime', 'Extra' => 'DEFAULT_GENERATED'],
+            ['Field' => 'updated', 'Type' => 'timestamp', 'Extra' => 'DEFAULT_GENERATED on update CURRENT_TIMESTAMP'],
         ];
 
         $this->assertSame([
@@ -86,6 +90,10 @@ final class WpDatabaseReaderTest extends TestCase
             ['name' => 'data', 'binary' => true, 'generated' => false],
             ['name' => 'hash', 'binary' => true, 'generated' => false],
             ['name' => 'total', 'binary' => false, 'generated' => true],
+            ['name' => 'twice', 'binary' => false, 'generated' => true],
+            ['name' => 'maria', 'binary' => false, 'generated' => true],
+            ['name' => 'created', 'binary' => false, 'generated' => false],
+            ['name' => 'updated', 'binary' => false, 'generated' => false],
         ], $this->reader()->columns('wp_t'));
     }
 
@@ -106,7 +114,35 @@ final class WpDatabaseReaderTest extends TestCase
 
         $this->reader()->rowsAfterKey('wp_t', ['id', 'v`x'], 'id', '6', 500);
 
-        $this->assertSame("SELECT `id`, `v``x` FROM `wp_t` WHERE `id` > '6' ORDER BY `id` LIMIT 500", end($this->wpdb->queries));
+        $this->assertContains("SELECT `id`, `v``x` FROM `wp_t` WHERE `id` > '6' ORDER BY `id` LIMIT 500", $this->wpdb->queries);
+    }
+
+    public function testRowsAreReadInUtcAndTheZoneIsPutBack(): void
+    {
+        $this->wpdb->answers['SELECT @@session.time_zone'] = [['+06:00']];
+        $this->wpdb->answers['SELECT']                     = [['id' => '7']];
+
+        $this->assertSame([['id' => '7']], $this->reader()->rowsAtOffset('wp_t', ['id'], [], 0, 10));
+
+        $this->assertSame([
+            'SELECT @@session.time_zone',
+            "SET time_zone = '+00:00'",
+            'SELECT `id` FROM `wp_t` LIMIT 10 OFFSET 0',
+            "SET time_zone = '+06:00'",
+        ], $this->wpdb->queries);
+    }
+
+    public function testZoneIsPutBackWhenTheReadFails(): void
+    {
+        $this->wpdb->answers['SELECT @@session.time_zone'] = [['SYSTEM']];
+        $this->wpdb->failOn                                = 'SELECT `id`';
+
+        try {
+            $this->reader()->rowsAfterKey('wp_t', ['id'], 'id', null, 10);
+            $this->fail('A database error must throw.');
+        } catch (RuntimeException $e) {
+            $this->assertSame("SET time_zone = 'SYSTEM'", end($this->wpdb->queries));
+        }
     }
 
     private function reader(): WpDatabaseReader
@@ -123,6 +159,8 @@ final class FakeWpdb
     public string $last_error = '';
 
     public string $error = '';
+
+    public string $failOn = '';
 
     public string $charset = 'utf8mb4';
 
@@ -173,14 +211,27 @@ final class FakeWpdb
         return $this->answer($query)[0] ?? null;
     }
 
+    public function get_var($query)
+    {
+        $row = $this->answer($query)[0] ?? null;
+
+        return $row === null ? null : reset($row);
+    }
+
+    public function query($query)
+    {
+        $this->answer($query);
+
+        return true;
+    }
+
     private function answer(string $query): array
     {
         $this->queries[]  = $query;
-        $this->last_error = $this->error;
-        if ($this->error !== '') {
+        $this->last_error = $this->failOn !== '' && strpos($query, $this->failOn) === 0 ? 'MySQL server has gone away' : $this->error;
+        if ($this->last_error !== '') {
             return [];
         }
-
         foreach ($this->answers as $start => $rows) {
             if (strpos($query, $start) === 0) {
                 return $rows;

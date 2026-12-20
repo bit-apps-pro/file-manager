@@ -12,6 +12,11 @@ namespace BitApps\FM\Backup\Database;
 interface DatabaseReader
 {
     /**
+     * The session time zone rows are read in and the SQL file sets, so TIMESTAMP values do not depend on the server's zone.
+     */
+    public const TIME_ZONE = '+00:00';
+
+    /**
      * Returns the site's tables and views.
      *
      * @return array<int, array{name: string, type: string}> type is 'table' or 'view'
@@ -43,14 +48,14 @@ interface DatabaseReader
     public function orderColumns(string $table): array;
 
     /**
-     * Returns up to $limit rows with a key above $after (null = from the start), in key order; null when the table is gone.
+     * Returns up to $limit rows with a key above $after (null = from the start), in key order, read in TIME_ZONE; null when the table is gone.
      *
      * @param string[] $columns
      */
     public function rowsAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array;
 
     /**
-     * Returns up to $limit rows from an offset, in $order (unordered when empty); null when the table is gone.
+     * Returns up to $limit rows from an offset, in $order (unordered when empty), read in TIME_ZONE; null when the table is gone.
      *
      * @param string[] $columns
      * @param string[] $order

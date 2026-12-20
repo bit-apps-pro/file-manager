@@ -20,7 +20,7 @@ require_once __DIR__ . '/FakeDatabase.php';
  */
 final class SqlExporterTest extends TestCase
 {
-    private const HEADER = "SET NAMES utf8mb4;\nSET foreign_key_checks = 0;\nSET sql_mode = 'NO_AUTO_VALUE_ON_ZERO';\n";
+    private const HEADER = "SET NAMES utf8mb4;\nSET foreign_key_checks = 0;\nSET sql_mode = 'NO_AUTO_VALUE_ON_ZERO';\nSET time_zone = '+00:00';\n";
 
     private string $dir;
 
