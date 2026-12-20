@@ -10,7 +10,7 @@ use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Backup\Restore\RestoreRequests;
 use BitApps\FM\Http\Controllers\RestoreController;
 use BitApps\FM\Http\Requests\Backups\BackupRequest;
-use BitApps\FM\Http\Requests\Restore\RestorePreviewRequest;
+use BitApps\FM\Http\Requests\Restore\RestoreBackupRequest;
 use BitApps\FM\Http\Requests\Restore\RestoreStartRequest;
 use BitApps\FM\Http\Rules\RestoreOptionsRule;
 use BitApps\FM\Tests\Backup\Restore\RestoreJobFixture;
@@ -66,8 +66,8 @@ final class RestoreRoutesTest extends TestCase
     public static function routeRequests(): array
     {
         return [
-            'get, step, cancel, keep, undo, approve, reject' => [BackupRequest::class],
-            'preview'                                        => [RestorePreviewRequest::class],
+            'get, step, cancel, keep, undo, reject' => [BackupRequest::class],
+            'preview, approve'                      => [RestoreBackupRequest::class],
             'start'                                          => [RestoreStartRequest::class],
         ];
     }
@@ -101,7 +101,7 @@ final class RestoreRoutesTest extends TestCase
         $this->assertContains(RestoreOptionsRule::class, $rules['options']);
         $this->assertContains('BitApps\FM\Http\Rules\BackupIdRule', $rules['backupId']);
         $this->assertContains('BitApps\FM\Http\Rules\BackupIdRule', $rules['typedId']);
-        $this->assertContains('BitApps\FM\Http\Rules\BackupIdRule', self::request(RestorePreviewRequest::class, [])->rules()['backupId']);
+        $this->assertContains('BitApps\FM\Http\Rules\BackupIdRule', self::request(RestoreBackupRequest::class, [])->rules()['backupId']);
     }
 
     public function testOptionsRuleAcceptsOnlyKnownYesNoChoices(): void
@@ -120,7 +120,7 @@ final class RestoreRoutesTest extends TestCase
     {
         $this->storage->calls = [];
 
-        $this->controller()->preview($this->previewRequest());
+        $this->controller()->preview($this->backupRequest());
 
         $this->assertSame(200, Response::getHttpStatusCode());
         $data = Response::getData();
@@ -136,7 +136,7 @@ final class RestoreRoutesTest extends TestCase
     {
         $this->breakSignature();
 
-        $this->controller()->preview($this->previewRequest());
+        $this->controller()->preview($this->backupRequest());
 
         $this->assertSame([false, null], [Response::getData()['signed'], Response::getData()['refusal']]);
     }
@@ -145,7 +145,7 @@ final class RestoreRoutesTest extends TestCase
     {
         $this->diskFree = 0.0;
 
-        $this->controller()->preview($this->previewRequest());
+        $this->controller()->preview($this->backupRequest());
 
         $this->assertSame(200, Response::getHttpStatusCode());
         $this->assertStringStartsWith('Not enough free disk space.', Response::getData()['refusal']);
@@ -153,7 +153,7 @@ final class RestoreRoutesTest extends TestCase
 
     public function testPreviewNeverReturnsPaths(): void
     {
-        $this->controller()->preview($this->previewRequest());
+        $this->controller()->preview($this->backupRequest());
 
         $json = (string) json_encode(Response::getData(), JSON_UNESCAPED_SLASHES);
         $this->assertStringNotContainsString($this->dir, $json);
@@ -262,7 +262,7 @@ final class RestoreRoutesTest extends TestCase
     {
         $this->requests()->create($this->driveId, $this->backupId, 7);
 
-        $this->controller()->approve(self::request(BackupRequest::class, []));
+        $this->controller()->approve($this->backupRequest());
 
         $this->assertSame(RestoreJobRecord::RUNNING, Response::getData()['status']);
         $this->assertSame(BackgroundJob::RESTORE, $this->posts[0]['kind']);
@@ -271,7 +271,7 @@ final class RestoreRoutesTest extends TestCase
 
     public function testApproveWithoutARequestIs422(): void
     {
-        $this->controller()->approve(self::request(BackupRequest::class, []));
+        $this->controller()->approve($this->backupRequest());
 
         $this->assertSame(422, Response::getHttpStatusCode());
         $this->assertSame(RestoreRequests::NONE_PENDING, Response::getMessage());
@@ -309,7 +309,7 @@ final class RestoreRoutesTest extends TestCase
         $fields               = ['driveId' => $this->driveId, 'backupId' => $backupId, 'options' => [], 'typedId' => ''];
 
         $route === 'preview'
-            ? $this->controller()->preview(self::request(RestorePreviewRequest::class, $fields))
+            ? $this->controller()->preview(self::request(RestoreBackupRequest::class, $fields))
             : $this->controller()->start(self::request(RestoreStartRequest::class, $fields));
 
         $this->assertSame(422, Response::getHttpStatusCode());
@@ -335,9 +335,9 @@ final class RestoreRoutesTest extends TestCase
     /**
      * Returns a preview request for the fixture backup.
      */
-    private function previewRequest(): RestorePreviewRequest
+    private function backupRequest(): RestoreBackupRequest
     {
-        return self::request(RestorePreviewRequest::class, ['driveId' => $this->driveId, 'backupId' => $this->backupId]);
+        return self::request(RestoreBackupRequest::class, ['driveId' => $this->driveId, 'backupId' => $this->backupId]);
     }
 
     /**

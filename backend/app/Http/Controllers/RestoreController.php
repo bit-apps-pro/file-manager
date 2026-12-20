@@ -11,7 +11,7 @@ use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Backup\Restore\RestoreJobs;
 use BitApps\FM\Backup\Restore\RestoreRequests;
 use BitApps\FM\Http\Requests\Backups\BackupRequest;
-use BitApps\FM\Http\Requests\Restore\RestorePreviewRequest;
+use BitApps\FM\Http\Requests\Restore\RestoreBackupRequest;
 use BitApps\FM\Http\Requests\Restore\RestoreStartRequest;
 use BitApps\FM\Http\Services\Backups\BackupResponse;
 
@@ -39,7 +39,7 @@ final class RestoreController
     /**
      * Returns the backup, the checks, the default choices and the disk space, reading only the manifest.
      */
-    public function preview(RestorePreviewRequest $request)
+    public function preview(RestoreBackupRequest $request)
     {
         return BackupResponse::of(fn (): array => $this->jobs()->preview((int) $request->input('driveId'), (string) $request->input('backupId')));
     }
@@ -104,9 +104,9 @@ final class RestoreController
     /**
      * Starts the restore of the pending request, with the default choices.
      */
-    public function approve(BackupRequest $request)
+    public function approve(RestoreBackupRequest $request)
     {
-        return BackupResponse::of(fn (): array => $this->kicked($this->requests()->approve()));
+        return BackupResponse::of(fn (): array => $this->kicked($this->requests()->approve((int) $request->input('driveId'), (string) $request->input('backupId'))));
     }
 
     /**

@@ -69,7 +69,7 @@ final class RestoreRequestsTest extends TestCase
     {
         $this->requests()->create($this->driveId, $this->backupId, 7);
 
-        $record = $this->requests()->approve();
+        $record = $this->requests()->approve($this->driveId, $this->backupId);
 
         $this->assertSame([RestoreJobRecord::RUNNING, $this->backupId], [$record->status(), $record->backupId()]);
         $this->assertNull($this->requests()->pending());
@@ -95,7 +95,7 @@ final class RestoreRequestsTest extends TestCase
         $this->breakSignature();
 
         try {
-            $this->requests()->approve();
+            $this->requests()->approve($this->driveId, $this->backupId);
             self::fail('The unsigned backup was approved.');
         } catch (BackupRefused $e) {
             $this->assertSame(self::UNSIGNED, $e->getMessage());
@@ -105,12 +105,27 @@ final class RestoreRequestsTest extends TestCase
         $this->assertNotNull($this->requests()->pending());
     }
 
+    public function testApproveRefusesARequestThatChangedAfterReview(): void
+    {
+        $this->requests()->create($this->driveId, $this->backupId, 7);
+
+        try {
+            $this->requests()->approve($this->driveId, '20261220-000000-aaaaaa');
+            self::fail('A changed request was approved.');
+        } catch (BackupRefused $e) {
+            $this->assertSame('The restore request changed. Review it again.', $e->getMessage());
+        }
+
+        $this->assertNull($this->restoreJobs()->status());
+        $this->assertSame($this->backupId, $this->requests()->pending()['backupId']);
+    }
+
     public function testApproveWithoutARequestIsRefused(): void
     {
         $this->expectException(BackupRefused::class);
         $this->expectExceptionMessage('There is no restore request to approve. It may have expired.');
 
-        $this->requests()->approve();
+        $this->requests()->approve($this->driveId, $this->backupId);
     }
 
     public function testRejectRemovesTheRequest(): void

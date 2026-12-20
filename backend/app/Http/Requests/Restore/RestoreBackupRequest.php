@@ -10,9 +10,9 @@ use BitApps\FM\Http\Requests\Backups\BackupRequest;
 use BitApps\FM\Http\Rules\BackupIdRule;
 
 /**
- * A request to see what a restore of one backup would do, before it starts.
+ * A request that names one backup on one drive: to preview its restore, or to approve the restore request shown for it.
  */
-class RestorePreviewRequest extends BackupRequest
+class RestoreBackupRequest extends BackupRequest
 {
     /**
      * Returns the validation rules.

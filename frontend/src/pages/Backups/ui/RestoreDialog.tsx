@@ -81,7 +81,10 @@ export default function RestoreDialog({ target, onClose }: RestoreDialogProps) {
   const restore = () =>
     runAction(
       fromRequest
-        ? { action: 'restore/request/approve' }
+        ? {
+            action: 'restore/request/approve',
+            data: { driveId: target.driveId, backupId: target.backupId }
+          }
         : {
             action: 'restore/start',
             data: {

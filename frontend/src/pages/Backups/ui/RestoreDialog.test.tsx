@@ -139,7 +139,7 @@ describe('RestoreDialog', () => {
     expect(restoreButton().disabled).toBe(true)
   })
 
-  it('a request is approved with the default choices', async () => {
+  it('a request is approved with the default choices, for the backup shown', async () => {
     render(<RestoreDialog target={target(true)} onClose={vi.fn()} />, { wrapper })
 
     await screen.findByRole('checkbox', { name: 'Database' })
@@ -147,6 +147,7 @@ describe('RestoreDialog', () => {
     fireEvent.click(restoreButton())
 
     await waitFor(() => expect(calls('restore/request/approve')).toHaveLength(1))
+    expect(calls('restore/request/approve')[0][0].data).toEqual({ driveId: 1, backupId: ID })
     expect(calls('restore/start')).toHaveLength(0)
   })
 

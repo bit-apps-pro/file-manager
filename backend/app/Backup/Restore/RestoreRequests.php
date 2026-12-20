@@ -20,6 +20,8 @@ final class RestoreRequests
 
     public const NONE_PENDING = 'There is no restore request to approve. It may have expired.';
 
+    private const CHANGED = 'The restore request changed. Review it again.';
+
     private const FIELDS = ['driveId', 'backupId', 'createdAt', 'size', 'siteUrl', 'requestedBy', 'requestedAt'];
 
     private RestoreJobs $jobs;
@@ -80,13 +82,17 @@ final class RestoreRequests
     }
 
     /**
-     * Starts the restore of the pending request with the default choices, then removes the request; a refused start keeps it.
+     * Starts the restore of the pending request the admin reviewed (same drive and backup) with the default choices, then removes the request; a refused start keeps it.
      */
-    public function approve(): RestoreJobRecord
+    public function approve(int $driveId, string $backupId): RestoreJobRecord
     {
         $request = $this->pending();
         if ($request === null) {
             throw new BackupRefused(self::NONE_PENDING);
+        }
+
+        if ($request['driveId'] !== $driveId || $request['backupId'] !== $backupId) {
+            throw new BackupRefused(self::CHANGED);
         }
 
         $record = $this->jobs->start($request['driveId'], $request['backupId'], [], '');
