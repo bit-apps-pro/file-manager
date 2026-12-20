@@ -208,12 +208,34 @@ function bfm_read($in, int $length): string
 }
 
 /**
+ * Deletes the unfinished output file and ends with exit code 1, for a write that failed (often a full disk).
+ */
+function bfm_fail_output(string $outPath)
+{
+    unlink($outPath);
+    bfm_fail(BFM_EXIT_USAGE, 'The output file ' . $outPath . ' could not be written. Is the disk full? Nothing was written.');
+}
+
+/**
+ * Writes the bytes to the output file whole, or deletes the output and ends.
+ *
+ * @param mixed $out
+ */
+function bfm_write($out, string $bytes, string $outPath)
+{
+    if (fwrite($out, $bytes) !== \strlen($bytes)) {
+        fclose($out);
+        bfm_fail_output($outPath);
+    }
+}
+
+/**
  * Decrypts the part into the output file chunk by chunk; returns null when done or the reason the part is damaged.
  *
  * @param mixed $in
  * @param mixed $out
  */
-function bfm_decrypt($in, $out, string $key)
+function bfm_decrypt($in, $out, string $outPath, string $key)
 {
     $head = bfm_read($in, BFM_HEAD_BYTES);
     if (\strlen($head) !== BFM_HEAD_BYTES || strpos($head, BFM_MAGIC) !== 0) {
@@ -233,7 +255,7 @@ function bfm_decrypt($in, $out, string $key)
             return 'a piece does not decrypt';
         }
 
-        fwrite($out, $result[0]);
+        bfm_write($out, $result[0], $outPath);
         $finished = $result[1] === SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL;
     }
 
@@ -260,9 +282,12 @@ function bfm_main(array $argv)
         bfm_fail(BFM_EXIT_USAGE, 'The output file ' . $outPath . ' cannot be made.');
     }
 
-    $damage = bfm_decrypt($in, $out, $key);
+    $damage = bfm_decrypt($in, $out, $outPath, $key);
     fclose($in);
-    fclose($out);
+    if (!fclose($out)) {
+        bfm_fail_output($outPath);
+    }
+
     if ($damage !== null) {
         unlink($outPath);
         bfm_fail(BFM_EXIT_DAMAGED, 'The part ' . $partPath . ' is damaged: ' . $damage . '. Nothing was written.');

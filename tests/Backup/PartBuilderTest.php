@@ -7,6 +7,7 @@ namespace BitApps\FM\Tests\Backup;
 use BitApps\FM\Backup\Encryption\PartFormat;
 use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\PartBuilder;
+use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
 use BitApps\FM\Tests\Backup\Encryption\PartCipherFixture;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
@@ -68,9 +69,10 @@ final class PartBuilderTest extends TestCase
         $builder = $this->start(PartBuilder::DEFLATE_MAX_BYTES, $key);
         $phases  = [];
         do {
+            $before   = $builder->state()['phase'];
             $done     = $builder->step(self::later());
             $phases[] = $builder->state()['phase'];
-            if ($builder->state()['phase'] === PartBuilder::UPLOAD) {
+            if ($before === PartBuilder::UPLOAD) {
                 $this->assertSame([], glob($this->dir . '/part/*.zip') ?: []);
             }
 
@@ -85,6 +87,34 @@ final class PartBuilderTest extends TestCase
         $this->assertSame(\strlen($bytes), $builder->result()['size']);
         $this->assertSame(hash('sha256', $bytes), $builder->result()['sha256']);
         $this->assertDirectoryDoesNotExist($this->dir . '/part');
+    }
+
+    public function testDriveErrorAtUploadStartAfterEncryptCanBeRetried(): void
+    {
+        $this->makeCipherKeys();
+        $key     = new PartKey($this->key, $this->box);
+        $builder = $this->start(PartBuilder::DEFLATE_MAX_BYTES, $key);
+        while ($builder->state()['phase'] !== PartBuilder::ENCRYPT) {
+            $builder->step(self::later());
+        }
+
+        $saved                           = $builder->state();
+        $this->storage->startUploadError = new StorageException('The drive is busy.');
+
+        try {
+            PartBuilder::fromState($this->dir . '/part', self::SECRET, $this->storage, $saved, $key)->step(self::later());
+            $this->fail('The upload start should fail.');
+        } catch (StorageException $error) {
+            $this->storage->startUploadError = null;
+        }
+
+        $builder = PartBuilder::fromState($this->dir . '/part', self::SECRET, $this->storage, $saved, $key);
+        while (!$builder->step(self::later())) {
+            $builder = PartBuilder::fromState($this->dir . '/part', self::SECRET, $this->storage, $builder->state(), $key);
+        }
+
+        file_put_contents($this->dir . '/got.enc', $this->storage->items[self::REMOTE . '.enc']);
+        $this->assertSame(['a.txt' => str_repeat('a', 300), 'sub/b.txt' => 'bee'], $this->unzip((string) file_get_contents($this->decryptFile($this->dir . '/got.enc', $this->dir . '/got.zip'))));
     }
 
     public function testEntriesOverTheDeflateLimitAreStored(): void

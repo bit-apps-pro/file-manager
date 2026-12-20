@@ -194,23 +194,27 @@ final class PartBuilder
     }
 
     /**
-     * Encrypts the zip until the deadline; once done, deletes the plain zip and starts the upload of the encrypted file.
+     * Encrypts the zip until the deadline; once done, starts the upload of the encrypted file (the plain zip stays until the upload state is saved, so a failed start can encrypt again).
      */
     private function encrypt(int $deadlineNs): void
     {
         $encryptor              = $this->key()->resumeEncryptor($this->state['encrypt']);
         $done                   = $encryptor->step($deadlineNs);
         $this->state['encrypt'] = $encryptor->state();
-        if (!$done) {
-            return;
+        if ($done) {
+            $this->startUpload($this->state['encrypt']['encrypted']);
         }
+    }
 
-        $plain = $this->state['encrypt']['plain'];
-        if (file_exists($plain) && !unlink($plain)) {
+    /**
+     * Deletes the plain zip of an encrypted part, once its upload has started and that state was saved.
+     */
+    private function removePlainZip(): void
+    {
+        $plain = $this->state['encrypt']['plain'] ?? null;
+        if ($plain !== null && file_exists($plain) && !unlink($plain)) {
             throw new RuntimeException('The plain backup part could not be deleted after it was encrypted.');
         }
-
-        $this->startUpload($this->state['encrypt']['encrypted']);
     }
 
     /**
@@ -239,6 +243,7 @@ final class PartBuilder
      */
     private function upload(): void
     {
+        $this->removePlainZip();
         $upload                = ResumableUpload::fromState($this->storage, $this->state['upload']);
         $progress              = $upload->step(0);
         $this->state['upload'] = $upload->state();

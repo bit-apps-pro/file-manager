@@ -29,6 +29,8 @@ final class InMemoryStorage implements Storage
 
     public ?Throwable $uploadPartError = null;
 
+    public ?StorageException $startUploadError = null;
+
     public ?StorageException $downloadRangeError = null;
 
     /**
@@ -216,6 +218,10 @@ final class InMemoryStorage implements Storage
     public function startUpload(string $path): UploadSession
     {
         $this->count('startUpload');
+        if ($this->startUploadError !== null) {
+            throw $this->startUploadError;
+        }
+
         $id                 = 'mem-' . \count($this->uploads);
         $this->uploads[$id] = '';
 

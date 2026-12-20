@@ -105,6 +105,18 @@ final class DecryptScriptTest extends TestCase
         $this->assertFileDoesNotExist($this->dir . '/part.zip');
     }
 
+    public function testFailedWriteExits1AndDeletesPartialOutput(): void
+    {
+        $part = $this->encryptedPart(self::PASSPHRASE, 3 * PartFormat::CHUNK + 5);
+
+        [$code, , $error] = $this->runScript([$this->manifest, $part], self::PASSPHRASE . "\n", '256M', 1024);
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('could not be written', $error);
+        $this->assertStringNotContainsString('Done', $error);
+        $this->assertFileDoesNotExist($this->dir . '/part.zip');
+    }
+
     public function testPassphraseIsUsedExactlyAsTyped(): void
     {
         $passphrase = '  pässwörd ✓ ok ';
@@ -207,14 +219,19 @@ final class DecryptScriptTest extends TestCase
     }
 
     /**
-     * Runs the script with the arguments and STDIN text, and returns its exit code, output and error output.
+     * Runs the script with the arguments and STDIN text, optionally with a file size limit in 512-byte blocks that fails writes like a full disk; returns its exit code, output and error output.
      *
      * @return array{0: int, 1: string, 2: string}
      */
-    private function runScript(array $arguments, string $input, string $memoryLimit = '256M'): array
+    private function runScript(array $arguments, string $input, string $memoryLimit = '256M', ?int $fileBlocks = null): array
     {
+        $command = array_merge([PHP_BINARY, '-d', 'memory_limit=' . $memoryLimit, self::SCRIPT], $arguments);
+        if ($fileBlocks !== null) {
+            $command = array_merge(['sh', '-c', 'trap "" XFSZ; ulimit -f ' . $fileBlocks . '; exec "$@"', 'sh'], $command);
+        }
+
         $process = proc_open(
-            array_merge([PHP_BINARY, '-d', 'memory_limit=' . $memoryLimit, self::SCRIPT], $arguments),
+            $command,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes
         );
