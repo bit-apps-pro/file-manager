@@ -69,7 +69,7 @@ final class PartEncryptorTest extends TestCase
     {
         $plain = $this->plainFile($this->dir . '/part.zip', $size);
 
-        $this->assertSame(PartFormat::encryptedSize($size), filesize($this->encryptFile($plain, $this->dir . '/part.zip.enc')));
+        $this->assertSame(self::encryptedSize($size), filesize($this->encryptFile($plain, $this->dir . '/part.zip.enc')));
     }
 
     public function testFileStartsWithTheMagic(): void
@@ -108,7 +108,7 @@ final class PartEncryptorTest extends TestCase
             $done = $resumed->step(0);
         } while (!$done);
 
-        $this->assertSame(PartFormat::encryptedSize(3 * self::MIB + 5), filesize($this->dir . '/crash.enc'));
+        $this->assertSame(self::encryptedSize(3 * self::MIB + 5), filesize($this->dir . '/crash.enc'));
         $this->assertSame(sha1_file($plain), sha1_file($this->decryptFile($this->dir . '/crash.enc', $this->dir . '/out.zip')));
     }
 

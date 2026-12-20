@@ -71,7 +71,7 @@ final class BackupPaths
      */
     public static function isEncryptedPart(string $name): bool
     {
-        return self::isPartName($name) && substr($name, -\strlen(self::ENCRYPTED_SUFFIX)) === self::ENCRYPTED_SUFFIX;
+        return self::isPartName($name) && str_ends_with($name, self::ENCRYPTED_SUFFIX);
     }
 
     /**

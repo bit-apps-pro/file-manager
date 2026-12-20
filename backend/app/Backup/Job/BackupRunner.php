@@ -8,8 +8,6 @@ use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Database\DatabaseReader;
 use BitApps\FM\Backup\Database\SqlExporter;
 use BitApps\FM\Backup\Database\TableStats;
-use BitApps\FM\Backup\Encryption\BackupKey;
-use BitApps\FM\Backup\Encryption\JobPassphrase;
 use BitApps\FM\Backup\Encryption\KeyParams;
 use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Files\FileListReader;
@@ -91,11 +89,6 @@ final class BackupRunner
     private $clock;
 
     /**
-     * @var array<string, PartKey> keys derived in this request, by job ID
-     */
-    private array $partKeys = [];
-
-    /**
      * Keeps what a backup reads and writes.
      *
      * @param callable(\BitApps\FM\Drive\DriveRecord): Storage $storageFor opens a drive's storage
@@ -117,14 +110,15 @@ final class BackupRunner
      */
     public function begin(BackupOptions $options): BackupJobRecord
     {
-        $encryption = $options->encrypt() ? $this->startEncryption() : null;
+        $params     = $options->encrypt() ? KeyParams::create() : null;
+        $key        = $params === null ? null : PartKey::forPassphrase($this->site->passphrase()->forNewBackup(), $params, $this->site->secretBox());
         $now        = ($this->clock)();
         $id         = BackupId::create($now);
         $folder     = $this->store->folder();
         $folder->prepare();
         FileOps::makePrivateDir($folder->jobDir($id));
-        if ($encryption !== null) {
-            JobPassphrase::seal($folder->jobDir($id), $encryption[0], $this->site->secretBox());
+        if ($key !== null) {
+            $key->saveTo($folder->jobDir($id));
         }
 
         $this->stateFile($id)->write([
@@ -147,7 +141,7 @@ final class BackupRunner
             'warningCount' => 0,
             'retries'      => 0,
             'retryAt'      => 0,
-            'encryption'   => $encryption === null ? null : $encryption[1]->toArray(),
+            'encryption'   => $key === null ? null : $params->withKeyCheck($key->check())->toArray(),
         ]);
         $record = BackupJobRecord::started($id, $options->driveId(), $now);
         $this->store->save($record);
@@ -416,32 +410,11 @@ final class BackupRunner
     }
 
     /**
-     * Reads the saved passphrase for a new encrypted backup and returns it with new key settings, or throws BackupRefused.
-     *
-     * @return array{0: string, 1: KeyParams}
-     */
-    private function startEncryption(): array
-    {
-        $passphrase = $this->site->passphrase()->forNewBackup();
-        $params     = KeyParams::create();
-
-        return [$passphrase, $params->withKeyCheck(BackupKey::check(BackupKey::derive($passphrase, $params)))];
-    }
-
-    /**
-     * Returns the key of an encrypted backup, derived once per request from the job's own passphrase copy, or null for a plain backup.
+     * Returns the key an encrypted backup sealed into its work folder, or null for a plain backup.
      */
     private function partKey(array $state): ?PartKey
     {
-        if (($state['encryption'] ?? null) === null) {
-            return null;
-        }
-
-        return $this->partKeys[$state['id']] ??= PartKey::forPassphrase(
-            JobPassphrase::open($this->workDir($state['id']), $this->site->secretBox()),
-            KeyParams::fromArray($state['encryption']),
-            $this->site->secretBox()
-        );
+        return ($state['encryption'] ?? null) === null ? null : PartKey::forJob($this->workDir($state['id']), $this->site->secretBox());
     }
 
     /**

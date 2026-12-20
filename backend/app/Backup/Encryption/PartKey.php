@@ -3,6 +3,8 @@
 namespace BitApps\FM\Backup\Encryption;
 
 use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\Secret\SecretUnreadable;
+use BitApps\FM\Providers\FileManager\Zip\FileOps;
 
 \defined('ABSPATH') || exit();
 
@@ -11,6 +13,8 @@ use BitApps\FM\Drive\Secret\SecretBox;
  */
 final class PartKey
 {
+    public const JOB_FILE = 'part-key.sealed';
+
     private string $key;
 
     private SecretBox $box;
@@ -30,6 +34,36 @@ final class PartKey
     public static function forPassphrase(string $passphrase, KeyParams $params, SecretBox $box): self
     {
         return new self(BackupKey::derive($passphrase, $params), $box);
+    }
+
+    /**
+     * Opens the key a job sealed into its work folder, or throws SecretUnreadable when it is missing or cannot be opened.
+     */
+    public static function forJob(string $workDir, SecretBox $box): self
+    {
+        $file   = $workDir . '/' . self::JOB_FILE;
+        $sealed = is_file($file) ? file_get_contents($file) : false;
+        if (!\is_string($sealed)) {
+            throw new SecretUnreadable();
+        }
+
+        return new self($box->openString($sealed), $box);
+    }
+
+    /**
+     * Seals the key into a job's work folder, so the job's later steps and a passphrase change never derive it again.
+     */
+    public function saveTo(string $workDir): void
+    {
+        FileOps::putPrivateFile($workDir . '/' . self::JOB_FILE, $this->box->sealString($this->key));
+    }
+
+    /**
+     * Returns the key check that tells whether this key opens a backup.
+     */
+    public function check(): string
+    {
+        return BackupKey::check($this->key);
     }
 
     /**

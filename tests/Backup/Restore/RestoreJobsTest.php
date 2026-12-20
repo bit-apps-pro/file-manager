@@ -6,9 +6,10 @@ namespace BitApps\FM\Tests\Backup\Restore;
 
 use BitApps\FM\Backup\Encryption\BackupEncryption;
 use BitApps\FM\Backup\Encryption\BackupPassphrase;
-use BitApps\FM\Backup\Encryption\JobPassphrase;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\BackupBusy;
 use BitApps\FM\Backup\Job\BackupRefused;
+use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Drive\Secret\SecretBox;
 use InvalidArgumentException;
@@ -90,7 +91,8 @@ final class RestoreJobsTest extends TestCase
         $record = $this->restoreJobs()->start($this->driveId, $id, ['safetyBackup' => false], '');
 
         $this->assertSame(RestoreJobRecord::RUNNING, $record->status());
-        $this->assertSame(self::PASSPHRASE, JobPassphrase::open($this->restoreStore()->workFolder()->jobDir($record->id()), $this->secretBox()));
+        $keyCheck = Manifest::fromJson($this->backupFile($id, 'manifest.json'))->keyParams()->keyCheck();
+        $this->assertSame($keyCheck, PartKey::forJob($this->restoreStore()->workFolder()->jobDir($record->id()), $this->secretBox())->check());
     }
 
     public function testEncryptedRestoreAsksForThePassphraseWhenNoneIsSaved(): void

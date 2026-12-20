@@ -9,8 +9,6 @@ namespace BitApps\FM\Backup\Encryption;
  */
 final class BackupEncryption
 {
-    public const WARNING = 'If you lose the passphrase, the backup cannot be restored.';
-
     public const NO_SODIUM = 'Encryption needs the PHP sodium extension, which this server does not have.';
 
     public const UNREADABLE = 'The saved passphrase cannot be read. Set it again.';

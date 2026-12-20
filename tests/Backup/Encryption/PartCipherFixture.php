@@ -6,6 +6,7 @@ namespace BitApps\FM\Tests\Backup\Encryption;
 
 use BitApps\FM\Backup\Encryption\PartDecryptor;
 use BitApps\FM\Backup\Encryption\PartEncryptor;
+use BitApps\FM\Backup\Encryption\PartFormat;
 use BitApps\FM\Drive\Secret\SecretBox;
 
 /**
@@ -24,6 +25,16 @@ trait PartCipherFixture
     {
         $this->key = random_bytes(32);
         $this->box = new SecretBox('test-salt');
+    }
+
+    /**
+     * Returns the encrypted file size of a plain file: the head, the plain bytes, and one tag per chunk (an empty file has one empty final chunk).
+     */
+    private static function encryptedSize(int $plainSize): int
+    {
+        $chunks = max(1, intdiv($plainSize + PartFormat::CHUNK - 1, PartFormat::CHUNK));
+
+        return PartFormat::HEAD_BYTES + $plainSize + $chunks * SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES;
     }
 
     /**

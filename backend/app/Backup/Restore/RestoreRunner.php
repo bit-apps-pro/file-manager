@@ -7,8 +7,6 @@ use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Database\DatabaseError;
 use BitApps\FM\Backup\Database\DatabaseWriter;
-use BitApps\FM\Backup\Encryption\JobPassphrase;
-use BitApps\FM\Backup\Encryption\KeyParams;
 use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobs;
@@ -119,11 +117,6 @@ final class RestoreRunner
     private $clock;
 
     /**
-     * @var array<string, PartKey> keys derived in this request, by restore ID, so the slow derivation runs once per request
-     */
-    private array $partKeys = [];
-
-    /**
      * Keeps what a restore reads and writes.
      *
      * @param callable(\BitApps\FM\Drive\DriveRecord): Storage $storageFor opens a drive's storage
@@ -142,7 +135,7 @@ final class RestoreRunner
     }
 
     /**
-     * Creates the work folder, the first signed state and the running record of a new restore; an encrypted backup's passphrase is sealed into the work folder.
+     * Creates the work folder, the first signed state and the running record of a new restore; an encrypted backup's key is sealed into the work folder.
      */
     public function begin(Manifest $manifest, RestoreOptions $options, int $driveId, ?BackupOptions $safety, ?string $passphrase = null): RestoreJobRecord
     {
@@ -160,7 +153,7 @@ final class RestoreRunner
 
         FileOps::makePrivateDir($this->workDir($id) . '/' . self::PARTS_DIR);
         if ($manifest->isEncrypted()) {
-            JobPassphrase::seal($this->workDir($id), (string) $passphrase, $this->site->secretBox());
+            PartKey::forPassphrase((string) $passphrase, $manifest->keyParams(), $this->site->secretBox())->saveTo($this->workDir($id));
         }
 
         $phase = $safety === null ? RestoreJobRecord::FETCH : RestoreJobRecord::SAFETY;
@@ -465,19 +458,11 @@ final class RestoreRunner
     }
 
     /**
-     * Returns the key of an encrypted backup, derived once per request from the sealed passphrase copy; null for a plain backup.
+     * Returns the key an encrypted backup's restore sealed into its work folder, or null for a plain backup.
      */
     private function partKey(array $state): ?PartKey
     {
-        if (($state['encryption'] ?? null) === null) {
-            return null;
-        }
-
-        return $this->partKeys[$state['id']] ??= PartKey::forPassphrase(
-            JobPassphrase::open($this->workDir($state['id']), $this->site->secretBox()),
-            KeyParams::fromArray($state['encryption']),
-            $this->site->secretBox()
-        );
+        return ($state['encryption'] ?? null) === null ? null : PartKey::forJob($this->workDir($state['id']), $this->site->secretBox());
     }
 
     /**

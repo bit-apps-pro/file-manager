@@ -138,7 +138,7 @@ final class PartFetch
         }
 
         try {
-            $decryptor && $decryptor->assertFinished();
+            $decryptor?->assertFinished();
         } catch (PartDecryptError $error) {
             throw DamagedPart::in($this->state['remote'], $error->getMessage());
         }

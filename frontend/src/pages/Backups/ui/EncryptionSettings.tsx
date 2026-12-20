@@ -7,7 +7,7 @@ import { type FormInstance } from 'antd/es/form'
 
 const MIN_PASSPHRASE_LENGTH = 12
 
-export const ENCRYPTION_TEXT = {
+const ENCRYPTION_TEXT = {
   warning: __('If you lose the passphrase, the backup cannot be restored.'),
   noSodium: __('Encryption needs the PHP sodium extension, which this server does not have.'),
   unreadable: __('The saved passphrase cannot be read. Set it again.'),

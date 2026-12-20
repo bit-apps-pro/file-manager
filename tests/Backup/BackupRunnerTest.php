@@ -9,6 +9,7 @@ use BitApps\FM\Backup\Encryption\BackupEncryption;
 use BitApps\FM\Backup\Encryption\BackupKey;
 use BitApps\FM\Backup\Encryption\BackupPassphrase;
 use BitApps\FM\Backup\Encryption\PartFormat;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Job\BackupRunner;
@@ -133,7 +134,7 @@ final class BackupRunnerTest extends TestCase
     {
         $this->sitePassphrase()->set(self::PASSPHRASE);
         $id = $this->runner()->begin($this->backupOptions())->id();
-        $this->assertFileDoesNotExist($this->jobFolder()->jobDir($id) . '/passphrase.sealed');
+        $this->assertFileDoesNotExist($this->jobFolder()->jobDir($id) . '/' . PartKey::JOB_FILE);
         $this->runToEnd();
 
         $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
