@@ -141,7 +141,7 @@ final class WpDatabaseReader implements DatabaseReader
 
     public function rowsAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
     {
-        $sql = $this->afterKeySql(self::names($columns), $table, $key, $after, $limit);
+        $sql = self::afterKeySql(self::names($columns), $table, $key, $after, $limit);
 
         return $this->read(fn () => $this->wpdb->get_results($sql, ARRAY_A));
     }
@@ -158,7 +158,7 @@ final class WpDatabaseReader implements DatabaseReader
 
     public function rowSizesAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
     {
-        return $this->sizes($this->afterKeySql(self::sizeOf($columns), $table, $key, $after, $limit));
+        return $this->sizes(self::afterKeySql(self::sizeOf($columns), $table, $key, $after, $limit));
     }
 
     public function rowSizesAtOffset(string $table, array $columns, array $order, int $offset, int $limit): ?array
@@ -224,11 +224,23 @@ final class WpDatabaseReader implements DatabaseReader
     /**
      * Returns a keyset page query: the select list, rows with a key above $after, in key order.
      */
-    private function afterKeySql(string $select, string $table, string $key, ?string $after, int $limit): string
+    private static function afterKeySql(string $select, string $table, string $key, ?string $after, int $limit): string
     {
-        $where = $after === null ? '' : $this->wpdb->prepare(' WHERE ' . self::name($key) . ' > %s', $after);
+        $where = $after === null ? '' : ' WHERE ' . self::name($key) . ' > ' . self::integerLiteral($after);
 
         return 'SELECT ' . $select . ' FROM ' . self::name($table) . $where . ' ORDER BY ' . self::name($key) . ' LIMIT ' . (int) $limit;
+    }
+
+    /**
+     * Returns an integer key value as a plain SQL number, so MySQL compares it exactly (a quoted value is compared as a double above 2^53).
+     */
+    private static function integerLiteral(string $value): string
+    {
+        if (preg_match('/\A-?[0-9]{1,20}\z/', $value) !== 1) {
+            throw new RuntimeException('The database could not be read for the backup.');
+        }
+
+        return $value;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace BitApps\FM\Backup\Database;
 
 use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
+use RuntimeException;
 
 \defined('ABSPATH') || exit();
 
@@ -35,6 +36,8 @@ final class SqlExporter
     public const FINISHED = 'done';
 
     public const FOLDER = 'database';
+
+    public const UNCHECKED_OBJECTS = 'Triggers, procedures and events could not be checked; they are never backed up.';
 
     private const TABLE = 'table';
 
@@ -82,9 +85,7 @@ final class SqlExporter
             'warnings'     => [],
             'warningCount' => 0,
         ]);
-        foreach ($db->unsupportedObjects() as [$type, $name]) {
-            $exporter->warn('Not backed up (' . $type . '): ' . $name);
-        }
+        $exporter->warnAboutUnsupportedObjects();
 
         return $exporter;
     }
@@ -115,6 +116,7 @@ final class SqlExporter
         }
 
         FileOps::makePrivateDir($dir . '/' . self::FOLDER);
+        $this->dropFilesOfLostSteps($dir);
 
         return $this->db->inExportZone(fn (): string => $this->exportUntil($dir, $maxBytes, $deadlineNs));
     }
@@ -153,6 +155,36 @@ final class SqlExporter
     public function warningCount(): int
     {
         return $this->state['warningCount'];
+    }
+
+    /**
+     * Deletes the batch files numbered above the saved file: a step that died after opening them wrote rows the saved state does not count.
+     */
+    private function dropFilesOfLostSteps(string $dir): void
+    {
+        foreach (glob($dir . '/' . self::FOLDER . '/*.sql') ?: [] as $file) {
+            if ((int) basename($file, '.sql') > $this->state['fileNo']) {
+                unlink($file);
+            }
+        }
+    }
+
+    /**
+     * Warns about the triggers, procedures and events a backup does not take; one warning when the database does not let us list them.
+     */
+    private function warnAboutUnsupportedObjects(): void
+    {
+        try {
+            $objects = $this->db->unsupportedObjects();
+        } catch (RuntimeException $e) {
+            $this->warn(self::UNCHECKED_OBJECTS);
+
+            return;
+        }
+
+        foreach ($objects as [$type, $name]) {
+            $this->warn('Not backed up (' . $type . '): ' . $name);
+        }
     }
 
     /**

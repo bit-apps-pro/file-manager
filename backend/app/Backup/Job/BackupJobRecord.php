@@ -212,6 +212,14 @@ final class BackupJobRecord
     }
 
     /**
+     * Returns the expected bytes of the whole backup.
+     */
+    public function bytesTotal(): int
+    {
+        return $this->bytesTotal;
+    }
+
+    /**
      * Returns the number of warnings so far.
      */
     public function warningCount(): int

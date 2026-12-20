@@ -114,7 +114,21 @@ final class WpDatabaseReaderTest extends TestCase
 
         $this->reader()->rowsAfterKey('wp_t', ['id', 'v`x'], 'id', '6', 500);
 
-        $this->assertContains("SELECT `id`, `v``x` FROM `wp_t` WHERE `id` > '6' ORDER BY `id` LIMIT 500", $this->wpdb->queries);
+        $this->assertContains('SELECT `id`, `v``x` FROM `wp_t` WHERE `id` > 6 ORDER BY `id` LIMIT 500', $this->wpdb->queries);
+    }
+
+    public function testKeysetQueryKeepsBigKeysExact(): void
+    {
+        $this->reader()->rowsAfterKey('wp_t', ['id'], 'id', '18446744073709551615', 500);
+
+        $this->assertContains('SELECT `id` FROM `wp_t` WHERE `id` > 18446744073709551615 ORDER BY `id` LIMIT 500', $this->wpdb->queries);
+    }
+
+    public function testKeysetQueryRefusesAKeyThatIsNotAnInteger(): void
+    {
+        $this->expectException(RuntimeException::class);
+
+        $this->reader()->rowsAfterKey('wp_t', ['id'], 'id', '6 OR 1=1', 500);
     }
 
     public function testRowSizesSumTheColumnLengthsOfTheSamePage(): void
@@ -124,7 +138,7 @@ final class WpDatabaseReaderTest extends TestCase
         $this->assertSame([10, 3], $this->reader()->rowSizesAfterKey('wp_t', ['id', 'v`x'], 'id', '6', 500));
         $this->assertSame([10, 3], $this->reader()->rowSizesAtOffset('wp_log', ['id'], ['a'], 20, 500));
         $this->assertSame([
-            "SELECT COALESCE(LENGTH(`id`), 0) + COALESCE(LENGTH(`v``x`), 0) FROM `wp_t` WHERE `id` > '6' ORDER BY `id` LIMIT 500",
+            'SELECT COALESCE(LENGTH(`id`), 0) + COALESCE(LENGTH(`v``x`), 0) FROM `wp_t` WHERE `id` > 6 ORDER BY `id` LIMIT 500',
             'SELECT COALESCE(LENGTH(`id`), 0) FROM `wp_log` ORDER BY `a` LIMIT 500 OFFSET 20',
         ], $this->wpdb->queries);
     }

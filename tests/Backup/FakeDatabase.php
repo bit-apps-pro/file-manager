@@ -6,6 +6,8 @@ namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\Database\DatabaseReader;
 
+use RuntimeException;
+
 /**
  * A database kept in arrays, recording row queries, for exporter tests.
  */
@@ -25,6 +27,8 @@ final class FakeDatabase implements DatabaseReader
      * @var array<int, array{0: string, 1: string}>
      */
     public array $unsupported = [];
+
+    public ?RuntimeException $unsupportedError = null;
 
     /**
      * How many times the export zone was entered, and whether any rows were read outside it.
@@ -149,6 +153,10 @@ final class FakeDatabase implements DatabaseReader
 
     public function unsupportedObjects(): array
     {
+        if ($this->unsupportedError !== null) {
+            throw $this->unsupportedError;
+        }
+
         return $this->unsupported;
     }
 

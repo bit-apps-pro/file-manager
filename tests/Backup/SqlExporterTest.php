@@ -8,6 +8,7 @@ use BitApps\FM\Backup\Database\SqlExporter;
 use BitApps\FM\Backup\Database\TableStats;
 use FilesystemIterator;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 
 require_once __DIR__ . '/FakeDatabase.php';
 
@@ -182,6 +183,21 @@ final class SqlExporterTest extends TestCase
         $this->assertSame(array_map('strval', range(1, 1200)), $ids[1]);
     }
 
+    public function testResumeDropsFilesALostStepLeftBehind(): void
+    {
+        $this->db->addTable('wp_posts', ['id' => [false, false]], self::numberedRows(1200));
+        $exporter = SqlExporter::start($this->db);
+        $exporter->exportBatch($this->dir, PHP_INT_MAX, 0);
+        $state = $exporter->state();
+        file_put_contents(\sprintf('%s/database/%06d.sql', $this->dir, $state['fileNo'] + 1), "INSERT INTO `stray` VALUES (1);\n");
+
+        $resumed = SqlExporter::fromState($this->db, $state);
+        while ($resumed->exportBatch($this->dir, PHP_INT_MAX, 0) !== SqlExporter::FINISHED);
+
+        $this->assertSame(['000001.sql'], $this->batchFiles());
+        $this->assertSame(1200, substr_count($this->sql(), '),(') + substr_count($this->sql(), 'VALUES ('));
+    }
+
     public function testViewsComeAfterTables(): void
     {
         $this->db->addView('wp_v');
@@ -214,6 +230,17 @@ final class SqlExporterTest extends TestCase
         $exporter = $this->exportAll();
 
         $this->assertSame(['Not backed up (trigger): wp_audit', 'Not backed up (procedure): wp_cleanup'], $exporter->warnings());
+    }
+
+    public function testFailedCheckForUnsupportedObjectsIsAWarning(): void
+    {
+        $this->db->addTable('wp_posts', ['id' => [false, false]], self::numberedRows(3));
+        $this->db->unsupportedError = new RuntimeException('The database could not be read for the backup.');
+
+        $exporter = $this->exportAll();
+
+        $this->assertSame([SqlExporter::UNCHECKED_OBJECTS], $exporter->warnings());
+        $this->assertEquals([new TableStats('wp_posts', 'table', 3)], $exporter->tables());
     }
 
     private function exportAll(): SqlExporter

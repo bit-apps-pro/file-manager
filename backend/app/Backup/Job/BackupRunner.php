@@ -33,6 +33,16 @@ use Throwable;
  */
 final class BackupRunner
 {
+    /**
+     * Drive errors in a row that a job waits out before it fails.
+     */
+    public const STORAGE_RETRIES = 5;
+
+    /**
+     * Seconds a job waits after a drive error before it tries again.
+     */
+    public const RETRY_SECONDS = 30;
+
     private const STATE_FILE = 'state.json';
 
     private const LOCK_FILE = 'backup.lock';
@@ -125,6 +135,8 @@ final class BackupRunner
             'bytesTotal'   => 0,
             'warnings'     => [],
             'warningCount' => 0,
+            'retries'      => 0,
+            'retryAt'      => 0,
         ]);
         $record = BackupJobRecord::started($id, $options->driveId(), $now);
         $this->store->save($record);
@@ -151,7 +163,7 @@ final class BackupRunner
             }
 
             if (!is_dir($this->workDir($record->id()))) {
-                return $this->stop($record, null, BackupJobRecord::FAILED, self::SAFE_FAILURE);
+                return $this->withoutWorkFolder($record);
             }
 
             return $this->work($record, hrtime(true) + (int) ($budgetSeconds * self::NANOSECONDS_PER_SECOND));
@@ -196,10 +208,15 @@ final class BackupRunner
         $state = null;
 
         try {
-            $state   = $this->readState($record->id());
+            $state = $this->readState($record->id());
+            if ($state['retryAt'] > ($this->clock)()) {
+                return $record;
+            }
+
             $storage = $this->storage($record->driveId());
             do {
-                $state = $this->advance($state, $storage, $deadline);
+                $state            = $this->advance($state, $storage, $deadline);
+                $state['retries'] = 0;
                 if ($state['phase'] === BackupJobRecord::DONE) {
                     return $this->complete($record, $state, $tick);
                 }
@@ -210,6 +227,10 @@ final class BackupRunner
             } while (hrtime(true) < $deadline);
 
             return $record;
+        } catch (StorageException $e) {
+            return $state !== null && $state['retries'] < self::STORAGE_RETRIES
+                ? $this->retryLater($record, $state)
+                : $this->stop($record->touched(($this->clock)(), $tick), $state, BackupJobRecord::FAILED, self::safeMessage($e));
         } catch (Throwable $e) {
             return $this->stop($record->touched(($this->clock)(), $tick), $state, BackupJobRecord::FAILED, self::safeMessage($e));
         }
@@ -447,10 +468,52 @@ final class BackupRunner
     private function complete(BackupJobRecord $record, array $state, int $tick): BackupJobRecord
     {
         $this->store->folder()->delete($record->id());
+
+        return $this->saveComplete($record, $state['bytesTotal'], $state['warningCount'], $tick);
+    }
+
+    /**
+     * Saves the record as complete, with all bytes done.
+     */
+    private function saveComplete(BackupJobRecord $record, int $bytesTotal, int $warningCount, int $tick): BackupJobRecord
+    {
         $record = $record
-            ->withProgress(BackupJobRecord::DONE, $state['bytesTotal'], $state['bytesTotal'], $state['warningCount'])
+            ->withProgress(BackupJobRecord::DONE, $bytesTotal, $bytesTotal, $warningCount)
             ->withStatus(BackupJobRecord::COMPLETE)
             ->touched(($this->clock)(), $tick);
+        $this->store->save($record);
+
+        return $record;
+    }
+
+    /**
+     * Settles a running job whose work folder is gone: complete when its manifest is on the drive (the last save was lost), else failed (also when the drive is gone); unchanged while the drive does not answer.
+     */
+    private function withoutWorkFolder(BackupJobRecord $record): BackupJobRecord
+    {
+        try {
+            $finished = $this->storage($record->driveId())->stat($this->remotePath($record->id(), BackupPaths::MANIFEST)) !== null;
+        } catch (StorageException $e) {
+            return $record;
+        } catch (Throwable $e) {
+            $finished = false;
+        }
+
+        return $finished
+            ? $this->saveComplete($record, $record->bytesTotal(), $record->warningCount(), $record->tick() + 1)
+            : $this->stop($record, null, BackupJobRecord::FAILED, self::SAFE_FAILURE);
+    }
+
+    /**
+     * Keeps the job running after a drive error: counts the retry, and waits RETRY_SECONDS before the next try (the saved state is resumed like after a lost step).
+     */
+    private function retryLater(BackupJobRecord $record, array $state): BackupJobRecord
+    {
+        $now              = ($this->clock)();
+        $state['retries'] = $state['retries'] + 1;
+        $state['retryAt'] = $now              + self::RETRY_SECONDS;
+        $this->stateFile($record->id())->write($state);
+        $record = $record->touched($now, $record->tick());
         $this->store->save($record);
 
         return $record;

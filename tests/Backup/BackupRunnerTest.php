@@ -6,7 +6,9 @@ namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\Job\BackupJobRecord;
+use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Manifest;
+use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
@@ -129,6 +131,68 @@ final class BackupRunnerTest extends TestCase
         $this->assertArrayNotHasKey('bit-file-manager-backups/example.com/' . $id, $this->storage->items);
         $this->assertSame([], $this->jobFolder()->ids());
         $this->assertSame(1, $this->storage->callCount('abortUpload'));
+    }
+
+    public function testDriveErrorIsRetriedAfterAWait(): void
+    {
+        $id = $this->runner()->begin($this->backupOptions())->id();
+        $this->runToEnd();
+        $expected = $this->partContents($id);
+
+        $this->storage                  = new InMemoryStorage();
+        $this->options                  = [];
+        $id                             = $this->runner()->begin($this->backupOptions())->id();
+        $this->storage->uploadPartError = new StorageException('The drive is busy.');
+        $record                         = $this->runner()->run(30.0);
+        $calls                          = $this->storage->callCount('uploadPart');
+
+        $this->assertSame(BackupJobRecord::RUNNING, $record->status());
+        $this->assertSame(BackupJobRecord::RUNNING, $this->runner()->run(30.0)->status());
+        $this->assertSame($calls, $this->storage->callCount('uploadPart'));
+
+        $this->storage->uploadPartError = null;
+        $this->now += BackupRunner::RETRY_SECONDS;
+        $record = $this->runToEnd();
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame($expected, $this->partContents($id));
+    }
+
+    public function testDriveErrorFailsAfterTheLastRetry(): void
+    {
+        $id                             = $this->runner()->begin($this->backupOptions())->id();
+        $this->storage->uploadPartError = new StorageException('The drive is busy.');
+
+        $record = $this->runToEnd(30.0, function (): void {
+            $this->now += BackupRunner::RETRY_SECONDS;
+        });
+
+        $this->assertSame(BackupJobRecord::FAILED, $record->status());
+        $this->assertSame(BackupRunner::STORAGE_RETRIES + 1, $this->storage->callCount('uploadPart'));
+        $this->assertSame([], $this->backupFiles($id));
+        $this->assertSame([], $this->jobFolder()->ids());
+    }
+
+    public function testFinishedBackupSurvivesALostCompleteSave(): void
+    {
+        $running = $this->runner()->begin($this->backupOptions());
+        $this->runToEnd();
+        $files = $this->backupFiles($running->id());
+        $this->store()->save($running);
+
+        $record = $this->runner()->run(30.0);
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame($files, $this->backupFiles($running->id()));
+    }
+
+    public function testJobWithoutWorkFolderOrDriveFails(): void
+    {
+        $record = $this->runner()->begin($this->backupOptions());
+        $this->jobFolder()->delete($record->id());
+        $this->drives->delete($this->driveId);
+
+        $this->assertSame(BackupJobRecord::FAILED, $this->runner()->run(30.0)->status());
     }
 
     public function testCancelAbortsAndDeletesTheRemoteFolder(): void
