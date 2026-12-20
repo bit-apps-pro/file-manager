@@ -114,6 +114,16 @@ final class S3Client
     }
 
     /**
+     * Returns a presigned GET URL for an object, valid for $seconds, with extra query values (such as a download name) signed in.
+     *
+     * @param array<string, string> $query
+     */
+    public function presignedGet(string $key, int $seconds, array $query = []): string
+    {
+        return $this->signer->presign('GET', $this->config->objectUrl($key, $query), ($this->clock)(), $seconds);
+    }
+
+    /**
      * Uploads a whole object in one request.
      */
     public function putObject(string $key, string $body, string $type = self::DEFAULT_TYPE): void

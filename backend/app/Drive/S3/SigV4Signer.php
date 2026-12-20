@@ -9,7 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 
 /**
- * Signs requests with AWS Signature Version 4 (header form), as S3-compatible services expect.
+ * Signs requests with AWS Signature Version 4 (header form or presigned URL), as S3-compatible services expect.
  */
 final class SigV4Signer
 {
@@ -20,6 +20,12 @@ final class SigV4Signer
     private const HASH = 'sha256';
 
     private const PAYLOAD_HEADER = 'x-amz-content-sha256';
+
+    private const UNSIGNED_PAYLOAD = 'UNSIGNED-PAYLOAD';
+
+    private const STAMP_FORMAT = 'Ymd\THis\Z';
+
+    private const DAY_FORMAT = 'Ymd';
 
     private string $accessKey;
 
@@ -45,29 +51,34 @@ final class SigV4Signer
      */
     public function sign(HttpRequest $request, DateTimeImmutable $now): HttpRequest
     {
-        $time    = $now->setTimezone(new DateTimeZone('UTC'));
-        $stamp   = $time->format('Ymd\THis\Z');
-        $day     = $time->format('Ymd');
-        $request = $request->withHeader('x-amz-date', $stamp);
+        $time    = self::utc($now);
+        $request = $request->withHeader('x-amz-date', $time->format(self::STAMP_FORMAT));
         $headers = self::canonicalHeaders($request);
-        $signed  = implode(';', array_keys($headers));
-        $scope   = $day . '/' . $this->region . '/' . $this->service . '/' . self::TERMINATOR;
-
-        $canonicalRequest = implode("\n", [
-            $request->method(),
-            self::canonicalUri((string) parse_url($request->url(), PHP_URL_PATH)),
-            self::canonicalQuery((string) parse_url($request->url(), PHP_URL_QUERY)),
-            self::headerLines($headers),
-            $signed,
-            $request->headers()[self::PAYLOAD_HEADER] ?? hash(self::HASH, $request->body()),
-        ]);
-        $stringToSign = implode("\n", [self::ALGORITHM, $stamp, $scope, hash(self::HASH, $canonicalRequest)]);
-        $signature    = hash_hmac(self::HASH, $stringToSign, $this->signingKey($day));
+        $payload = $request->headers()[self::PAYLOAD_HEADER] ?? hash(self::HASH, $request->body());
 
         return $request->withHeader(
             'authorization',
-            self::ALGORITHM . ' Credential=' . $this->accessKey . '/' . $scope . ', SignedHeaders=' . $signed . ', Signature=' . $signature
+            self::ALGORITHM . ' Credential=' . $this->accessKey . '/' . $this->scope($time) . ', SignedHeaders=' . implode(';', array_keys($headers))
+            . ', Signature=' . $this->signature($request->method(), $request->url(), $headers, $payload, $time)
         );
+    }
+
+    /**
+     * Returns the URL with query-string authentication (only host signed, unsigned payload), valid for $expires seconds.
+     */
+    public function presign(string $method, string $url, DateTimeImmutable $now, int $expires): string
+    {
+        $time   = self::utc($now);
+        $params = [
+            'X-Amz-Algorithm'     => self::ALGORITHM,
+            'X-Amz-Credential'    => $this->accessKey . '/' . $this->scope($time),
+            'X-Amz-Date'          => $time->format(self::STAMP_FORMAT),
+            'X-Amz-Expires'       => (string) $expires,
+            'X-Amz-SignedHeaders' => 'host',
+        ];
+        $url .= (strpos($url, '?') === false ? '?' : '&') . http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+
+        return $url . '&X-Amz-Signature=' . $this->signature($method, $url, ['host' => self::host($url)], self::UNSIGNED_PAYLOAD, $time);
     }
 
     /**
@@ -78,6 +89,42 @@ final class SigV4Signer
         $segments = array_map(static fn (string $segment): string => rawurlencode(rawurldecode($segment)), explode('/', ltrim($path, '/')));
 
         return '/' . implode('/', $segments);
+    }
+
+    /**
+     * Returns the hex signature of a request over its canonical form.
+     *
+     * @param array<string, string> $headers the canonical headers to sign
+     */
+    private function signature(string $method, string $url, array $headers, string $payloadHash, DateTimeImmutable $time): string
+    {
+        $canonicalRequest = implode("\n", [
+            $method,
+            self::canonicalUri((string) parse_url($url, PHP_URL_PATH)),
+            self::canonicalQuery((string) parse_url($url, PHP_URL_QUERY)),
+            self::headerLines($headers),
+            implode(';', array_keys($headers)),
+            $payloadHash,
+        ]);
+        $stringToSign = implode("\n", [self::ALGORITHM, $time->format(self::STAMP_FORMAT), $this->scope($time), hash(self::HASH, $canonicalRequest)]);
+
+        return hash_hmac(self::HASH, $stringToSign, $this->signingKey($time->format(self::DAY_FORMAT)));
+    }
+
+    /**
+     * Returns the credential scope of the day: date/region/service/aws4_request.
+     */
+    private function scope(DateTimeImmutable $time): string
+    {
+        return $time->format(self::DAY_FORMAT) . '/' . $this->region . '/' . $this->service . '/' . self::TERMINATOR;
+    }
+
+    /**
+     * Returns the time in UTC.
+     */
+    private static function utc(DateTimeImmutable $time): DateTimeImmutable
+    {
+        return $time->setTimezone(new DateTimeZone('UTC'));
     }
 
     /**

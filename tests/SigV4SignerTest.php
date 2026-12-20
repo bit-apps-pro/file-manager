@@ -57,6 +57,28 @@ class SigV4SignerTest extends TestCase
         $this->assertStringEndsWith('Signature=b97d918cfa904a5beff61c982a1b6f458b799221646efd99d3219ec94cdf2500', $signed->headers()['authorization']);
     }
 
+    public function testPresignMatchesAwsExample(): void
+    {
+        $signer = new SigV4Signer('AKIAIOSFODNN7EXAMPLE', self::S3_DOCS_SECRET, 'us-east-1');
+        $url    = $signer->presign('GET', 'https://examplebucket.s3.amazonaws.com/test.txt', new DateTimeImmutable('2013-05-24T00:00:00Z'), 86400);
+
+        $this->assertSame(
+            'https://examplebucket.s3.amazonaws.com/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404',
+            $url
+        );
+    }
+
+    public function testPresignKeepsAndSignsAnExistingQuery(): void
+    {
+        $signer = new SigV4Signer('AKIAIOSFODNN7EXAMPLE', self::S3_DOCS_SECRET, 'us-east-1');
+        $time   = new DateTimeImmutable('2013-05-24T00:00:00Z');
+        $plain  = $signer->presign('GET', 'https://examplebucket.s3.amazonaws.com/test.txt', $time, 60);
+        $named  = $signer->presign('GET', 'https://examplebucket.s3.amazonaws.com/test.txt?response-content-disposition=attachment', $time, 60);
+
+        $this->assertStringStartsWith('https://examplebucket.s3.amazonaws.com/test.txt?response-content-disposition=attachment&X-Amz-Algorithm=', $named);
+        $this->assertNotSame(substr($plain, -64), substr($named, -64));
+    }
+
     public function testS3DocsGetObjectWithRange(): void
     {
         $request = new HttpRequest('GET', 'https://examplebucket.s3.amazonaws.com/test.txt', [

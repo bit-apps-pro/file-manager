@@ -30,6 +30,11 @@ interface Storage
     public function download(string $path, string $localFile): void;
 
     /**
+     * Returns a URL the browser can download the file from without the site, valid for $seconds, or null when the drive cannot give one.
+     */
+    public function temporaryLink(string $path, int $seconds): ?string;
+
+    /**
      * Uploads a local file, in one request or in parts depending on its size.
      */
     public function write(string $path, string $localFile): StorageItem;

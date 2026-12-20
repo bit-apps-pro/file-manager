@@ -159,6 +159,34 @@ class S3StorageTest extends TestCase
         }
     }
 
+    public function testTemporaryLinkOnlyForHttps(): void
+    {
+        $link = $this->storage('backups/')->temporaryLink('site/a b.zip', 900);
+
+        $this->assertStringStartsWith('https://bucket1.s3.example.com/backups/site/a%20b.zip?', (string) $link);
+        $this->assertStringContainsString('X-Amz-Expires=900', (string) $link);
+        $this->assertStringContainsString('response-content-disposition=attachment%3B%20filename%2A%3DUTF-8%27%27a%2520b.zip', (string) $link);
+        $this->assertMatchesRegularExpression('/X-Amz-Signature=[0-9a-f]{64}$/', (string) $link);
+        $this->assertSame([], $this->http->sent());
+
+        $config = new S3Config('http://127.0.0.1:9000', 'us-east-1', 'bucket1', true, '', true);
+        $local  = new S3Storage(new S3Client($config, new SigV4Signer('AK', 'SK', 'us-east-1'), $this->http), $config, self::PART);
+        $this->assertNull($local->temporaryLink('a.zip', 900));
+    }
+
+    public function testTemporaryLinkLifetimeIsCapped(): void
+    {
+        $this->assertStringContainsString('X-Amz-Expires=3600', (string) $this->storage()->temporaryLink('a.zip', 999999));
+    }
+
+    public function testTemporaryLinkNeverHoldsTheSecretKey(): void
+    {
+        $config  = new S3Config('https://s3.example.com', 'eu-west-1', 'bucket1', false);
+        $storage = new S3Storage(new S3Client($config, new SigV4Signer('AK', 'SECRET-123', 'eu-west-1'), $this->http), $config, self::PART);
+
+        $this->assertStringNotContainsString('SECRET-123', (string) $storage->temporaryLink('a.zip', 60));
+    }
+
     public function testCopyOverFiveGigabytesRefused(): void
     {
         $this->http->queue(new HttpResponse(200, ['Content-Length' => (string) (5 * 1024 ** 3 + 1)], ''));

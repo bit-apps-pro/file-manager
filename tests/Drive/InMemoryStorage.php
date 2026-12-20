@@ -101,6 +101,14 @@ final class InMemoryStorage implements Storage
     }
 
     /**
+     * Gives no direct links.
+     */
+    public function temporaryLink(string $path, int $seconds): ?string
+    {
+        return null;
+    }
+
+    /**
      * Stores a local file's content.
      */
     public function write(string $path, string $localFile): StorageItem

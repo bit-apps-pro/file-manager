@@ -26,6 +26,10 @@ final class S3Storage implements Storage
 
     private const SEPARATOR = '/';
 
+    private const LINK_SCHEME = 'https';
+
+    private const MAX_LINK_SECONDS = 3600;
+
     private S3Client $client;
 
     private S3Config $config;
@@ -93,6 +97,20 @@ final class S3Storage implements Storage
     public function download(string $path, string $localFile): void
     {
         $this->client->getObjectToFile($this->key($path), $localFile);
+    }
+
+    /**
+     * Returns a presigned download link (at most one hour), or null for an endpoint that is not https, which the browser may not reach.
+     */
+    public function temporaryLink(string $path, int $seconds): ?string
+    {
+        if (parse_url($this->config->endpoint(), PHP_URL_SCHEME) !== self::LINK_SCHEME) {
+            return null;
+        }
+
+        $disposition = "attachment; filename*=UTF-8''" . rawurlencode(basename($path));
+
+        return $this->client->presignedGet($this->key($path), max(1, min($seconds, self::MAX_LINK_SECONDS)), ['response-content-disposition' => $disposition]);
     }
 
     /**
