@@ -7,7 +7,6 @@ if (! \defined('ABSPATH')) {
 }
 
 use BitApps\FM\Backup\BackupDrives;
-use BitApps\FM\Backup\BackupError;
 use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupPaths;
@@ -24,8 +23,8 @@ use BitApps\FM\Http\Requests\Backups\BackupRequest;
 use BitApps\FM\Http\Requests\Backups\BackupSettingsRequest;
 use BitApps\FM\Http\Requests\Backups\BackupStartRequest;
 use BitApps\FM\Http\Services\Backups\BackupFileSender;
+use BitApps\FM\Http\Services\Backups\BackupResponse;
 use BitApps\FM\Http\Services\ZipJob\PhpDownloadOutput;
-use BitApps\FM\Vendor\BitApps\WPKit\Http\Response;
 use InvalidArgumentException;
 use Throwable;
 
@@ -58,7 +57,7 @@ final class BackupController
      */
     public function get(BackupRequest $request)
     {
-        return $this->respond(fn (): array => [
+        return BackupResponse::of(fn (): array => [
             'drives'   => array_map(static fn (DriveRecord $drive): array => ['id' => $drive->id(), 'name' => $drive->name(), 'status' => $drive->status()], $this->drives()->all()),
             'settings' => $this->settings->get(),
             'job'      => self::jobView($this->jobs()->status()),
@@ -70,7 +69,7 @@ final class BackupController
      */
     public function settings(BackupSettingsRequest $request)
     {
-        return $this->respond(fn (): array => $this->settings->save([
+        return BackupResponse::of(fn (): array => $this->settings->save([
             'partSizeMb'   => $request->input('partSizeMb'),
             'skipPatterns' => (array) $request->input('skipPatterns', []),
         ]));
@@ -81,7 +80,7 @@ final class BackupController
      */
     public function start(BackupStartRequest $request)
     {
-        return $this->respond(function () use ($request): array {
+        return BackupResponse::of(function () use ($request): array {
             $job = $this->jobs()->start(BackupOptions::fromInput($request->all(), $this->settings));
             $this->background()->kick($job);
 
@@ -94,7 +93,7 @@ final class BackupController
      */
     public function step(BackupRequest $request)
     {
-        return $this->respond(fn (): ?array => self::jobView($this->jobs()->step()));
+        return BackupResponse::of(fn (): ?array => self::jobView($this->jobs()->step()));
     }
 
     /**
@@ -102,7 +101,7 @@ final class BackupController
      */
     public function cancel(BackupRequest $request)
     {
-        return $this->respond(fn (): ?array => self::jobView($this->jobs()->cancel()));
+        return BackupResponse::of(fn (): ?array => self::jobView($this->jobs()->cancel()));
     }
 
     /**
@@ -110,7 +109,7 @@ final class BackupController
      */
     public function list(BackupListRequest $request)
     {
-        return $this->respond(fn (): array => [
+        return BackupResponse::of(fn (): array => [
             'backups' => array_map(static fn (BackupSummary $summary): array => $summary->toPublicArray(), $this->drives()->catalog((int) $request->input('driveId'))->list()),
         ]);
     }
@@ -120,7 +119,7 @@ final class BackupController
      */
     public function delete(BackupDeleteRequest $request)
     {
-        return $this->respond(function () use ($request): array {
+        return BackupResponse::of(function () use ($request): array {
             $backupId = BackupId::assertValid((string) $request->input('backupId'));
             $this->drives()->catalog((int) $request->input('driveId'))->delete($backupId);
 
@@ -138,32 +137,10 @@ final class BackupController
             $file     = self::checkedFile((string) $request->input('file'));
             (new BackupFileSender())->send($this->drives()->catalog((int) $request->input('driveId')), $backupId, $file, new PhpDownloadOutput());
         } catch (Throwable $e) {
-            return self::error($e);
+            return BackupResponse::error($e);
         }
 
         exit;
-    }
-
-    /**
-     * Runs the action and answers its result, or the error it raised.
-     */
-    private function respond(callable $action): Response
-    {
-        try {
-            return Response::success($action());
-        } catch (Throwable $e) {
-            return self::error($e);
-        }
-    }
-
-    /**
-     * Turns a failure into an answer with a safe message.
-     */
-    private static function error(Throwable $e): Response
-    {
-        $error = BackupError::of($e);
-
-        return Response::error([], $error->status())->message($error->message());
     }
 
     /**

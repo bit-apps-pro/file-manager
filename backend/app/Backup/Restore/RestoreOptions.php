@@ -13,6 +13,8 @@ use InvalidArgumentException;
  */
 final class RestoreOptions
 {
+    public const NAMES = ['database', 'files', 'safetyBackup', 'trustUnsigned'];
+
     private const DEFAULTS = ['database' => true, 'files' => true, 'safetyBackup' => true, 'trustUnsigned' => false];
 
     private const DATABASE_SOURCE = 'database';
@@ -48,7 +50,7 @@ final class RestoreOptions
      */
     public static function fromInput(array $input, Manifest $manifest): self
     {
-        $unknown = array_diff(array_keys($input), array_keys(self::DEFAULTS));
+        $unknown = array_diff(array_keys($input), self::NAMES);
         if ($unknown !== []) {
             throw new InvalidArgumentException('Unknown restore option: ' . implode(', ', $unknown));
         }

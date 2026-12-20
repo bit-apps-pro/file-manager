@@ -8,6 +8,7 @@ use BitApps\FM\Http\Controllers\BackupController;
 use BitApps\FM\Http\Controllers\DriveController;
 use BitApps\FM\Http\Controllers\LogController;
 use BitApps\FM\Http\Controllers\PermissionsController;
+use BitApps\FM\Http\Controllers\RestoreController;
 use BitApps\FM\Http\Controllers\SettingsController;
 use BitApps\FM\Http\Controllers\TelemetryPopupController;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Router\Route;
@@ -46,6 +47,16 @@ Route::group(
         Route::post('backups/cancel', [BackupController::class, 'cancel']);
         Route::get('backups/list', [BackupController::class, 'list']);
         Route::post('backups/delete', [BackupController::class, 'delete']);
+
+        Route::get('restore/preview', [RestoreController::class, 'preview']);
+        Route::post('restore/start', [RestoreController::class, 'start']);
+        Route::get('restore/get', [RestoreController::class, 'get']);
+        Route::post('restore/step', [RestoreController::class, 'step']);
+        Route::post('restore/cancel', [RestoreController::class, 'cancel']);
+        Route::post('restore/keep', [RestoreController::class, 'keep']);
+        Route::post('restore/undo', [RestoreController::class, 'undo']);
+        Route::post('restore/request/approve', [RestoreController::class, 'approve']);
+        Route::post('restore/request/reject', [RestoreController::class, 'reject']);
 
         Route::post('telemetry/tryplugin', [TelemetryPopupController::class, 'tryPlugin']);
         Route::post('telemetry_permission_handle', [TelemetryPopupController::class, 'handleTelemetryPermission'])->middleware('cap:can_access_fm_home');

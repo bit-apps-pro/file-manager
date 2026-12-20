@@ -69,7 +69,9 @@ final class RestoreAbilityTest extends TestCase
 
         $this->assertSame(['requested', 'backupId', 'createdAt', 'size', 'approveAt'], array_keys($result));
         $this->assertSame('https://example.com/wp-admin/admin.php?page=file-manager#/backups', $result['approveAt']);
-        $this->assertStringNotContainsString($this->dir, (string) json_encode($result));
+        $json = (string) json_encode($result, JSON_UNESCAPED_SLASHES);
+        $this->assertStringNotContainsString($this->dir, $json);
+        $this->assertStringNotContainsString('"/', $json);
     }
 
     public function testRequestRestoreRefusesATraversalId(): void

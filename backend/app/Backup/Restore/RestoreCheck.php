@@ -69,7 +69,7 @@ final class RestoreCheck
         }
 
         $needed = $this->neededBytes($manifest, $options);
-        if (($this->freeBytes)() < $needed) {
+        if ($this->freeBytes() < $needed) {
             throw new BackupRefused(\sprintf('Not enough free disk space. The restore needs about %d MB.', (int) ceil($needed / self::BYTES_PER_MB)));
         }
     }
@@ -88,6 +88,14 @@ final class RestoreCheck
     public function isSigned(Manifest $manifest): bool
     {
         return $this->signature->verify($manifest);
+    }
+
+    /**
+     * Returns the free bytes on the disk that holds the restore work folder.
+     */
+    public function freeBytes(): float
+    {
+        return ($this->freeBytes)();
     }
 
     /**

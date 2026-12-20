@@ -95,6 +95,33 @@ final class RestoreJobs implements BackgroundJobs
     }
 
     /**
+     * Returns what the restore screen shows before a start: the backup, the checks, the default choices and the disk space; it reads only the manifest.
+     */
+    public function preview(int $driveId, string $backupId): array
+    {
+        $manifest = $this->manifest($driveId, $backupId);
+        $defaults = RestoreOptions::fromInput([], $manifest);
+
+        return [
+            'backup'     => [
+                'id'               => $manifest->id(),
+                'createdAt'        => $manifest->createdAt(),
+                'size'             => $manifest->totalSize(),
+                'siteUrl'          => $manifest->siteUrl(),
+                'wordpressVersion' => $manifest->wordpressVersion(),
+                'warningCount'     => $manifest->warningCount(),
+            ],
+            'signed'     => $this->check->isSigned($manifest),
+            'sameSite'   => $this->check->isSameSite($manifest),
+            'contents'   => $manifest->contents(),
+            'defaults'   => $defaults->toArray(),
+            'needsBytes' => $this->check->neededBytes($manifest, $defaults),
+            'freeBytes'  => (int) min($this->check->freeBytes(), PHP_INT_MAX),
+            'refusal'    => $this->refusal($manifest, $defaults),
+        ];
+    }
+
+    /**
      * Returns the manifest of a backup that may be restored here with the default choices; throws like start() does for a bad backup.
      */
     public function assertRestorable(int $driveId, string $backupId): Manifest
@@ -155,6 +182,20 @@ final class RestoreJobs implements BackgroundJobs
         $record = $this->runner->decide(RestoreJobRecord::UNDO);
 
         return $this->step() ?? $record;
+    }
+
+    /**
+     * Returns why this backup cannot be restored here with these choices, or null when it can.
+     */
+    private function refusal(Manifest $manifest, RestoreOptions $options): ?string
+    {
+        try {
+            $this->check->assertCanRestore($manifest, $options, '');
+        } catch (BackupRefused $e) {
+            return $e->getMessage();
+        }
+
+        return null;
     }
 
     /**
