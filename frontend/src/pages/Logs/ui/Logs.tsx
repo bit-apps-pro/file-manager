@@ -9,6 +9,7 @@ import {
   type LoggedFileDetailsType
 } from '@pages/Logs/data/useFetchLogs'
 import useFetchLogs from '@pages/Logs/data/useFetchLogs'
+import storageLabel from '@pages/Logs/ui/storageLabel'
 import { Button, Flex, type TableColumnsType, type TableProps, Typography } from 'antd'
 import { Col, Row, Space, Table } from 'antd'
 
@@ -30,7 +31,7 @@ const columns: TableColumnsType<LogType> = [
     render: (details, _record, index) => (
       <Space>
         <Row>
-          <Col>{details?.driver && `Driver: ${details?.driver}`}</Col>
+          <Col>{details?.driver && `${__('Storage')}: ${storageLabel(details.driver)}`}</Col>
         </Row>
         <hr />
         <Row>
