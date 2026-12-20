@@ -50,7 +50,7 @@ final class RestoreCheck
             throw new BackupRefused('Restore is not available on multisite.');
         }
 
-        if ($manifest->format() > Manifest::FORMAT) {
+        if ($manifest->format() > Manifest::NEWEST_FORMAT) {
             throw new BackupRefused('This backup was made by a newer version of Bit File Manager. Update the plugin first.');
         }
 

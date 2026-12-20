@@ -2,16 +2,20 @@
 
 namespace BitApps\FM\Backup\Restore;
 
+use BitApps\FM\Backup\Encryption\PartDecryptError;
+use BitApps\FM\Backup\Encryption\PartDecryptor;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\HashState;
 use HashContext;
+use LogicException;
 
 \defined('ABSPATH') || exit();
 
 /**
- * Downloads one backup part in ranges over many short steps and checks its SHA-256 against the manifest.
+ * Downloads one backup part in ranges over many short steps and checks its SHA-256 against the manifest; an encrypted part is decrypted range by range, so only the plain zip is kept.
  *
  * The caller builds both paths from checked parts; this class never builds a path.
  */
@@ -34,11 +38,20 @@ final class PartFetch
     }
 
     /**
-     * Starts the download of a part of a known size and SHA-256.
+     * Starts the download of a part of a known size and SHA-256 (both of the file as stored on the drive).
      */
-    public static function start(string $remotePath, string $localFile, int $size, string $sha256): self
+    public static function start(string $remotePath, string $localFile, int $size, string $sha256, bool $encrypted = false): self
     {
-        return new self(['remote' => $remotePath, 'local' => $localFile, 'size' => $size, 'sha256' => $sha256, 'offset' => 0, 'hash' => null]);
+        return new self([
+            'remote'    => $remotePath,
+            'local'     => $localFile,
+            'size'      => $size,
+            'sha256'    => $sha256,
+            'offset'    => 0,
+            'hash'      => null,
+            'encrypted' => $encrypted,
+            'decrypt'   => null,
+        ]);
     }
 
     /**
@@ -50,32 +63,35 @@ final class PartFetch
     }
 
     /**
-     * Downloads ranges until the deadline (at least one); true when the whole part is here and its SHA-256 matches, DamagedPart when it does not.
+     * Downloads ranges until the deadline (at least one); true when the whole part is here and its SHA-256 matches, DamagedPart when it does not or an encrypted part does not decrypt.
      */
-    public function step(Storage $storage, int $deadlineNs): bool
+    public function step(Storage $storage, int $deadlineNs, ?PartKey $key = null): bool
     {
-        $handle = FileOps::open($this->state['local'], 'cb');
+        $decryptor = $this->decryptor($key);
+        $handle    = FileOps::open($this->state['local'], 'cb');
 
         try {
-            FileOps::truncate($handle, $this->state['offset']);
-            FileOps::seek($handle, $this->state['offset']);
+            $kept = $decryptor === null ? $this->state['offset'] : $decryptor->written();
+            FileOps::truncate($handle, $kept);
+            FileOps::seek($handle, $kept);
             $hash = $this->hash();
             do {
-                $this->appendRange($storage, $handle, $hash);
+                $this->appendRange($storage, $handle, $hash, $decryptor);
             } while ($this->state['offset'] < $this->state['size'] && hrtime(true) < $deadlineNs);
+        } catch (PartDecryptError $error) {
+            throw DamagedPart::in($this->state['remote'], $error->getMessage());
         } finally {
             FileOps::close($handle);
         }
 
         if ($this->state['offset'] < $this->state['size']) {
-            $this->state['hash'] = HashState::export($hash);
+            $this->state['hash']    = HashState::export($hash);
+            $this->state['decrypt'] = $decryptor === null ? null : $decryptor->state();
 
             return false;
         }
 
-        if (!hash_equals($this->state['sha256'], hash_final($hash))) {
-            throw DamagedPart::in($this->state['remote'], 'the file does not match its checksum');
-        }
+        $this->assertWhole($hash, $decryptor);
 
         return true;
     }
@@ -97,13 +113,47 @@ final class PartFetch
     }
 
     /**
-     * Downloads the next range through a side file, adds it to the hash and appends it to the part, streaming so memory does not grow with the range.
+     * Returns the decryptor of an encrypted part, new or resumed from the state, or null for a plain part.
+     */
+    private function decryptor(?PartKey $key): ?PartDecryptor
+    {
+        if (empty($this->state['encrypted'])) {
+            return null;
+        }
+
+        if ($key === null) {
+            throw new LogicException('An encrypted backup part needs its key.');
+        }
+
+        return $this->state['decrypt'] === null ? $key->decryptor() : $key->resumeDecryptor($this->state['decrypt']);
+    }
+
+    /**
+     * Throws DamagedPart unless the whole stored file matches its SHA-256 and an encrypted part reached its final piece.
+     */
+    private function assertWhole(HashContext $hash, ?PartDecryptor $decryptor): void
+    {
+        if (!hash_equals($this->state['sha256'], hash_final($hash))) {
+            throw DamagedPart::in($this->state['remote'], 'the file does not match its checksum');
+        }
+
+        try {
+            $decryptor && $decryptor->assertFinished();
+        } catch (PartDecryptError $error) {
+            throw DamagedPart::in($this->state['remote'], $error->getMessage());
+        }
+    }
+
+    /**
+     * Downloads the next range through a side file, adds it to the hash and appends it (decrypted when encrypted) to the part, streaming so memory does not grow with the range.
      *
      * @param resource $handle
      */
-    private function appendRange(Storage $storage, $handle, HashContext $hash): void
+    private function appendRange(Storage $storage, $handle, HashContext $hash, ?PartDecryptor $decryptor): void
     {
-        $length    = min(self::CHUNK, $this->state['size'] - $this->state['offset']);
+        $length = $decryptor === null
+            ? min(self::CHUNK, $this->state['size'] - $this->state['offset'])
+            : $decryptor->nextRangeLength($this->state['offset'], $this->state['size']);
         $rangeFile = $this->state['local'] . self::RANGE_SUFFIX;
 
         try {
@@ -114,13 +164,7 @@ final class PartFetch
             }
 
             hash_update_file($hash, $rangeFile);
-            $range = FileOps::open($rangeFile, 'rb');
-
-            try {
-                FileOps::copy($range, $handle, $length);
-            } finally {
-                FileOps::close($range);
-            }
+            $decryptor === null ? $this->copyRange($rangeFile, $handle, $length) : $decryptor->decryptRange($rangeFile, $handle);
         } finally {
             if (file_exists($rangeFile)) {
                 unlink($rangeFile);
@@ -128,6 +172,22 @@ final class PartFetch
         }
 
         $this->state['offset'] += $length;
+    }
+
+    /**
+     * Appends a plain range file to the part.
+     *
+     * @param resource $handle
+     */
+    private function copyRange(string $rangeFile, $handle, int $length): void
+    {
+        $range = FileOps::open($rangeFile, 'rb');
+
+        try {
+            FileOps::copy($range, $handle, $length);
+        } finally {
+            FileOps::close($range);
+        }
     }
 
     /**

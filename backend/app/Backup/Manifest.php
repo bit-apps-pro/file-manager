@@ -19,6 +19,8 @@ final class Manifest
 
     public const FORMAT_ENCRYPTED = 2;
 
+    public const NEWEST_FORMAT = self::FORMAT_ENCRYPTED;
+
     public const MAX_WARNINGS = 200;
 
     private const SHA256_PATTERN = '/^[a-f0-9]{64}\z/';

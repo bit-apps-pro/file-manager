@@ -7,6 +7,9 @@ use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Database\DatabaseError;
 use BitApps\FM\Backup\Database\DatabaseWriter;
+use BitApps\FM\Backup\Encryption\JobPassphrase;
+use BitApps\FM\Backup\Encryption\KeyParams;
+use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobs;
 use BitApps\FM\Backup\Job\BackupLock;
@@ -20,6 +23,7 @@ use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\SignedJsonFile;
+use LogicException;
 use RuntimeException;
 use Throwable;
 
@@ -115,6 +119,11 @@ final class RestoreRunner
     private $clock;
 
     /**
+     * @var array<string, PartKey> keys derived in this request, by restore ID, so the slow derivation runs once per request
+     */
+    private array $partKeys = [];
+
+    /**
      * Keeps what a restore reads and writes.
      *
      * @param callable(\BitApps\FM\Drive\DriveRecord): Storage $storageFor opens a drive's storage
@@ -133,10 +142,14 @@ final class RestoreRunner
     }
 
     /**
-     * Creates the work folder, the first signed state and the running record of a new restore.
+     * Creates the work folder, the first signed state and the running record of a new restore; an encrypted backup's passphrase is sealed into the work folder.
      */
-    public function begin(Manifest $manifest, RestoreOptions $options, int $driveId, ?BackupOptions $safety): RestoreJobRecord
+    public function begin(Manifest $manifest, RestoreOptions $options, int $driveId, ?BackupOptions $safety, ?string $passphrase = null): RestoreJobRecord
     {
+        if ($manifest->isEncrypted() && $passphrase === null) {
+            throw new LogicException('An encrypted backup needs its passphrase.');
+        }
+
         $now   = ($this->clock)();
         $id    = BackupId::create($now);
         $parts = $options->selectParts($manifest->parts());
@@ -146,12 +159,17 @@ final class RestoreRunner
         }
 
         FileOps::makePrivateDir($this->workDir($id) . '/' . self::PARTS_DIR);
+        if ($manifest->isEncrypted()) {
+            JobPassphrase::seal($this->workDir($id), (string) $passphrase, $this->site->secretBox());
+        }
+
         $phase = $safety === null ? RestoreJobRecord::FETCH : RestoreJobRecord::SAFETY;
         $state = [
             'id'             => $id,
             'backupId'       => $manifest->id(),
             'driveId'        => $driveId,
             'manifest'       => $manifest->toJson(),
+            'encryption'     => $manifest->isEncrypted() ? $manifest->keyParams()->toArray() : null,
             'options'        => $options->toArray(),
             'safetyOptions'  => $safety === null ? null : $safety->toArray(),
             'safety'         => null,
@@ -431,9 +449,9 @@ final class RestoreRunner
     private function download(array $state, array $part, string $zip, int $deadline): array
     {
         $fetch = $state['fetch'] === null
-            ? PartFetch::start(BackupPaths::remotePath($this->site->siteFolder(), $state['backupId'], $part['file']), $zip, (int) $part['size'], (string) $part['sha256'])
+            ? PartFetch::start(BackupPaths::remotePath($this->site->siteFolder(), $state['backupId'], $part['file']), $zip, (int) $part['size'], (string) $part['sha256'], BackupPaths::isEncryptedPart($part['file']))
             : PartFetch::fromState($state['fetch']);
-        if (!$fetch->step($this->storage($state['driveId']), $deadline)) {
+        if (!$fetch->step($this->storage($state['driveId']), $deadline, $this->partKey($state))) {
             $state['fetch'] = $fetch->state();
 
             return $state;
@@ -444,6 +462,22 @@ final class RestoreRunner
         $state['bytesDone'] += (int) $part['size'];
 
         return $state;
+    }
+
+    /**
+     * Returns the key of an encrypted backup, derived once per request from the sealed passphrase copy; null for a plain backup.
+     */
+    private function partKey(array $state): ?PartKey
+    {
+        if (($state['encryption'] ?? null) === null) {
+            return null;
+        }
+
+        return $this->partKeys[$state['id']] ??= PartKey::forPassphrase(
+            JobPassphrase::open($this->workDir($state['id']), $this->site->secretBox()),
+            KeyParams::fromArray($state['encryption']),
+            $this->site->secretBox()
+        );
     }
 
     /**

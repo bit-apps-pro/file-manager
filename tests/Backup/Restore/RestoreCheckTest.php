@@ -80,7 +80,7 @@ final class RestoreCheckTest extends TestCase
 
     public function testNewerFormatIsRefused(): void
     {
-        $newer = Manifest::fromJson((string) json_encode(['format' => Manifest::FORMAT + 1] + RestoreFixtures::signed()->toArray()));
+        $newer = Manifest::fromJson((string) json_encode(['format' => Manifest::NEWEST_FORMAT + 1] + RestoreFixtures::signed()->toArray()));
 
         $this->assertRefused('This backup was made by a newer version of Bit File Manager. Update the plugin first.', $newer);
     }

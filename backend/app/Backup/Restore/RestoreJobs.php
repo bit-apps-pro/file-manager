@@ -7,6 +7,7 @@ use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Database\WpDatabaseReader;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
 use BitApps\FM\Backup\Job\BackgroundJobs;
 use BitApps\FM\Backup\Job\BackupBusy;
 use BitApps\FM\Backup\Job\BackupJobs;
@@ -38,17 +39,20 @@ final class RestoreJobs implements BackgroundJobs
 
     private BackupSettings $settings;
 
+    private BackupPassphrase $passphrase;
+
     /**
-     * Keeps the store, the runner, the drives, the backup jobs (one job per site), the checks and the backup settings for the safety backup.
+     * Keeps the store, the runner, the drives, the backup jobs (one job per site), the checks, the backup settings for the safety backup and the saved passphrase.
      */
-    public function __construct(RestoreJobStore $store, RestoreRunner $runner, BackupDrives $drives, BackupJobs $backups, RestoreCheck $check, BackupSettings $settings)
+    public function __construct(RestoreJobStore $store, RestoreRunner $runner, BackupDrives $drives, BackupJobs $backups, RestoreCheck $check, BackupSettings $settings, BackupPassphrase $passphrase)
     {
-        $this->store    = $store;
-        $this->runner   = $runner;
-        $this->drives   = $drives;
-        $this->backups  = $backups;
-        $this->check    = $check;
-        $this->settings = $settings;
+        $this->store      = $store;
+        $this->runner     = $runner;
+        $this->drives     = $drives;
+        $this->backups    = $backups;
+        $this->check      = $check;
+        $this->settings   = $settings;
+        $this->passphrase = $passphrase;
     }
 
     /**
@@ -61,14 +65,15 @@ final class RestoreJobs implements BackgroundJobs
         $store   = RestoreJobStore::forSite();
         $backups = BackupJobs::forSite();
         $drives  = new WpDriveRecords();
-        $runner  = new RestoreRunner($store, [StorageFactory::forSite(), 'forDrive'], $drives, WpDatabaseReader::forSite(), RestoreSite::forSite(), $backups, wp_salt('auth'), 'time');
+        $site    = RestoreSite::forSite();
+        $runner  = new RestoreRunner($store, [StorageFactory::forSite(), 'forDrive'], $drives, WpDatabaseReader::forSite(), $site, $backups, wp_salt('auth'), 'time');
         $check   = new RestoreCheck(
             static fn (): array => ['multisite' => is_multisite(), 'siteUrl' => home_url(), 'tablePrefix' => $wpdb->prefix],
             ManifestSignature::forSite(),
             static fn (): float => (float) ($store->workFolder()->freeBytes() ?? PHP_INT_MAX)
         );
 
-        return new self($store, $runner, BackupDrives::forSite(), $backups, $check, new BackupSettings());
+        return new self($store, $runner, BackupDrives::forSite(), $backups, $check, new BackupSettings(), $site->passphrase());
     }
 
     /**
@@ -91,7 +96,7 @@ final class RestoreJobs implements BackgroundJobs
         $this->check->assertCanRestore($manifest, $options, $typedId);
         $safety = $options->safetyBackup() ? BackupOptions::fromInput(['driveId' => $driveId, 'database' => true, 'files' => true], $this->settings) : null;
 
-        return $this->runner->begin($manifest, $options, $driveId, $safety);
+        return $this->runner->begin($manifest, $options, $driveId, $safety, $manifest->isEncrypted() ? $this->passphrase->read() : null);
     }
 
     /**

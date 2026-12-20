@@ -42,9 +42,9 @@ trait RestoreJobFixture
     private bool $flushFails = false;
 
     /**
-     * Builds the site, takes a backup of it, then changes a file, adds one, and changes the posts table.
+     * Builds the site, takes a backup of it (encrypted when a passphrase is given, which is saved for the site), then changes a file, adds one, and changes the posts table.
      */
-    private function setUpRestoreFixture(): void
+    private function setUpRestoreFixture(?string $passphrase = null): void
     {
         $this->setUpBackupFixture();
         WP_Mock::userFunction('wp_cache_flush')->andReturnUsing(function (): bool {
@@ -59,7 +59,11 @@ trait RestoreJobFixture
         WP_Mock::userFunction('wp_cache_delete')->andReturn(true);
         mkdir($this->dir . '/tmp', 0700);
 
-        $this->backupId = $this->jobs()->start($this->backupOptions())->id();
+        if ($passphrase !== null) {
+            $this->sitePassphrase()->set($passphrase);
+        }
+
+        $this->backupId = $this->jobs()->start($this->backupOptions(true, true, $passphrase !== null))->id();
         $this->runToEnd();
         $this->now += 60;
         $this->writeFiles([
@@ -90,7 +94,7 @@ trait RestoreJobFixture
             fn (): float => $this->diskFree
         );
 
-        return new RestoreJobs($this->restoreStore(), $this->restoreRunner(), $drives, $this->jobs(), $check, new BackupSettings());
+        return new RestoreJobs($this->restoreStore(), $this->restoreRunner(), $drives, $this->jobs(), $check, new BackupSettings(), $this->sitePassphrase());
     }
 
     /**
@@ -107,7 +111,8 @@ trait RestoreJobFixture
             ProtectedPaths::forFolders($content, $content . '/uploads', $content . '/plugins/file-manager'),
             $this->siteFolderName(),
             'wp_',
-            'file-manager/file-manager.php'
+            'file-manager/file-manager.php',
+            $this->secretBox()
         );
     }
 
