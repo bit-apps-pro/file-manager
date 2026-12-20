@@ -64,8 +64,6 @@ final class BackupRunner
         SitePause::NOT_WRITABLE => 'The site was not paused: WordPress cannot write the .maintenance file in the site folder.',
     ];
 
-    private const DATABASE_SOURCE = 'database';
-
     private const NANOSECONDS_PER_SECOND = 1000000000;
 
     private BackupJobStore $store;
@@ -323,7 +321,7 @@ final class BackupRunner
 
         $entries = self::batchEntries($batchDir);
 
-        return $entries === [] ? $state : $this->startPart($state, self::DATABASE_SOURCE, $batchDir, $entries, $storage);
+        return $entries === [] ? $state : $this->startPart($state, BackupPaths::DATABASE, $batchDir, $entries, $storage);
     }
 
     /**
@@ -412,7 +410,7 @@ final class BackupRunner
     {
         $number        = \count(array_filter($state['parts'], static fn (array $part): bool => $part['source'] === $sourceId)) + 1;
         $remote        = $this->remotePath($state['id'], BackupPaths::partName($sourceId, $number));
-        $skipBroken    = $sourceId !== self::DATABASE_SOURCE;
+        $skipBroken    = $sourceId !== BackupPaths::DATABASE;
         $builder       = PartBuilder::start($this->packDir($state['id']), $this->secret, $root, $entries, $skipBroken, $storage, $remote);
         $state['part'] = ['source' => $sourceId, 'to' => $listEnd, 'builder' => $builder->state(), 'packed' => 0];
 

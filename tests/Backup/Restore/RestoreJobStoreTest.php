@@ -96,15 +96,6 @@ final class RestoreJobStoreTest extends TestCase
         $this->assertTrue($record->isActive());
     }
 
-    public function testClearRemovesTheJob(): void
-    {
-        $this->store()->save(RestoreJobRecord::started(self::ID, self::BACKUP_ID, 4, $this->now));
-
-        $this->store()->clear();
-
-        $this->assertNull($this->store()->current());
-    }
-
     public function testPublicArrayHasNoPaths(): void
     {
         $record = RestoreJobRecord::started(self::ID, self::BACKUP_ID, 4, $this->now)->withProgress(RestoreJobRecord::IMPORT, 50, 200, 1);

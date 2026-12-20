@@ -18,7 +18,9 @@ final class BackupPaths
 
     public const MANIFEST = 'manifest.json';
 
-    public const SOURCES = ['database', 'wp-content', 'uploads'];
+    public const DATABASE = 'database';
+
+    public const SOURCES = [self::DATABASE, 'wp-content', 'uploads'];
 
     public const PART_PATTERN = '/^(database|wp-content|uploads)-\d{3,5}\.zip\z/';
 

@@ -2,6 +2,8 @@
 
 namespace BitApps\FM\Backup\Restore;
 
+use BitApps\FM\Backup\BackupSettings;
+use BitApps\FM\Backup\Job\BackupJobs;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Backup\ManifestSignature;
@@ -13,10 +15,6 @@ use BitApps\FM\Backup\ManifestSignature;
  */
 final class RestoreCheck
 {
-    public const DISK_MARGIN_BYTES = 50 * 1048576;
-
-    private const BYTES_PER_MB = 1048576;
-
     /**
      * @var callable(): array{multisite: bool, siteUrl: string, tablePrefix: string}
      */
@@ -70,7 +68,7 @@ final class RestoreCheck
 
         $needed = $this->neededBytes($manifest, $options);
         if ($this->freeBytes() < $needed) {
-            throw new BackupRefused(\sprintf('Not enough free disk space. The restore needs about %d MB.', (int) ceil($needed / self::BYTES_PER_MB)));
+            throw new BackupRefused(\sprintf('Not enough free disk space. The restore needs about %d MB.', (int) ceil($needed / BackupSettings::BYTES_PER_MB)));
         }
     }
 
@@ -103,11 +101,11 @@ final class RestoreCheck
      */
     public function neededBytes(Manifest $manifest, RestoreOptions $options): int
     {
-        $parts   = array_filter($manifest->parts(), static fn (array $part): bool => \in_array($part['source'], $options->partSources(), true));
+        $parts   = $options->selectParts($manifest->parts());
         $sizes   = array_column($parts, 'size');
         $unpacks = array_map(static fn (array $part): int => $part['rawBytes'] ?? $part['size'], $parts);
 
-        return (int) array_sum($unpacks) + ($sizes === [] ? 0 : max($sizes)) + self::DISK_MARGIN_BYTES;
+        return (int) array_sum($unpacks) + ($sizes === [] ? 0 : max($sizes)) + BackupJobs::DISK_MARGIN_BYTES;
     }
 
     /**

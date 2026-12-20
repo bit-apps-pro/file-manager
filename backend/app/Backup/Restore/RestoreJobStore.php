@@ -81,17 +81,6 @@ final class RestoreJobStore
     }
 
     /**
-     * Deletes the job record.
-     */
-    public function clear(): void
-    {
-        $path = $this->path();
-        if (is_file($path) && !unlink($path)) {
-            throw new ZipWriterException('The restore job record could not be deleted.');
-        }
-    }
-
-    /**
      * Returns the jobs folder, which holds the record and the job locks.
      */
     public function folder(): ZipJobFolder

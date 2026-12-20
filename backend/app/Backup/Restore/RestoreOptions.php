@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup\Restore;
 
+use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Files\SiteSources;
 use BitApps\FM\Backup\Manifest;
 use InvalidArgumentException;
@@ -16,8 +17,6 @@ final class RestoreOptions
     public const NAMES = ['database', 'files', 'safetyBackup', 'trustUnsigned'];
 
     private const DEFAULTS = ['database' => true, 'files' => true, 'safetyBackup' => true, 'trustUnsigned' => false];
-
-    private const DATABASE_SOURCE = 'database';
 
     private const FILE_SOURCES = [SiteSources::CONTENT, SiteSources::UPLOADS];
 
@@ -57,7 +56,7 @@ final class RestoreOptions
 
         $choices    = array_map(static fn ($value): bool => filter_var($value, FILTER_VALIDATE_BOOLEAN), $input + self::DEFAULTS);
         $partSource = array_unique(array_column($manifest->parts(), 'source'));
-        $database   = $choices['database'] && \in_array(self::DATABASE_SOURCE, $partSource, true);
+        $database   = $choices['database'] && \in_array(BackupPaths::DATABASE, $partSource, true);
         $sources    = $choices['files'] ? array_values(array_intersect(self::FILE_SOURCES, $partSource)) : [];
         if (!$database && $sources === []) {
             throw new InvalidArgumentException('Choose the database, the files, or both.');
@@ -115,7 +114,15 @@ final class RestoreOptions
      */
     public function partSources(): array
     {
-        return $this->database ? array_merge([self::DATABASE_SOURCE], $this->sources) : $this->sources;
+        return $this->database ? array_merge([BackupPaths::DATABASE], $this->sources) : $this->sources;
+    }
+
+    /**
+     * Returns the manifest parts of the chosen sources, in manifest order.
+     */
+    public function selectParts(array $parts): array
+    {
+        return array_values(array_filter($parts, fn (array $part): bool => \in_array($part['source'], $this->partSources(), true)));
     }
 
     /**

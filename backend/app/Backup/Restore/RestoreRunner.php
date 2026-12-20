@@ -47,8 +47,6 @@ final class RestoreRunner
 
     private const KEY_CONTEXT = 'bit-file-manager/restore-state/v1';
 
-    private const DATABASE_SOURCE = 'database';
-
     private const NANOSECONDS_PER_SECOND = 1000000000;
 
     private const PREPARE_PHASES = [RestoreJobRecord::SAFETY, RestoreJobRecord::FETCH, RestoreJobRecord::IMPORT];
@@ -139,7 +137,7 @@ final class RestoreRunner
     {
         $now   = ($this->clock)();
         $id    = BackupId::create($now);
-        $parts = array_values(array_filter($manifest->parts(), static fn (array $part): bool => \in_array($part['source'], $options->partSources(), true)));
+        $parts = $options->selectParts($manifest->parts());
         $this->store->workFolder()->prepare();
         foreach ($options->partSources() as $source) {
             FileOps::makePrivateDir($this->extractDir($id, $source));
@@ -383,7 +381,7 @@ final class RestoreRunner
     private function fetch(array $state, int $deadline): array
     {
         if ($state['part'] >= \count($state['parts'])) {
-            $state['phase'] = RestoreOptions::fromArray($state['options'])->database() ? RestoreJobRecord::IMPORT : RestoreJobRecord::APPLY_FILES;
+            $state['phase'] = self::options($state)->database() ? RestoreJobRecord::IMPORT : RestoreJobRecord::APPLY_FILES;
 
             return $state;
         }
@@ -463,7 +461,7 @@ final class RestoreRunner
         }
 
         $this->site->pause()->refresh();
-        if (!RestoreOptions::fromArray($state['options'])->files()) {
+        if (!self::options($state)->files()) {
             $state['phase'] = RestoreJobRecord::SWAP;
 
             return $state;
@@ -484,13 +482,12 @@ final class RestoreRunner
      */
     private function swap(array $state): array
     {
-        if (RestoreOptions::fromArray($state['options'])->database()) {
+        if (self::options($state)->database()) {
             $this->databaseSwap($state)->swap();
         }
 
-        $this->site->pause()->end();
-        $state['paused'] = false;
-        $state['phase']  = RestoreJobRecord::DECIDE;
+        $state          = $this->endPause($state);
+        $state['phase'] = RestoreJobRecord::DECIDE;
 
         return $state;
     }
@@ -500,7 +497,7 @@ final class RestoreRunner
      */
     private function keep(array $state): array
     {
-        $options = RestoreOptions::fromArray($state['options']);
+        $options = self::options($state);
         if ($options->database()) {
             $this->databaseSwap($state)->keep();
         }
@@ -521,7 +518,7 @@ final class RestoreRunner
     private function undo(array $state, int $deadline): array
     {
         $this->site->pause()->refresh();
-        $options = RestoreOptions::fromArray($state['options']);
+        $options = self::options($state);
         if ($options->database() && !$state['databaseUndone']) {
             $this->databaseSwap($state)->undo();
             $state['databaseUndone'] = true;
@@ -538,8 +535,7 @@ final class RestoreRunner
             }
         }
 
-        $this->site->pause()->end();
-        $state['paused'] = false;
+        $state           = $this->endPause($state);
         $state['phase']  = RestoreJobRecord::DONE;
         $state['result'] = RestoreJobRecord::UNDONE;
 
@@ -554,7 +550,7 @@ final class RestoreRunner
         $message = self::safeMessage($error);
         $phase   = $state['phase'] ?? $record->phase();
         if ($phase === RestoreJobRecord::UNDO) {
-            self::quietly(fn () => $this->site->pause()->end());
+            $this->endPauseQuietly();
 
             return $this->finish($record, RestoreJobRecord::FAILED, self::NOT_ROLLED_BACK);
         }
@@ -579,7 +575,7 @@ final class RestoreRunner
     private function rollBackAndFail(RestoreJobRecord $record, array $state, string $message): RestoreJobRecord
     {
         try {
-            $options = RestoreOptions::fromArray($state['options']);
+            $options = self::options($state);
             if ($options->database()) {
                 $this->databaseSwap($state)->undo();
             }
@@ -591,12 +587,12 @@ final class RestoreRunner
                 }
             }
         } catch (Throwable $e) {
-            self::quietly(fn () => $this->site->pause()->end());
+            $this->endPauseQuietly();
 
             return $this->finish($record, RestoreJobRecord::FAILED, self::NOT_ROLLED_BACK);
         }
 
-        self::quietly(fn () => $this->site->pause()->end());
+        $this->endPauseQuietly();
         self::quietly(fn () => $this->store->workFolder()->delete($record->id()));
 
         return $this->finish($record, RestoreJobRecord::FAILED, \sprintf(self::ROLLED_BACK, $message));
@@ -615,7 +611,7 @@ final class RestoreRunner
         });
         self::quietly(fn () => (new DatabaseSwap($this->db, [], $id, $this->site->tablePrefix()))->dropNew());
         self::quietly(fn () => $this->store->workFolder()->delete($id));
-        self::quietly(fn () => $this->site->pause()->end());
+        $this->endPauseQuietly();
     }
 
     /**
@@ -680,6 +676,33 @@ final class RestoreRunner
     }
 
     /**
+     * Ends the pause and records it in the state.
+     */
+    private function endPause(array $state): array
+    {
+        $this->site->pause()->end();
+        $state['paused'] = false;
+
+        return $state;
+    }
+
+    /**
+     * Ends the pause on a failure path, where an error must not hide the first one.
+     */
+    private function endPauseQuietly(): void
+    {
+        self::quietly(fn () => $this->site->pause()->end());
+    }
+
+    /**
+     * Returns the restore options saved in the state.
+     */
+    private static function options(array $state): RestoreOptions
+    {
+        return RestoreOptions::fromArray($state['options']);
+    }
+
+    /**
      * Pauses the site, or throws BackupRefused saying nothing was changed.
      */
     private function pauseSite(): void
@@ -696,8 +719,8 @@ final class RestoreRunner
     private function retryLater(RestoreJobRecord $record, array $state): RestoreJobRecord
     {
         $now              = ($this->clock)();
-        $state['retries'] = $state['retries'] + 1;
-        $state['retryAt'] = $now              + BackupRunner::RETRY_SECONDS;
+        ++$state['retries'];
+        $state['retryAt'] = $now + BackupRunner::RETRY_SECONDS;
         $this->stateFile($record->id())->write($state);
         $record = $record->touched($now, $record->tick());
         $this->store->save($record);
@@ -733,7 +756,7 @@ final class RestoreRunner
     private function applier(array $state): FileApplier
     {
         $dir   = $this->workDir($state['id']);
-        $roots = array_intersect_key($this->site->roots(), array_flip(RestoreOptions::fromArray($state['options'])->sources()));
+        $roots = array_intersect_key($this->site->roots(), array_flip(self::options($state)->sources()));
 
         return new FileApplier($roots, $dir . '/' . self::STAGING_DIR, $dir . '/' . self::OLD_DIR, new RestoreJournal($dir . '/' . self::JOURNAL_FILE), $this->site->protectedPaths());
     }
@@ -764,7 +787,7 @@ final class RestoreRunner
      */
     private function extractDir(string $id, string $sourceId): string
     {
-        return $this->workDir($id) . '/' . ($sourceId === self::DATABASE_SOURCE ? self::SQL_DIR : self::STAGING_DIR . '/' . $sourceId);
+        return $this->workDir($id) . '/' . ($sourceId === BackupPaths::DATABASE ? self::SQL_DIR : self::STAGING_DIR . '/' . $sourceId);
     }
 
     /**
@@ -815,7 +838,7 @@ final class RestoreRunner
     {
         $total = 0;
         foreach ($parts as $part) {
-            $total += (int) $part['size'] + ($part['source'] === self::DATABASE_SOURCE ? 0 : (int) ($part['rawBytes'] ?? $part['size']));
+            $total += (int) $part['size'] + ($part['source'] === BackupPaths::DATABASE ? 0 : (int) ($part['rawBytes'] ?? $part['size']));
         }
 
         return $total;

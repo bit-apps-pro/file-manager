@@ -35,8 +35,6 @@ final class ZipPartReader
 
     private const CENTRAL_FIXED_SIZE = 46;
 
-    private const FIELD_MAX = 0xFFFFFFFF;
-
     private const ALLOWED_FLAGS = 0x0808;
 
     private const TYPE_MASK = 0170000;
@@ -122,7 +120,7 @@ final class ZipPartReader
      */
     public function extractUntil(string $targetDir, array $cursor, int $deadlineNs): array
     {
-        $cursor += ['phase' => self::CHECK, 'offset' => $this->centralOffset, 'entry' => 0, 'written' => 0, 'crc' => null];
+        $cursor += $this->freshCursor(self::CHECK);
         while (true) {
             if ($cursor['entry'] === $this->entryCount) {
                 if ($cursor['phase'] === self::EXTRACT) {
@@ -133,7 +131,7 @@ final class ZipPartReader
                     throw $this->damaged('the central directory is not valid');
                 }
 
-                $cursor = ['phase' => self::EXTRACT, 'offset' => $this->centralOffset, 'entry' => 0, 'written' => 0, 'crc' => null];
+                $cursor = $this->freshCursor(self::EXTRACT);
             } else {
                 $record = $this->centralRecord($cursor['offset']);
                 $cursor = $cursor['phase'] === self::CHECK ? self::next($cursor, $record) : $this->extractEntry($targetDir, $record, $cursor, $deadlineNs);
@@ -143,6 +141,14 @@ final class ZipPartReader
                 return $cursor;
             }
         }
+    }
+
+    /**
+     * Returns a cursor at the first central record for the given pass.
+     */
+    private function freshCursor(string $phase): array
+    {
+        return ['phase' => $phase, 'offset' => $this->centralOffset, 'entry' => 0, 'written' => 0, 'crc' => null];
     }
 
     /**
@@ -165,7 +171,7 @@ final class ZipPartReader
         }
 
         $tail = self::END_RECORD_SIZE;
-        if ($end['count'] === ZipRecords::MAX_UINT16 || $end['size'] === self::FIELD_MAX || $end['offset'] === self::FIELD_MAX) {
+        if ($end['count'] === ZipRecords::MAX_UINT16 || $end['size'] === ZipRecords::ZIP64_LIMIT || $end['offset'] === ZipRecords::ZIP64_LIMIT) {
             [$end['offset'], $end['size'], $end['count'], $tail] = self::zip64Directory($handle, $file, $fileSize);
         }
 
@@ -263,8 +269,8 @@ final class ZipPartReader
         }
 
         foreach (['size', 'compressed', 'local'] as $field) {
-            if ($record[$field] === self::FIELD_MAX) {
-                $record[$field] = array_shift($values) ?? self::FIELD_MAX;
+            if ($record[$field] === ZipRecords::ZIP64_LIMIT) {
+                $record[$field] = array_shift($values) ?? ZipRecords::ZIP64_LIMIT;
             }
         }
 

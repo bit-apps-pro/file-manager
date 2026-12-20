@@ -23,7 +23,7 @@ final class BackupSettings
 
     public const MAX_PATTERN_LENGTH = 200;
 
-    private const BYTES_PER_MB = 1048576;
+    public const BYTES_PER_MB = 1048576;
 
     /**
      * Returns the saved settings; a missing or broken value reads as the defaults.

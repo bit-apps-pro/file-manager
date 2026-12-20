@@ -3,6 +3,7 @@
 namespace BitApps\FM\Backup\Job;
 
 use BitApps\FM\Backup\BackupOptions;
+use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Database\WpDatabaseReader;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Backup\Restore\RestoreJobStore;
@@ -19,7 +20,7 @@ use BitApps\FM\Providers\FileManager\Zip\ZipJobService;
  */
 final class BackupJobs implements BackgroundJobs
 {
-    private const DISK_MARGIN_BYTES = 50 * 1048576;
+    public const DISK_MARGIN_BYTES = 50 * BackupSettings::BYTES_PER_MB;
 
     private const LOCAL_PART_COPIES = 2;
 

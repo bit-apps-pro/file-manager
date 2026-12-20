@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup\Restore;
 
+use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Files\SiteSources;
 use InvalidArgumentException;
 
@@ -13,8 +14,6 @@ use InvalidArgumentException;
 final class RestorePath
 {
     public const MAX_BYTES = 4096;
-
-    private const DATABASE_SOURCE = 'database';
 
     private const DATABASE_NAME = '/^database(\/\d{6}\.sql)?\z/';
 
@@ -36,7 +35,7 @@ final class RestorePath
             throw new InvalidArgumentException('Unsafe entry name.');
         }
 
-        $fitsSource = $sourceId                      === self::DATABASE_SOURCE
+        $fitsSource = $sourceId                      === BackupPaths::DATABASE
             ? preg_match(self::DATABASE_NAME, $path) === 1
             : \in_array($sourceId, self::FILE_SOURCES, true);
         if (!$fitsSource) {

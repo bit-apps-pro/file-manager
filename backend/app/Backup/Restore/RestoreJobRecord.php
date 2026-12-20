@@ -236,14 +236,6 @@ final class RestoreJobRecord implements BackgroundJob
     }
 
     /**
-     * Returns the drive ID.
-     */
-    public function driveId(): int
-    {
-        return $this->driveId;
-    }
-
-    /**
      * Returns the status.
      */
     public function status(): string

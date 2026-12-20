@@ -97,7 +97,7 @@ final class PartFetch
     }
 
     /**
-     * Downloads the next range through a side file, adds it to the hash and appends it to the part.
+     * Downloads the next range through a side file, adds it to the hash and appends it to the part, streaming so memory does not grow with the range.
      *
      * @param resource $handle
      */
@@ -108,19 +108,25 @@ final class PartFetch
 
         try {
             $storage->downloadRange($this->state['remote'], $this->state['offset'], $length, $rangeFile);
-            $bytes = (string) file_get_contents($rangeFile);
+            clearstatcache(true, $rangeFile);
+            if (filesize($rangeFile) !== $length) {
+                throw new StorageException('The backup file changed on the drive during the download.');
+            }
+
+            hash_update_file($hash, $rangeFile);
+            $range = FileOps::open($rangeFile, 'rb');
+
+            try {
+                FileOps::copy($range, $handle, $length);
+            } finally {
+                FileOps::close($range);
+            }
         } finally {
             if (file_exists($rangeFile)) {
                 unlink($rangeFile);
             }
         }
 
-        if (\strlen($bytes) !== $length) {
-            throw new StorageException('The backup file changed on the drive during the download.');
-        }
-
-        hash_update($hash, $bytes);
-        FileOps::write($handle, $bytes);
         $this->state['offset'] += $length;
     }
 

@@ -19,6 +19,12 @@ interface Choices {
   safetyBackup: boolean
 }
 
+const CHOICES: { name: keyof Choices; label: string; content?: string }[] = [
+  { name: 'database', label: __('Database'), content: 'database' },
+  { name: 'files', label: __('Files (wp-content)'), content: 'files' },
+  { name: 'safetyBackup', label: __('Make a safety backup first') }
+]
+
 interface RestoreDialogProps {
   target: RestoreTarget
   onClose: () => void
@@ -68,8 +74,9 @@ export default function RestoreDialog({ target, onClose }: RestoreDialogProps) {
     files: choices.files && holds('files'),
     safetyBackup: fromRequest || choices.safetyBackup
   }
-  const choose = (name: keyof Choices) => (checked: boolean) =>
+  const choose = (name: keyof Choices, checked: boolean) =>
     setChoices(old => ({ ...old, [name]: checked }))
+  const unsigned = preview?.signed === false
 
   const restore = () =>
     runAction(
@@ -80,8 +87,8 @@ export default function RestoreDialog({ target, onClose }: RestoreDialogProps) {
             data: {
               driveId: target.driveId,
               backupId: target.backupId,
-              options: { ...chosen, trustUnsigned: preview?.signed === false },
-              typedId: preview?.signed === false ? typedId : ''
+              options: { ...chosen, trustUnsigned: unsigned },
+              typedId: unsigned ? typedId : ''
             }
           }
     ).then(response => notifyFailure(response) && onClose())
@@ -105,31 +112,18 @@ export default function RestoreDialog({ target, onClose }: RestoreDialogProps) {
       {preview !== undefined && (
         <Flex vertical gap={12}>
           <BackupFacts preview={preview} />
-          {holds('database') && (
-            <Checkbox
-              checked={chosen.database}
-              disabled={fromRequest}
-              onChange={e => choose('database')(e.target.checked)}
-            >
-              {__('Database')}
-            </Checkbox>
+          {CHOICES.filter(({ content }) => content === undefined || holds(content)).map(
+            ({ name, label }) => (
+              <Checkbox
+                key={name}
+                checked={chosen[name]}
+                disabled={fromRequest}
+                onChange={e => choose(name, e.target.checked)}
+              >
+                {label}
+              </Checkbox>
+            )
           )}
-          {holds('files') && (
-            <Checkbox
-              checked={chosen.files}
-              disabled={fromRequest}
-              onChange={e => choose('files')(e.target.checked)}
-            >
-              {__('Files (wp-content)')}
-            </Checkbox>
-          )}
-          <Checkbox
-            checked={chosen.safetyBackup}
-            disabled={fromRequest}
-            onChange={e => choose('safetyBackup')(e.target.checked)}
-          >
-            {__('Make a safety backup first')}
-          </Checkbox>
           <Typography.Text type="secondary">
             {sprintf(
               __('Needs about %s of free disk space; %s is free.'),
