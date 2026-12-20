@@ -312,6 +312,23 @@ final class ZipJobServiceTest extends ZipJobTestCase
         $this->assertSame(ZipJobRecord::RUNNING, $this->service()->status($id)->status());
     }
 
+    public function testNoRecordIsStoredWhileTheWalkRuns(): void
+    {
+        $seen    = [];
+        $entries = (function () use (&$seen): Generator {
+            foreach ($this->entries() as $entry) {
+                $seen[] = $this->store->forUser(self::USER_A);
+
+                yield $entry;
+            }
+        })();
+
+        $record = $this->service()->start($this->root, $entries, 'files.zip', self::TARGETS);
+
+        $this->assertSame([null, null], $seen);
+        $this->assertSame($record->id(), $this->store->forUser(self::USER_A)->id());
+    }
+
     public function testCancelDeletesFilesAndRecord(): void
     {
         $id = $this->startJob()->id();

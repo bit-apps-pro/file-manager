@@ -66,7 +66,7 @@ final class ZipJobService
     }
 
     /**
-     * Starts a job for checked entries, replacing the user's previous job; on any failure nothing of the new job is left.
+     * Starts a job for checked entries, replacing the user's previous job; the record is saved only after the walk, so a walk that dies leaves no running job.
      *
      * @param iterable<ZipSourceEntry> $entries usually a ZipSource; its ZipSourceException (too_large) is rethrown as is
      * @param string[]                 $targets elFinder hashes of the entries, kept so later calls can check the rights again
@@ -82,7 +82,6 @@ final class ZipJobService
 
         $record = ZipJobRecord::create(ZipJobId::generate(), $this->userId, $zipName, time(), $rootPath, $targets);
         $this->store->folder()->prepare();
-        $this->store->save($record);
 
         try {
             return $this->writeJob($record, $rootPath, $entries);
