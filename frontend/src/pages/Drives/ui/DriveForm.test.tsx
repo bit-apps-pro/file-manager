@@ -4,7 +4,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { type Drive } from '../DriveTypes'
+import { type Drive, type DriveService } from '../DriveTypes'
 import DriveForm from './DriveForm'
 
 const testDrive = vi.fn()
@@ -20,7 +20,16 @@ vi.mock('@pages/Drives/data/useSaveDrive', () => ({
   default: () => ({ saveDrive, isSaving: false })
 }))
 
-const SERVICES = [{ id: 's3', label: 'S3-compatible' }]
+const SERVICES: DriveService[] = [
+  {
+    id: 's3',
+    label: 'S3-compatible',
+    kind: 'keys',
+    fields: [],
+    limits: { maxPartBytes: null, maxFileBytes: null, trash: false },
+    guide: []
+  }
+]
 
 const SAVED: Drive = {
   id: 7,

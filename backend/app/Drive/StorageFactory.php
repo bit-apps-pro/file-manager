@@ -7,21 +7,16 @@ namespace BitApps\FM\Drive;
 use BitApps\FM\Drive\Http\EndpointGuard;
 use BitApps\FM\Drive\Http\HttpTransport;
 use BitApps\FM\Drive\Http\WpHttpTransport;
-use BitApps\FM\Drive\S3\S3Client;
-use BitApps\FM\Drive\S3\S3Config;
-use BitApps\FM\Drive\S3\S3Storage;
-use BitApps\FM\Drive\S3\SigV4Signer;
 use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\Service\DriveContext;
+use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\Storage\Storage;
-use InvalidArgumentException;
 
 /**
  * Builds the storage of a drive from its record, or from form input before the drive is saved.
  */
 final class StorageFactory
 {
-    public const MAX_SECRET_LENGTH = 256;
-
     private SecretBox $secrets;
 
     /**
@@ -29,13 +24,16 @@ final class StorageFactory
      */
     private $transportFor;
 
+    private ServiceRegistry $services;
+
     /**
-     * Uses the secret box and a transport maker that takes the "allow insecure endpoint" flag.
+     * Uses the secret box, a transport maker that takes the "allow insecure endpoint" flag, and the drive services.
      */
-    public function __construct(SecretBox $secrets, callable $transportFor)
+    public function __construct(SecretBox $secrets, callable $transportFor, ?ServiceRegistry $services = null)
     {
         $this->secrets      = $secrets;
         $this->transportFor = $transportFor;
+        $this->services     = $services ?? ServiceRegistry::forSite();
     }
 
     /**
@@ -61,20 +59,10 @@ final class StorageFactory
      */
     public function forSettings(string $service, array $settings, array $secrets): Storage
     {
-        $config    = self::s3Config($service, $settings);
-        $accessKey = (string) ($secrets['accessKey'] ?? '');
-        $secretKey = (string) ($secrets['secretKey'] ?? '');
-        if ($accessKey === '' || $secretKey === '') {
-            throw new InvalidArgumentException('The access key and the secret key are required.');
-        }
+        $definition = $this->services->get($service);
+        $settings   = $definition->cleanSettings($settings);
 
-        if (\strlen($accessKey) > self::MAX_SECRET_LENGTH || \strlen($secretKey) > self::MAX_SECRET_LENGTH) {
-            throw new InvalidArgumentException(\sprintf('The access key and the secret key must be at most %d characters.', self::MAX_SECRET_LENGTH));
-        }
-
-        $client = new S3Client($config, new SigV4Signer($accessKey, $secretKey, $config->region()), ($this->transportFor)($config->allowInsecure()));
-
-        return new S3Storage($client, $config);
+        return $definition->storage(new DriveContext($settings, $secrets, ($this->transportFor)(!empty($settings['allowInsecure']))));
     }
 
     /**
@@ -82,18 +70,24 @@ final class StorageFactory
      */
     public function cleanSettings(string $service, array $settings): array
     {
-        return self::s3Config($service, $settings)->toSettings();
+        return $this->services->get($service)->cleanSettings($settings);
     }
 
     /**
-     * Returns the S3 config for the settings; only the S3 service is supported for now.
+     * Returns the names of a service's secret fields; throws InvalidArgumentException for an unknown service.
+     *
+     * @return string[]
      */
-    private static function s3Config(string $service, array $settings): S3Config
+    public function secretKeys(string $service): array
     {
-        if ($service !== DriveService::S3) {
-            throw new InvalidArgumentException('This drive service is not supported.');
-        }
+        return $this->services->get($service)->secretKeys();
+    }
 
-        return S3Config::fromSettings($settings);
+    /**
+     * Returns the drive services.
+     */
+    public function services(): ServiceRegistry
+    {
+        return $this->services;
     }
 }

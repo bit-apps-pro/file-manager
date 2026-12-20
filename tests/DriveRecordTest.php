@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests;
 
 use BitApps\FM\Drive\DriveRecord;
-use BitApps\FM\Drive\DriveService;
 use BitApps\FM\Drive\DriveStatus;
+use BitApps\FM\Drive\Service\S3Service;
 use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Drive/InMemoryDriveRecords.php';
@@ -51,14 +52,8 @@ class DriveRecordTest extends TestCase
 
     public function testUnknownStatusIsRefused(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         self::drive('ENC')->withStatus('sleeping');
-    }
-
-    public function testUnknownServiceLabelIsTheServiceName(): void
-    {
-        $this->assertSame('x', DriveService::label('x'));
-        $this->assertSame('S3-compatible', DriveService::label('s3'));
     }
 
     public function testInMemoryRecordsGiveIdsAndDelete(): void
@@ -77,6 +72,6 @@ class DriveRecordTest extends TestCase
 
     private static function drive(string $secrets): DriveRecord
     {
-        return new DriveRecord(null, 'Photos', DriveService::S3, DriveStatus::CONNECTED, ['bucket' => 'b1'], $secrets, [], 1);
+        return new DriveRecord(null, 'Photos', S3Service::KEY, DriveStatus::CONNECTED, ['bucket' => 'b1'], $secrets, [], 1);
     }
 }

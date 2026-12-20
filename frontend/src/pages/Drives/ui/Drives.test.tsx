@@ -38,7 +38,16 @@ vi.mock('@pages/Drives/data/useFetchDrives', () => ({
     refetch: vi.fn(),
     roles: ['administrator', 'editor', 'author'],
     commands: ['download', 'upload'],
-    services: [{ id: 's3', label: 'S3-compatible' }],
+    services: [
+      {
+        id: 's3',
+        label: 'S3-compatible',
+        kind: 'keys' as const,
+        fields: [],
+        limits: { maxPartBytes: null, maxFileBytes: null, trash: false },
+        guide: []
+      }
+    ],
     drives: [
       drive({
         id: 1,

@@ -65,7 +65,7 @@ final class DriveRecord
     }
 
     /**
-     * Returns the service id, one of DriveService.
+     * Returns the service key, one of ServiceRegistry's keys.
      */
     public function service(): string
     {

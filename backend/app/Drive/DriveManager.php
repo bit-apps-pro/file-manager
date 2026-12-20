@@ -14,8 +14,6 @@ use InvalidArgumentException;
  */
 final class DriveManager
 {
-    private const SECRET_KEYS = ['accessKey', 'secretKey'];
-
     private const MAX_NAME_LENGTH = 100;
 
     private DriveRecords $records;
@@ -65,7 +63,7 @@ final class DriveManager
     {
         $saved = $id === null ? null : $this->find($id);
         $this->assertSameService($saved, $service);
-        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $secrets))->test();
+        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $service, $secrets))->test();
     }
 
     /**
@@ -78,7 +76,7 @@ final class DriveManager
         $settings = $this->factory->cleanSettings($service, $settings);
         $this->assertSameService($saved, $service);
 
-        $secrets = $this->secretsFor($saved, $secrets);
+        $secrets = $this->secretsFor($saved, $service, $secrets);
         $this->factory->forSettings($service, $settings, $secrets)->test();
 
         $sealed = $this->secrets->seal($secrets);
@@ -145,12 +143,12 @@ final class DriveManager
     }
 
     /**
-     * Returns the secrets to use: the given ones, with empty fields filled from the saved drive.
+     * Returns the service's secrets to use: the given ones, with empty fields filled from the saved drive.
      */
-    private function secretsFor(?DriveRecord $saved, array $input): array
+    private function secretsFor(?DriveRecord $saved, string $service, array $input): array
     {
         $secrets = [];
-        foreach (self::SECRET_KEYS as $key) {
+        foreach ($this->factory->secretKeys($service) as $key) {
             $secrets[$key] = trim((string) ($input[$key] ?? ''));
         }
 

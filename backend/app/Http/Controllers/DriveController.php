@@ -10,9 +10,10 @@ use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Drive\DriveManager;
 use BitApps\FM\Drive\DriveNotFound;
 use BitApps\FM\Drive\DriveRecord;
-use BitApps\FM\Drive\DriveService;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Secret\SecretUnreadable;
+use BitApps\FM\Drive\Service\ServiceDefinition;
+use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Http\Requests\Drives\DriveDeleteRequest;
 use BitApps\FM\Http\Requests\Drives\DriveListRequest;
 use BitApps\FM\Http\Requests\Drives\DriveSaveRequest;
@@ -59,7 +60,7 @@ final class DriveController
 
         return Response::success([
             'drives'   => array_map(static fn (DriveRecord $drive): array => $drive->toPublicArray(), $drives),
-            'services' => array_map(static fn (string $id): array => ['id' => $id, 'label' => DriveService::label($id)], DriveService::all()),
+            'services' => array_map(static fn (ServiceDefinition $service): array => $service->toPublicArray(), ServiceRegistry::forSite()->all()),
             'roles'    => array_values($permissions->allRoles()),
             'commands' => array_values($permissions->allCommands()),
             'users'    => self::namedUsers($drives),
