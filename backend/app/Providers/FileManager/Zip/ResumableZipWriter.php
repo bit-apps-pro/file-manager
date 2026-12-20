@@ -326,7 +326,7 @@ final class ResumableZipWriter
             'headerOffset' => $headerOffset,
             'dataOffset'   => FileOps::tell($this->zip),
             'sourceOffset' => 0,
-            'crc'          => self::exportCrc(hash_init(self::CRC_ALGORITHM)),
+            'crc'          => HashState::export(hash_init(self::CRC_ALGORITHM)),
         ];
 
         return true;
@@ -345,7 +345,11 @@ final class ResumableZipWriter
             return;
         }
 
-        $crc     = self::importCrc($current['crc']);
+        $crc     = HashState::import($current['crc']);
+        if ($crc === null) {
+            throw new ZipWriterException('The saved CRC state of the zip job is invalid.');
+        }
+
         $deflate = $current['method'] === ZipCompression::DEFLATE ? self::newDeflate() : null;
         $source  = $this->sources->open($entry->path());
 
@@ -358,7 +362,7 @@ final class ResumableZipWriter
 
         if ($offset < $entry->size()) {
             $this->state['current']['sourceOffset'] = $offset;
-            $this->state['current']['crc']          = self::exportCrc($crc);
+            $this->state['current']['crc']          = HashState::export($crc);
 
             return;
         }
@@ -639,27 +643,6 @@ final class ResumableZipWriter
         }
 
         return $pause ? ZLIB_FULL_FLUSH : ZLIB_NO_FLUSH;
-    }
-
-    /**
-     * Serializes a CRC context for the state; the state signature protects it.
-     */
-    private static function exportCrc(HashContext $crc): string
-    {
-        return base64_encode(serialize($crc));
-    }
-
-    /**
-     * Restores a CRC context; only HashContext may be created, never any other class.
-     */
-    private static function importCrc(string $data): HashContext
-    {
-        $crc = unserialize(base64_decode($data), ['allowed_classes' => [HashContext::class]]);
-        if (!$crc instanceof HashContext) {
-            throw new ZipWriterException('The saved CRC state of the zip job is invalid.');
-        }
-
-        return $crc;
     }
 
     /**

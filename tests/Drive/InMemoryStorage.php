@@ -31,6 +31,20 @@ final class InMemoryStorage implements Storage
      */
     public array $writtenFrom = [];
 
+    public int $uploadPartSize = 1;
+
+    /**
+     * @var string[] bytes of every uploaded part, in order
+     */
+    public array $partsSent = [];
+
+    public int $statSizeShift = 0;
+
+    /**
+     * @var array<string, string> upload id => bytes received so far
+     */
+    private array $uploads = [];
+
     /**
      * Starts with the given items; folders are created for every parent.
      */
@@ -68,7 +82,13 @@ final class InMemoryStorage implements Storage
     {
         $this->count('stat');
 
-        return \array_key_exists($path, $this->items) ? $this->item($path) : null;
+        if (!\array_key_exists($path, $this->items)) {
+            return null;
+        }
+
+        $item = $this->item($path);
+
+        return $this->statSizeShift === 0 || $item->isFolder() ? $item : new StorageItem($path, false, $item->size() + $this->statSizeShift, $item->modified());
     }
 
     /**
@@ -149,34 +169,48 @@ final class InMemoryStorage implements Storage
     }
 
     /**
-     * Not used by these tests.
+     * Starts an upload in parts kept in memory.
      */
     public function startUpload(string $path): UploadSession
     {
-        return new UploadSession($path, 'mem', 1);
+        $this->count('startUpload');
+        $id                 = 'mem-' . \count($this->uploads);
+        $this->uploads[$id] = '';
+
+        return new UploadSession($path, $id, $this->uploadPartSize);
     }
 
     /**
-     * Not used by these tests.
+     * Keeps one more part.
      */
     public function uploadPart(UploadSession $session, string $bytes): UploadSession
     {
-        return $session;
+        $this->count('uploadPart');
+        $this->partsSent[]                     = $bytes;
+        $this->uploads[$session->uploadId()] .= $bytes;
+
+        return $session->withPart($session->nextPartNumber(), 'etag', \strlen($bytes));
     }
 
     /**
-     * Not used by these tests.
+     * Stores the joined parts as the file.
      */
     public function finishUpload(UploadSession $session): StorageItem
     {
+        $this->count('finishUpload');
+        $this->put($session->path(), $this->uploads[$session->uploadId()]);
+        unset($this->uploads[$session->uploadId()]);
+
         return $this->item($session->path());
     }
 
     /**
-     * Not used by these tests.
+     * Drops the parts of an upload.
      */
     public function abortUpload(UploadSession $session): void
     {
+        $this->count('abortUpload');
+        unset($this->uploads[$session->uploadId()]);
     }
 
     /**
