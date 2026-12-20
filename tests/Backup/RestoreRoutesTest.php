@@ -6,6 +6,8 @@ namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\Job\BackgroundJob;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
+use BitApps\FM\Backup\Job\BackupLock;
+use BitApps\FM\Backup\Job\SitePause;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Backup\Restore\RestoreRequests;
 use BitApps\FM\Http\Controllers\RestoreController;
@@ -66,8 +68,8 @@ final class RestoreRoutesTest extends TestCase
     public static function routeRequests(): array
     {
         return [
-            'get, step, cancel, keep, undo, reject' => [BackupRequest::class],
-            'preview, approve'                      => [RestoreBackupRequest::class],
+            'get, step, cancel, keep, undo, reject'          => [BackupRequest::class],
+            'preview, approve'                               => [RestoreBackupRequest::class],
             'start'                                          => [RestoreStartRequest::class],
         ];
     }
@@ -224,6 +226,22 @@ final class RestoreRoutesTest extends TestCase
 
         $this->controller()->cancel(self::request(BackupRequest::class, []));
         $this->assertSame(RestoreJobRecord::CANCELLED, Response::getData()['status']);
+    }
+
+    public function testStepGivesThePauseKeyOnlyWhileTheRestorePausesTheSite(): void
+    {
+        $this->controller()->start($this->startRequest());
+        $this->controller()->step(self::request(BackupRequest::class, []));
+        $this->assertNull(Response::getData()['pauseKey']);
+
+        $this->runRestore(0.0, fn (): bool => is_file($this->dir . '/site/.maintenance'));
+        $lock = BackupLock::take($this->restoreStore()->folder(), false, BackupLock::RESTORE);
+        $this->controller()->step(self::request(BackupRequest::class, []));
+        BackupLock::release($lock);
+
+        $key = (new SitePause($this->dir . '/site', fn (): int => $this->now))->key();
+        $this->assertNotNull($key);
+        $this->assertSame($key, Response::getData()['pauseKey']);
     }
 
     public function testKeepAnswersTheKeptRestore(): void

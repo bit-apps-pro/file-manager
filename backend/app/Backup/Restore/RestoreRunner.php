@@ -235,6 +235,14 @@ final class RestoreRunner
     }
 
     /**
+     * Returns the key that lets the restore's own requests through the site pause, or null when the site is not paused by us.
+     */
+    public function pauseKey(): ?string
+    {
+        return $this->site->pause()->key();
+    }
+
+    /**
      * Returns the warnings kept for the current restore (the first Manifest::MAX_WARNINGS), or none once its work folder is gone.
      *
      * @return string[]

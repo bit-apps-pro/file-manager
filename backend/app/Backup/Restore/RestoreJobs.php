@@ -159,6 +159,14 @@ final class RestoreJobs implements BackgroundJobs
     }
 
     /**
+     * Returns the key that lets the admin's restore steps through the site pause, or null when the site is not paused by us.
+     */
+    public function pauseKey(): ?string
+    {
+        return $this->runner->pauseKey();
+    }
+
+    /**
      * Returns the warnings of the current restore, for the admin to read before keep or undo.
      *
      * @return string[]

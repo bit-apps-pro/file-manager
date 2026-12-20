@@ -74,6 +74,11 @@ export interface RestoreJob {
   updatedAt: number
 }
 
+/** A restore step answer: the job, plus the key that lets the next step through the site pause. */
+export interface RestoreStepAnswer extends RestoreJob {
+  pauseKey: string | null
+}
+
 export interface RestoreRequest {
   driveId: number
   backupId: string

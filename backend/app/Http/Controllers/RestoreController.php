@@ -74,7 +74,11 @@ final class RestoreController
      */
     public function step(BackupRequest $request)
     {
-        return BackupResponse::of(fn (): ?array => self::view($this->jobs()->step()));
+        return BackupResponse::of(function (): ?array {
+            $view = self::view($this->jobs()->step());
+
+            return $view === null ? null : $view + ['pauseKey' => $this->jobs()->pauseKey()];
+        });
     }
 
     /**

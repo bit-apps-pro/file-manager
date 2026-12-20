@@ -87,6 +87,19 @@ describe('RestoreProgress', () => {
     )
   })
 
+  it('sends the pause key back on the next step while the site is paused', async () => {
+    serve(job('apply_files'), success({ ...job('apply_files'), pauseKey: 'k1' }))
+
+    render(<RestoreProgress />, { wrapper })
+
+    await waitFor(() => {
+      const steps = request.mock.calls.filter(([options]) => options.action === 'restore/step')
+      expect(steps.length).toBeGreaterThan(1)
+      expect(steps[0][0].headers).toBeUndefined()
+      expect(steps[1][0].headers).toEqual({ 'X-Bitapps-Fm-Pause-Key': 'k1' })
+    })
+  })
+
   it('shows how the restore ended', async () => {
     serve(job('done', 'undone'))
 

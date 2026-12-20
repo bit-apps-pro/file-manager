@@ -12,6 +12,8 @@ export interface StepLoopHandlers<T> {
   onAnswer: (job: T | null) => boolean
   /** Tells whether a failed answer (null when the call threw) ends the loop; otherwise the loop waits and tries again. */
   onFailure?: (response: Response<T> | null) => boolean
+  /** Gives extra headers for the next call. */
+  headers?: () => Record<string, string> | undefined
   /** Runs once when the loop ends by itself. */
   onEnd?: () => void
 }
@@ -38,7 +40,7 @@ export default function useStepLoop<T>(
     let stopped = false
     const stepOnce = async (): Promise<boolean> => {
       const startedAt = Date.now()
-      const call = request<T | null>({ action })
+      const call = request<T | null>({ action, headers: latest.current.headers?.() })
       lastCall.current = call.catch(() => undefined)
       const response = await call.catch(() => null)
       if (stopped) {
