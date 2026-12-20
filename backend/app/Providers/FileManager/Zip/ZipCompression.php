@@ -24,16 +24,24 @@ final class ZipCompression
     ];
 
     /**
-     * Returns the zip method for an entry: STORE for folders and compressed formats, DEFLATE otherwise.
+     * Returns the zip method for an entry: STORE for folders, compressed formats and hosts without zlib, DEFLATE otherwise.
      */
     public static function methodFor(ZipSourceEntry $entry): int
     {
-        if ($entry->isFolder()) {
+        if ($entry->isFolder() || !self::canDeflate()) {
             return self::STORE;
         }
 
         $extension = strtolower(pathinfo($entry->name(), PATHINFO_EXTENSION));
 
         return \in_array($extension, self::STORED_EXTENSIONS, true) ? self::STORE : self::DEFLATE;
+    }
+
+    /**
+     * Tells whether PHP has the zlib functions the writer uses for deflate.
+     */
+    private static function canDeflate(): bool
+    {
+        return \function_exists('deflate_init') && \function_exists('deflate_add');
     }
 }
