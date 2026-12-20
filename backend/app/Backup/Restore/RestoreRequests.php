@@ -54,6 +54,7 @@ final class RestoreRequests
     public function create(int $driveId, string $backupId, int $userId): array
     {
         $manifest = $this->jobs->assertRestorable($driveId, $backupId);
+        $this->jobs->assertSavedPassphraseFits($manifest);
         $request  = array_combine(self::FIELDS, [
             $driveId,
             $manifest->id(),
@@ -82,7 +83,7 @@ final class RestoreRequests
     }
 
     /**
-     * Starts the restore of the pending request the admin reviewed (same drive and backup) with the default choices, then removes the request; a refused start keeps it.
+     * Starts the restore of the pending request the admin reviewed (same drive and backup) with the default choices and the saved passphrase, then removes the request; a refused start keeps it.
      */
     public function approve(int $driveId, string $backupId): RestoreJobRecord
     {
@@ -95,6 +96,7 @@ final class RestoreRequests
             throw new BackupRefused(self::CHANGED);
         }
 
+        $this->jobs->assertSavedPassphraseFits($this->jobs->assertRestorable($driveId, $backupId));
         $record = $this->jobs->start($request['driveId'], $request['backupId'], [], '');
         delete_option(self::OPTION);
 

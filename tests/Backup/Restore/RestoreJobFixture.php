@@ -117,6 +117,26 @@ trait RestoreJobFixture
     }
 
     /**
+     * Saves the passphrase for the site, makes a finished encrypted backup with it and returns its ID.
+     */
+    private function encryptedBackup(string $passphrase): string
+    {
+        $this->sitePassphrase()->set($passphrase);
+        $id = $this->jobs()->start($this->backupOptions(true, true, true))->id();
+        $this->runToEnd();
+
+        return $id;
+    }
+
+    /**
+     * Turns backup encryption on in the saved settings.
+     */
+    private function turnEncryptionOn(): void
+    {
+        (new BackupSettings())->save(['encrypt' => true] + (new BackupSettings())->get());
+    }
+
+    /**
      * Starts a restore of the fixture backup.
      */
     private function startRestore(array $input = []): RestoreJobRecord

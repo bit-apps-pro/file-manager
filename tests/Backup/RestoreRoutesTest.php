@@ -126,7 +126,7 @@ final class RestoreRoutesTest extends TestCase
 
         $this->assertSame(200, Response::getHttpStatusCode());
         $data = Response::getData();
-        $this->assertSame(['backup', 'signed', 'sameSite', 'contents', 'defaults', 'needsBytes', 'freeBytes', 'refusal'], array_keys($data));
+        $this->assertSame(['backup', 'signed', 'sameSite', 'encrypted', 'passphraseFits', 'contents', 'defaults', 'needsBytes', 'freeBytes', 'refusal'], array_keys($data));
         $this->assertSame([$this->backupId, true, true, null], [$data['backup']['id'], $data['signed'], $data['sameSite'], $data['refusal']]);
         $this->assertTrue($data['defaults']['safetyBackup']);
         $this->assertFalse($data['defaults']['trustUnsigned']);
@@ -180,6 +180,37 @@ final class RestoreRoutesTest extends TestCase
         $this->assertSame(422, Response::getHttpStatusCode());
         $this->assertStringStartsWith('Not enough free disk space. The restore needs about ', Response::getMessage());
         $this->assertSame([], $this->posts);
+    }
+
+    public function testStartPassesThePassphraseUnchanged(): void
+    {
+        $passphrase = '  x y z 123456 ';
+        $id         = $this->encryptedBackup($passphrase);
+        $this->sitePassphrase()->remove();
+
+        $this->controller()->start(self::request(RestoreStartRequest::class, ['driveId' => $this->driveId, 'backupId' => $id, 'options' => ['safetyBackup' => false], 'passphrase' => $passphrase]));
+
+        $this->assertSame(200, Response::getHttpStatusCode());
+        $this->assertSame(RestoreJobRecord::RUNNING, Response::getData()['status']);
+    }
+
+    public function testNoAnswerContainsThePassphrase(): void
+    {
+        $passphrase = 'a secret phrase 4242';
+        $id         = $this->encryptedBackup($passphrase);
+        $answers    = [];
+
+        $this->controller()->start(self::request(RestoreStartRequest::class, ['driveId' => $this->driveId, 'backupId' => $id, 'options' => ['safetyBackup' => false], 'passphrase' => $passphrase]));
+        $answers[] = Response::getData();
+        $this->controller()->preview(self::request(RestoreBackupRequest::class, ['driveId' => $this->driveId, 'backupId' => $id]));
+        $answers[] = Response::getData();
+        $this->controller()->get(self::request(BackupRequest::class, []));
+        $answers[] = Response::getData();
+        $this->controller()->step(self::request(BackupRequest::class, []));
+        $answers[] = Response::getData();
+
+        $this->assertSame(200, Response::getHttpStatusCode());
+        $this->assertStringNotContainsString($passphrase, (string) json_encode($answers));
     }
 
     public function testStartWithAnUnknownOptionIs422(): void

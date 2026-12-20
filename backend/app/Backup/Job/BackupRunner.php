@@ -8,7 +8,6 @@ use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Database\DatabaseReader;
 use BitApps\FM\Backup\Database\SqlExporter;
 use BitApps\FM\Backup\Database\TableStats;
-use BitApps\FM\Backup\Encryption\BackupEncryption;
 use BitApps\FM\Backup\Encryption\BackupKey;
 use BitApps\FM\Backup\Encryption\JobPassphrase;
 use BitApps\FM\Backup\Encryption\KeyParams;
@@ -20,7 +19,6 @@ use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Drive\DriveRecords;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Http\StorageException;
-use BitApps\FM\Drive\Secret\SecretUnreadable;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\SignedJsonFile;
@@ -424,21 +422,8 @@ final class BackupRunner
      */
     private function startEncryption(): array
     {
-        if (!BackupEncryption::isAvailable()) {
-            throw new BackupRefused(BackupEncryption::NO_SODIUM);
-        }
-
-        try {
-            $passphrase = $this->site->passphrase()->read();
-        } catch (SecretUnreadable $e) {
-            throw new BackupRefused(BackupEncryption::UNREADABLE);
-        }
-
-        if ($passphrase === null) {
-            throw new BackupRefused(BackupEncryption::NOT_SET);
-        }
-
-        $params = KeyParams::create();
+        $passphrase = $this->site->passphrase()->forNewBackup();
+        $params     = KeyParams::create();
 
         return [$passphrase, $params->withKeyCheck(BackupKey::check(BackupKey::derive($passphrase, $params)))];
     }

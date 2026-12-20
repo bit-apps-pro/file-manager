@@ -7,6 +7,8 @@ use BitApps\FM\Backup\BackupId;
 use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Database\WpDatabaseReader;
+use BitApps\FM\Backup\Encryption\BackupEncryption;
+use BitApps\FM\Backup\Encryption\BackupKey;
 use BitApps\FM\Backup\Encryption\BackupPassphrase;
 use BitApps\FM\Backup\Job\BackgroundJobs;
 use BitApps\FM\Backup\Job\BackupBusy;
@@ -77,9 +79,11 @@ final class RestoreJobs implements BackgroundJobs
     }
 
     /**
-     * Starts a restore of a backup on a drive; throws BackupBusy while a job holds the site, BackupRefused when a check fails, InvalidArgumentException for bad input.
+     * Starts a restore of a backup on a drive; an encrypted backup uses the typed passphrase, else the saved one, which is never saved by a restore.
+     *
+     * Throws BackupBusy while a job holds the site, BackupRefused when a check fails (all before the work folder is made), InvalidArgumentException for bad input.
      */
-    public function start(int $driveId, string $backupId, array $input, string $typedId): RestoreJobRecord
+    public function start(int $driveId, string $backupId, array $input, string $typedId, string $passphrase = ''): RestoreJobRecord
     {
         $current = $this->store->current();
         if ($current !== null && ($current->isActive() || $current->status() === RestoreJobRecord::STALLED)) {
@@ -94,9 +98,13 @@ final class RestoreJobs implements BackgroundJobs
         $manifest = $this->manifest($driveId, $backupId);
         $options  = RestoreOptions::fromInput($input, $manifest);
         $this->check->assertCanRestore($manifest, $options, $typedId);
+        $chosen = $manifest->isEncrypted() ? $this->passphraseFor($manifest, $passphrase) : null;
         $safety = $options->safetyBackup() ? BackupOptions::fromInput(['driveId' => $driveId, 'database' => true, 'files' => true], $this->settings) : null;
+        if ($safety !== null && $safety->encrypt()) {
+            $this->passphrase->forNewBackup();
+        }
 
-        return $this->runner->begin($manifest, $options, $driveId, $safety, $manifest->isEncrypted() ? $this->passphrase->read() : null);
+        return $this->runner->begin($manifest, $options, $driveId, $safety, $chosen);
     }
 
     /**
@@ -118,13 +126,15 @@ final class RestoreJobs implements BackgroundJobs
                 'wordpressVersion' => $manifest->wordpressVersion(),
                 'warningCount'     => $manifest->warningCount(),
             ],
-            'signed'     => $this->check->isSigned($manifest),
-            'sameSite'   => $this->check->isSameSite($manifest),
-            'contents'   => $manifest->contents(),
-            'defaults'   => $defaults->toArray(),
-            'needsBytes' => $this->check->neededBytes($manifest, $defaults),
-            'freeBytes'  => (int) min($this->check->freeBytes(), PHP_INT_MAX),
-            'refusal'    => $this->refusal($manifest, RestoreOptions::fromInput(['trustUnsigned' => true], $manifest), $manifest->id()),
+            'signed'         => $this->check->isSigned($manifest),
+            'sameSite'       => $this->check->isSameSite($manifest),
+            'encrypted'      => $manifest->isEncrypted(),
+            'passphraseFits' => $manifest->isEncrypted() ? $this->savedPassphraseFits($manifest) : null,
+            'contents'       => $manifest->contents(),
+            'defaults'       => $defaults->toArray(),
+            'needsBytes'     => $this->check->neededBytes($manifest, $defaults),
+            'freeBytes'      => (int) min($this->check->freeBytes(), PHP_INT_MAX),
+            'refusal'        => $this->refusal($manifest, RestoreOptions::fromInput(['trustUnsigned' => true], $manifest), $manifest->id()),
         ];
     }
 
@@ -137,6 +147,16 @@ final class RestoreJobs implements BackgroundJobs
         $this->check->assertCanRestore($manifest, RestoreOptions::fromInput([], $manifest), '');
 
         return $manifest;
+    }
+
+    /**
+     * Throws BackupRefused when the backup is encrypted and the saved passphrase is missing, unreadable or wrong: an AI request cannot carry a passphrase.
+     */
+    public function assertSavedPassphraseFits(Manifest $manifest): void
+    {
+        if ($manifest->isEncrypted() && !$this->savedPassphraseFits($manifest)) {
+            throw new BackupRefused(BackupEncryption::AI_NEEDS_SCREEN);
+        }
     }
 
     /**
@@ -235,5 +255,36 @@ final class RestoreJobs implements BackgroundJobs
         }
 
         return $manifest;
+    }
+
+    /**
+     * Returns the passphrase for an encrypted backup: the typed one, else the saved one; throws BackupRefused when there is none or it does not fit.
+     */
+    private function passphraseFor(Manifest $manifest, string $typed): string
+    {
+        if (!BackupEncryption::isAvailable()) {
+            throw new BackupRefused(BackupEncryption::NO_SODIUM);
+        }
+
+        $passphrase = $typed !== '' ? $typed : $this->passphrase->readable();
+        if ($passphrase === null) {
+            throw new BackupRefused(BackupEncryption::NEEDED);
+        }
+
+        if (!BackupKey::fits($passphrase, $manifest->keyParams())) {
+            throw new BackupRefused($typed !== '' ? BackupEncryption::WRONG : BackupEncryption::NEEDED);
+        }
+
+        return $passphrase;
+    }
+
+    /**
+     * Tells whether this server can decrypt and the saved passphrase opens the encrypted backup.
+     */
+    private function savedPassphraseFits(Manifest $manifest): bool
+    {
+        $saved = $this->passphrase->readable();
+
+        return BackupEncryption::isAvailable() && $saved !== null && BackupKey::fits($saved, $manifest->keyParams());
     }
 }

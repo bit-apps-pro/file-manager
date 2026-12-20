@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup\Restore;
 
+use BitApps\FM\Backup\Encryption\BackupEncryption;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
+use BitApps\FM\Backup\Encryption\JobPassphrase;
 use BitApps\FM\Backup\Job\BackupBusy;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
+use BitApps\FM\Drive\Secret\SecretBox;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
@@ -22,6 +26,10 @@ require_once __DIR__ . '/RestoreJobFixture.php';
 final class RestoreJobsTest extends TestCase
 {
     use RestoreJobFixture;
+
+    private const PASSPHRASE = 'the test passphrase 1';
+
+    private const OTHER_PASSPHRASE = 'another passphrase 22';
 
     protected function setUp(): void
     {
@@ -75,6 +83,82 @@ final class RestoreJobsTest extends TestCase
         $this->restoreJobs()->start($this->driveId, '20261220-153000-ffffff', [], '');
     }
 
+    public function testEncryptedRestoreUsesTheSavedPassphrase(): void
+    {
+        $id = $this->encryptedBackup(self::PASSPHRASE);
+
+        $record = $this->restoreJobs()->start($this->driveId, $id, ['safetyBackup' => false], '');
+
+        $this->assertSame(RestoreJobRecord::RUNNING, $record->status());
+        $this->assertSame(self::PASSPHRASE, JobPassphrase::open($this->restoreStore()->workFolder()->jobDir($record->id()), $this->secretBox()));
+    }
+
+    public function testEncryptedRestoreAsksForThePassphraseWhenNoneIsSaved(): void
+    {
+        $id = $this->encryptedBackup(self::PASSPHRASE);
+        $this->sitePassphrase()->remove();
+
+        $this->assertRefusedWithoutAFolder(BackupEncryption::NEEDED, fn () => $this->restoreJobs()->start($this->driveId, $id, ['safetyBackup' => false], ''));
+    }
+
+    public function testWrongTypedPassphraseIsRefusedBeforeAnyDownload(): void
+    {
+        $id        = $this->encryptedBackup(self::PASSPHRASE);
+        $downloads = $this->storage->callCount('downloadRange');
+
+        $this->assertRefusedWithoutAFolder(BackupEncryption::WRONG, fn () => $this->restoreJobs()->start($this->driveId, $id, ['safetyBackup' => false], '', self::OTHER_PASSPHRASE));
+        $this->assertSame($downloads, $this->storage->callCount('downloadRange'));
+    }
+
+    public function testSavedPassphraseThatDoesNotFitAsksForThePassphrase(): void
+    {
+        $id = $this->encryptedBackup(self::PASSPHRASE);
+        $this->sitePassphrase()->set(self::OTHER_PASSPHRASE);
+
+        $this->assertRefusedWithoutAFolder(BackupEncryption::NEEDED, fn () => $this->restoreJobs()->start($this->driveId, $id, ['safetyBackup' => false], ''));
+    }
+
+    public function testTypedPassphraseIsNotSavedForTheSite(): void
+    {
+        $id = $this->encryptedBackup(self::PASSPHRASE);
+        $this->sitePassphrase()->set(self::OTHER_PASSPHRASE);
+
+        $record = $this->restoreJobs()->start($this->driveId, $id, ['safetyBackup' => false], '', self::PASSPHRASE);
+
+        $this->assertSame(RestoreJobRecord::RUNNING, $record->status());
+        $this->assertSame(self::OTHER_PASSPHRASE, $this->sitePassphrase()->read());
+    }
+
+    public function testPreviewTellsWhetherTheSavedPassphraseFits(): void
+    {
+        $id = $this->encryptedBackup(self::PASSPHRASE);
+        $this->assertSame([true, true], $this->encryptionPreview($id));
+
+        $this->sitePassphrase()->set(self::OTHER_PASSPHRASE);
+        $this->assertSame([true, false], $this->encryptionPreview($id));
+
+        $this->sitePassphrase()->remove();
+        $this->assertSame([true, false], $this->encryptionPreview($id));
+        $this->assertSame([false, null], $this->encryptionPreview($this->backupId));
+    }
+
+    public function testPlainBackupNeedsNoPassphraseWhileEncryptionIsOn(): void
+    {
+        $this->turnEncryptionOn();
+
+        $record = $this->restoreJobs()->start($this->driveId, $this->backupId, ['safetyBackup' => false], '');
+
+        $this->assertSame(RestoreJobRecord::RUNNING, $record->status());
+    }
+
+    public function testSafetyBackupStopsTheRestoreWhenThePassphraseIsUnreadable(): void
+    {
+        $this->turnEncryptionOn();
+        (new BackupPassphrase(new SecretBox('another-salt')))->set(self::PASSPHRASE);
+
+        $this->assertRefusedWithoutAFolder(BackupEncryption::UNREADABLE, fn () => $this->startRestore());
+    }
+
     public function testKeepIsRefusedWhileTheRestoreRuns(): void
     {
         $this->startRestore();
@@ -98,5 +182,31 @@ final class RestoreJobsTest extends TestCase
         }
 
         $this->assertSame(RestoreJobRecord::WAITING, $this->restoreJobs()->status()->status());
+    }
+
+    /**
+     * Asserts that the start is refused with the message and leaves no work folder.
+     */
+    private function assertRefusedWithoutAFolder(string $message, callable $start): void
+    {
+        try {
+            $start();
+            self::fail('The restore started.');
+        } catch (BackupRefused $refused) {
+            $this->assertSame($message, $refused->getMessage());
+        }
+
+        $this->assertSame([], $this->restoreStore()->workFolder()->ids());
+        $this->assertNull($this->restoreJobs()->status());
+    }
+
+    /**
+     * Returns the preview's encrypted flag and whether the saved passphrase fits.
+     */
+    private function encryptionPreview(string $backupId): array
+    {
+        $preview = $this->restoreJobs()->preview($this->driveId, $backupId);
+
+        return [$preview['encrypted'], $preview['passphraseFits']];
     }
 }

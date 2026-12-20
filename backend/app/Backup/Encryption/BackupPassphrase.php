@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup\Encryption;
 
+use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Secret\SecretUnreadable;
 use InvalidArgumentException;
@@ -88,6 +89,40 @@ final class BackupPassphrase
         }
 
         return $this->box->openString($sealed);
+    }
+
+    /**
+     * Returns the saved passphrase, or null when none is saved or it cannot be opened.
+     */
+    public function readable(): ?string
+    {
+        try {
+            return $this->read();
+        } catch (SecretUnreadable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Returns the saved passphrase for a new encrypted backup, or throws BackupRefused when this server cannot encrypt or no readable passphrase is saved.
+     */
+    public function forNewBackup(): string
+    {
+        if (!BackupEncryption::isAvailable()) {
+            throw new BackupRefused(BackupEncryption::NO_SODIUM);
+        }
+
+        try {
+            $passphrase = $this->read();
+        } catch (SecretUnreadable $e) {
+            throw new BackupRefused(BackupEncryption::UNREADABLE);
+        }
+
+        if ($passphrase === null) {
+            throw new BackupRefused(BackupEncryption::NOT_SET);
+        }
+
+        return $passphrase;
     }
 
     /**

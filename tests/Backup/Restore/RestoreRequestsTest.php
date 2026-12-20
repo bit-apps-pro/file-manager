@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup\Restore;
 
+use BitApps\FM\Backup\Encryption\BackupEncryption;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Backup\Restore\RestoreRequests;
@@ -21,6 +22,8 @@ require_once __DIR__ . '/RestoreJobFixture.php';
 final class RestoreRequestsTest extends TestCase
 {
     use RestoreJobFixture;
+
+    private const PASSPHRASE = 'the test passphrase 1';
 
     private const UNSIGNED = 'This backup was changed or was made with other site keys. Type the backup ID to restore it anyway.';
 
@@ -126,6 +129,33 @@ final class RestoreRequestsTest extends TestCase
         $this->expectExceptionMessage('There is no restore request to approve. It may have expired.');
 
         $this->requests()->approve($this->driveId, $this->backupId);
+    }
+
+    public function testAiRequestForEncryptedBackupIsRefusedWithoutAFittingPassphrase(): void
+    {
+        $id = $this->encryptedBackup(self::PASSPHRASE);
+        $this->sitePassphrase()->remove();
+
+        try {
+            $this->requests()->create($this->driveId, $id, 7);
+            self::fail('The request was saved.');
+        } catch (BackupRefused $refused) {
+            $this->assertSame(BackupEncryption::AI_NEEDS_SCREEN, $refused->getMessage());
+        }
+
+        $this->assertArrayNotHasKey(RestoreRequests::OPTION, $this->options);
+    }
+
+    public function testApproveRechecksThePassphrase(): void
+    {
+        $id = $this->encryptedBackup(self::PASSPHRASE);
+        $this->requests()->create($this->driveId, $id, 7);
+        $this->sitePassphrase()->set('another passphrase 22');
+
+        $this->expectException(BackupRefused::class);
+        $this->expectExceptionMessage(BackupEncryption::AI_NEEDS_SCREEN);
+
+        $this->requests()->approve($this->driveId, $id);
     }
 
     public function testRejectRemovesTheRequest(): void

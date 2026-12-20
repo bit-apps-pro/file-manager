@@ -53,7 +53,8 @@ final class RestoreController
             (int) $request->input('driveId'),
             (string) $request->input('backupId'),
             (array) ($request->input('options') ?? []),
-            (string) ($request->input('typedId') ?? '')
+            (string) ($request->input('typedId') ?? ''),
+            (string) ($request->input('passphrase') ?? '')
         )));
     }
 
