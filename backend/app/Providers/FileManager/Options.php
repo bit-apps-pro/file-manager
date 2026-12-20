@@ -10,6 +10,11 @@ use elFinderSessionInterface;
 class Options
 {
     /**
+     * elFinder's own archive limit (2G); also its guard against zip bombs on Extract, so the setting never raises it.
+     */
+    private const ELFINDER_ARCHIVE_LIMIT_BYTES = 2147483648;
+
+    /**
      * Set locale. Currently only UTF-8 locales are supported. Passed to setLocale PHP function.
      *
      * Warning: Setting the locale correctly is very important.
@@ -82,7 +87,7 @@ class Options
     private $_connectionFlagsPath;
 
     /**
-     * Max allowed archive files size in bytes (0 - no limit), given to every volume
+     * Max allowed archive files size in bytes, given to every volume, capped at ELFINDER_ARCHIVE_LIMIT_BYTES
      * Default value: not set (elFinder's volume default, 2G)
      *
      * @var int
@@ -205,7 +210,7 @@ class Options
     }
 
     /**
-     * Sets the archive size limit in bytes for zipdl, archive and extract on every volume; 0 keeps elFinder's default.
+     * Sets the archive size limit in bytes for zipdl, archive and extract on every volume; 0 or more than 2G keeps elFinder's 2G.
      */
     public function setMaxArcFilesSize(int $bytes): self
     {
@@ -311,11 +316,11 @@ class Options
     }
 
     /**
-     * Adds the archive size limit to one volume's options; 0 keeps the 2G default so the extract zip-bomb guard stays on.
+     * Adds the archive size limit to one volume's options when it is below elFinder's 2G, so the extract zip-bomb guard stays on.
      */
     private function withArchiveLimit(array $rootOptions): array
     {
-        if (!empty($this->_maxArcFilesSize)) {
+        if (!empty($this->_maxArcFilesSize) && $this->_maxArcFilesSize < self::ELFINDER_ARCHIVE_LIMIT_BYTES) {
             $rootOptions['maxArcFilesSize'] = $this->_maxArcFilesSize;
         }
 
