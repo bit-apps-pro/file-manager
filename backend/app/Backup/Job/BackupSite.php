@@ -61,7 +61,7 @@ final class BackupSite
             $skipped[] = \is_string($path) ? trim($path, '/') : null;
         }
 
-        return new self($sources, BackupPaths::siteFolder(home_url()), array_values(array_filter($skipped)), new SitePause(ABSPATH, 'time'), [
+        return new self($sources, BackupPaths::siteFolder(home_url()), array_values(array_filter($skipped)), SitePause::forSite(), [
             'siteUrl'     => home_url(),
             'wordpress'   => get_bloginfo('version'),
             'php'         => PHP_VERSION,

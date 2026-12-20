@@ -8,6 +8,7 @@ use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobStore;
+use BitApps\FM\Backup\Job\SitePause;
 use PHPUnit\Framework\TestCase;
 use WP_Mock;
 
@@ -79,6 +80,17 @@ final class BackgroundRunnerTest extends TestCase
         $this->assertSame('https://example.com/wp-admin/admin-ajax.php', $url);
         $this->assertFalse($request['blocking']);
         $this->assertSame(['action' => 'bitapps_fm_backups/run', 'id' => $record->id(), 'tick' => 0, 'token' => BackupBackgroundRunner::token($record->id(), 0)], $request['body']);
+        $this->assertSame([], $request['headers']);
+    }
+
+    public function testKickDuringAPauseSendsThePauseKey(): void
+    {
+        $record = $this->jobs()->start($this->backupOptions());
+        $this->sitePause()->begin();
+
+        $this->background(0.0)->kick($record);
+
+        $this->assertSame([SitePause::KEY_HEADER => $this->sitePause()->key()], $this->posts[0][1]['headers']);
     }
 
     public function testLoopbackWithBadTokenDoesNothing(): void
@@ -171,6 +183,11 @@ final class BackgroundRunnerTest extends TestCase
      */
     private function background(float $runSeconds): BackupBackgroundRunner
     {
-        return new BackupBackgroundRunner(fn () => $this->jobs(), $runSeconds);
+        return new BackupBackgroundRunner(fn () => $this->jobs(), $runSeconds, $this->sitePause());
+    }
+
+    private function sitePause(): SitePause
+    {
+        return new SitePause($this->dir . '/site', fn (): int => $this->now);
     }
 }

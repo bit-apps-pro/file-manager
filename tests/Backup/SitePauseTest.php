@@ -40,7 +40,39 @@ final class SitePauseTest extends TestCase
     {
         $this->assertSame(SitePause::PAUSED, $this->pause()->begin());
 
-        $this->assertSame('<?php $upgrading = 1797760800; ' . SitePause::MARKER . "\n", file_get_contents($this->dir . '/.maintenance'));
+        $file = (string) file_get_contents($this->dir . '/.maintenance');
+        $this->assertStringStartsWith('<?php $upgrading = 1797760800; ', $file);
+        $this->assertStringEndsWith(SitePause::MARKER . "\n", $file);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', (string) $this->pause()->key());
+    }
+
+    public function testOnlyARequestWithTheKeyPassesThePause(): void
+    {
+        $this->pause()->begin();
+        $key = (string) $this->pause()->key();
+
+        $this->assertSame(1797760800, $this->upgradingFor(null));
+        $this->assertSame(1797760800, $this->upgradingFor(str_repeat('0', 32)));
+        $this->assertSame(0, $this->upgradingFor($key));
+    }
+
+    public function testEachPauseHasItsOwnKey(): void
+    {
+        $this->pause()->begin();
+        $first = $this->pause()->key();
+        $this->pause()->end();
+        $this->pause()->begin();
+
+        $this->assertNotSame($first, $this->pause()->key());
+    }
+
+    public function testKeyIsNullWithoutOurPause(): void
+    {
+        $this->assertNull($this->pause()->key());
+
+        file_put_contents($this->dir . '/.maintenance', '<?php $upgrading = 1;');
+
+        $this->assertNull($this->pause()->key());
     }
 
     public function testBeginLeavesForeignFileAlone(): void
@@ -85,6 +117,18 @@ final class SitePauseTest extends TestCase
         $this->assertStringContainsString('$upgrading = 1797761100;', (string) file_get_contents($this->dir . '/.maintenance'));
     }
 
+    public function testRefreshKeepsTheKey(): void
+    {
+        $this->pause()->begin();
+        $key = $this->pause()->key();
+        $this->now += 300;
+
+        $this->pause()->refresh();
+
+        $this->assertSame($key, $this->pause()->key());
+        $this->assertSame(0, $this->upgradingFor((string) $key));
+    }
+
     public function testRefreshLeavesForeignFileAlone(): void
     {
         file_put_contents($this->dir . '/.maintenance', '<?php $upgrading = 1;');
@@ -92,6 +136,26 @@ final class SitePauseTest extends TestCase
         $this->pause()->refresh();
 
         $this->assertSame('<?php $upgrading = 1;', file_get_contents($this->dir . '/.maintenance'));
+    }
+
+    /**
+     * Loads the .maintenance file the way WordPress does, with or without the key header, and returns its $upgrading.
+     */
+    private function upgradingFor(?string $key): int
+    {
+        $server = $_SERVER;
+        if ($key !== null) {
+            $_SERVER['HTTP_' . strtoupper(str_replace('-', '_', SitePause::KEY_HEADER))] = $key;
+        }
+
+        try {
+            $upgrading = null;
+            require $this->dir . '/.maintenance';
+
+            return $upgrading;
+        } finally {
+            $_SERVER = $server;
+        }
     }
 
     /**

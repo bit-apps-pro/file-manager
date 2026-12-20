@@ -19,6 +19,20 @@ final class SitePause
 
     public const NOT_WRITABLE = 'not_writable';
 
+    /**
+     * Request header that lets the backup's own requests through the pause.
+     */
+    public const KEY_HEADER = 'X-Bitapps-Fm-Pause-Key';
+
+    private const KEY_SERVER_VAR = 'HTTP_X_BITAPPS_FM_PAUSE_KEY';
+
+    private const KEY_PATTERN = "/hash_equals\\('([a-f0-9]{32})'/";
+
+    private const FILE_TEMPLATE = <<<'PHP'
+        <?php $upgrading = %d; if (hash_equals('%s', (string) ($_SERVER['%s'] ?? ''))) { $upgrading = 0; } %s
+
+        PHP;
+
     private const FILE_NAME = '.maintenance';
 
     private string $path;
@@ -35,6 +49,14 @@ final class SitePause
     {
         $this->path  = rtrim($abspath, '/') . '/' . self::FILE_NAME;
         $this->clock = $clock;
+    }
+
+    /**
+     * Returns the pause of this site: the .maintenance file in ABSPATH, timed by the system clock.
+     */
+    public static function forSite(): self
+    {
+        return new self(ABSPATH, 'time');
     }
 
     /**
@@ -59,7 +81,7 @@ final class SitePause
         $handle = FileOps::createPrivateFile($this->path, 'xb');
 
         try {
-            FileOps::write($handle, $this->contents());
+            FileOps::write($handle, $this->contents(bin2hex(random_bytes(16))));
         } finally {
             FileOps::close($handle);
         }
@@ -72,8 +94,9 @@ final class SitePause
      */
     public function refresh(): void
     {
-        if ($this->isOurs()) {
-            FileOps::putPrivateFile($this->path, $this->contents());
+        $key = $this->key();
+        if ($key !== null) {
+            FileOps::putPrivateFile($this->path, $this->contents($key));
         }
     }
 
@@ -88,6 +111,14 @@ final class SitePause
     }
 
     /**
+     * Returns the key of our running pause, or null when the site is not paused by us.
+     */
+    public function key(): ?string
+    {
+        return $this->isOurs() && preg_match(self::KEY_PATTERN, (string) file_get_contents($this->path), $match) ? $match[1] : null;
+    }
+
+    /**
      * Tells whether the .maintenance file exists and holds our marker.
      */
     private function isOurs(): bool
@@ -96,10 +127,10 @@ final class SitePause
     }
 
     /**
-     * Returns the file content: the pause start time WordPress reads, and our marker.
+     * Returns the file content: the pause start time WordPress reads, reset to 0 for a request that sends the key, and our marker.
      */
-    private function contents(): string
+    private function contents(string $key): string
     {
-        return '<?php $upgrading = ' . ($this->clock)() . '; ' . self::MARKER . "\n";
+        return \sprintf(self::FILE_TEMPLATE, ($this->clock)(), $key, self::KEY_SERVER_VAR, self::MARKER);
     }
 }

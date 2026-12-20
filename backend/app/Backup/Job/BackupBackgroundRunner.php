@@ -33,13 +33,16 @@ final class BackupBackgroundRunner
 
     private float $runSeconds;
 
+    private SitePause $pause;
+
     /**
      * @param null|callable(): BackupJobs $jobsFactory builds the site's backup jobs when work comes; defaults to BackupJobs::forSite()
      */
-    public function __construct(?callable $jobsFactory = null, float $runSeconds = self::RUN_SECONDS)
+    public function __construct(?callable $jobsFactory = null, float $runSeconds = self::RUN_SECONDS, ?SitePause $pause = null)
     {
         $this->jobsFactory = $jobsFactory ?? [BackupJobs::class, 'forSite'];
         $this->runSeconds  = $runSeconds;
+        $this->pause       = $pause ?? SitePause::forSite();
     }
 
     /**
@@ -60,6 +63,7 @@ final class BackupBackgroundRunner
             'blocking'  => false,
             'timeout'   => self::LOOPBACK_TIMEOUT,
             'sslverify' => apply_filters('https_local_ssl_verify', false),
+            'headers'   => $this->pauseHeaders(),
             'body'      => [
                 'action' => Config::withPrefix(self::LOOPBACK_ROUTE),
                 'id'     => $job->id(),
@@ -127,6 +131,16 @@ final class BackupBackgroundRunner
         wp_clear_scheduled_hook(self::CRON_HOOK);
         ($this->jobsFactory)()->purge();
         delete_option(BackupSettings::OPTION);
+    }
+
+    /**
+     * Returns the header that lets the loopback through our own site pause; none when the site is not paused by us.
+     */
+    private function pauseHeaders(): array
+    {
+        $key = $this->pause->key();
+
+        return $key === null ? [] : [SitePause::KEY_HEADER => $key];
     }
 
     /**
