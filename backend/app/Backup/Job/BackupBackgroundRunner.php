@@ -4,6 +4,7 @@ namespace BitApps\FM\Backup\Job;
 
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Restore\RestoreJobs;
+use BitApps\FM\Backup\Restore\RestoreRequests;
 use BitApps\FM\Config;
 
 \defined('ABSPATH') || exit();
@@ -134,13 +135,14 @@ final class BackupBackgroundRunner
     }
 
     /**
-     * Also deletes the job record, the work folders and the backup settings (backups on drives stay).
+     * Also deletes the job record, the work folders, the backup settings and any restore request (backups on drives stay).
      */
     public function uninstall(): void
     {
         wp_clear_scheduled_hook(self::CRON_HOOK);
         ($this->factories[BackgroundJob::BACKUP])()->purge();
         delete_option(BackupSettings::OPTION);
+        delete_option(RestoreRequests::OPTION);
     }
 
     /**

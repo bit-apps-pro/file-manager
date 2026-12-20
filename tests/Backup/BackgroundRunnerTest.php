@@ -11,6 +11,7 @@ use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobStore;
 use BitApps\FM\Backup\Job\SitePause;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
+use BitApps\FM\Backup\Restore\RestoreRequests;
 use BitApps\FM\Tests\Backup\Restore\RestoreJobFixture;
 use PHPUnit\Framework\TestCase;
 use WP_Mock;
@@ -242,12 +243,14 @@ final class BackgroundRunnerTest extends TestCase
     public function testUninstallDeletesOptionsAndFolder(): void
     {
         $this->jobs()->start($this->backupOptions());
-        $this->options[BackupSettings::OPTION] = ['partSizeMb' => 100, 'skipPatterns' => []];
+        $this->options[BackupSettings::OPTION]   = ['partSizeMb' => 100, 'skipPatterns' => []];
+        $this->options[RestoreRequests::OPTION]  = ['backupId' => $this->backupId];
 
         $this->background(0.0)->uninstall();
 
         $this->assertArrayNotHasKey(BackupJobStore::OPTION, $this->options);
         $this->assertArrayNotHasKey(BackupSettings::OPTION, $this->options);
+        $this->assertArrayNotHasKey(RestoreRequests::OPTION, $this->options);
         $this->assertDirectoryDoesNotExist($this->dir . '/jobs');
     }
 

@@ -11,6 +11,8 @@ use BitApps\FM\Backup\BackupSummary;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Backup\Job\BackupJobs;
 use BitApps\FM\Backup\Job\BackupRefused;
+use BitApps\FM\Backup\Restore\RestoreRequests;
+use BitApps\FM\Config;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Vendor\BitApps\WPKit\Hooks\Hooks;
 use Throwable;
@@ -19,7 +21,7 @@ use WP_Error;
 \defined('ABSPATH') || exit();
 
 /**
- * Backup abilities for the WordPress Abilities API (and so for MCP clients); single sites only, admins only.
+ * Backup abilities for the WordPress Abilities API (and so for MCP clients); single sites only, admins only, and a restore only by admin approval.
  */
 final class BackupAbilities
 {
@@ -31,6 +33,8 @@ final class BackupAbilities
 
     private const CREATE_DEFAULTS = ['database' => true, 'files' => true];
 
+    private const BACKUPS_SCREEN = 'admin.php?page=' . Config::SLUG . '#/backups';
+
     private ?BackupJobs $jobs;
 
     private ?BackupDrives $drives;
@@ -39,15 +43,18 @@ final class BackupAbilities
 
     private ?BackupSettings $settings;
 
+    private ?RestoreRequests $requests;
+
     /**
      * Keeps the services; any left out is built on first use, so loading the plugin builds nothing.
      */
-    public function __construct(?BackupJobs $jobs = null, ?BackupDrives $drives = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null)
+    public function __construct(?BackupJobs $jobs = null, ?BackupDrives $drives = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null, ?RestoreRequests $requests = null)
     {
         $this->jobs       = $jobs;
         $this->drives     = $drives;
         $this->background = $background;
         $this->settings   = $settings;
+        $this->requests   = $requests;
     }
 
     /**
@@ -74,12 +81,12 @@ final class BackupAbilities
 
         wp_register_ability_category(self::CATEGORY, [
             'label'       => __('Bit File Manager', 'file-manager'),
-            'description' => __('Back up this site to a connected drive, and list or delete its backups.', 'file-manager'),
+            'description' => __('Back up this site to a connected drive, list or delete its backups, and ask an admin to restore one.', 'file-manager'),
         ]);
     }
 
     /**
-     * Registers the five backup abilities; runs on wp_abilities_api_init.
+     * Registers the backup abilities; runs on wp_abilities_api_init.
      */
     public function registerAbilities(): void
     {
@@ -169,6 +176,26 @@ final class BackupAbilities
     }
 
     /**
+     * Leaves a request for an admin to restore a backup; it never starts a restore, and its answer has no server paths.
+     *
+     * @return array|WP_Error
+     */
+    public function requestRestore(array $input)
+    {
+        return self::run(function () use ($input): array {
+            $request = $this->requests()->create(self::driveId($input), (string) ($input['backupId'] ?? ''), get_current_user_id());
+
+            return [
+                'requested' => true,
+                'backupId'  => $request['backupId'],
+                'createdAt' => $request['createdAt'],
+                'size'      => $request['size'],
+                'approveAt' => admin_url(self::BACKUPS_SCREEN),
+            ];
+        });
+    }
+
+    /**
      * Returns the ability definitions by short name.
      */
     private function definitions(): array
@@ -213,6 +240,14 @@ final class BackupAbilities
                 AbilitySchemas::deleteOutput(),
                 [$this, 'deleteBackup'],
                 self::annotations(false, true, true)
+            ),
+            'request-restore' => self::definition(
+                __('Request restore', 'file-manager'),
+                __('Asks an admin to restore a backup. It never restores by itself: an admin must approve the request on the Backups screen. A restore replaces the site\'s database and files.', 'file-manager'),
+                AbilitySchemas::requestRestoreInput(),
+                AbilitySchemas::requestRestoreOutput(),
+                [$this, 'requestRestore'],
+                self::annotations(false, true, false)
             ),
         ];
     }
@@ -304,5 +339,13 @@ final class BackupAbilities
     private function settings(): BackupSettings
     {
         return $this->settings ??= new BackupSettings();
+    }
+
+    /**
+     * Returns the restore requests.
+     */
+    private function requests(): RestoreRequests
+    {
+        return $this->requests ??= RestoreRequests::forSite();
     }
 }

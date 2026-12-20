@@ -103,7 +103,7 @@ final class BackupAbilitiesTest extends TestCase
         WP_Mock::assertHooksAdded();
     }
 
-    public function testRegistersFiveAbilitiesWithAnnotations(): void
+    public function testRegistersSixAbilitiesWithAnnotations(): void
     {
         $this->register();
 
@@ -115,11 +115,23 @@ final class BackupAbilitiesTest extends TestCase
             'bit-file-manager/create-backup'     => ['readonly' => false, 'destructive' => false, 'idempotent' => false],
             'bit-file-manager/get-backup-status' => ['readonly' => true, 'destructive' => false, 'idempotent' => true],
             'bit-file-manager/delete-backup'     => ['readonly' => false, 'destructive' => true, 'idempotent' => true],
+            'bit-file-manager/request-restore'   => ['readonly' => false, 'destructive' => true, 'idempotent' => false],
         ], $annotations);
         foreach ($this->registered as $ability) {
             $this->assertSame(BackupAbilities::CATEGORY, $ability['category']);
             $this->assertTrue($ability['meta']['show_in_rest']);
         }
+    }
+
+    public function testRequestRestoreSaysAnAdminMustApprove(): void
+    {
+        $this->register();
+        $request = $this->registered['bit-file-manager/request-restore'];
+
+        $this->assertSame("Asks an admin to restore a backup. It never restores by itself: an admin must approve the request on the Backups screen. A restore replaces the site's database and files.", $request['description']);
+        $this->assertSame(['driveId', 'backupId'], $request['input_schema']['required']);
+        $this->assertSame('^[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$', $request['input_schema']['properties']['backupId']['pattern']);
+        $this->assertSame(['requested', 'backupId', 'createdAt', 'size', 'approveAt'], array_keys($request['output_schema']['properties']));
     }
 
     public function testAbilitiesWithoutInputAcceptNoInput(): void

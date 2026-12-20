@@ -108,7 +108,7 @@ final class AbilitySchemas
     {
         return self::object([
             'driveId'  => self::driveId(),
-            'backupId' => ['type' => 'string', 'pattern' => self::BACKUP_ID_PATTERN, 'description' => 'The backup ID from list-backups.'],
+            'backupId' => self::backupId(),
             'confirm'  => ['type' => 'boolean', 'enum' => [true]],
         ], ['driveId', 'backupId', 'confirm']);
     }
@@ -119,6 +119,36 @@ final class AbilitySchemas
     public static function deleteOutput(): array
     {
         return self::object(['deleted' => ['type' => 'string']]);
+    }
+
+    /**
+     * Returns the input of a restore request.
+     */
+    public static function requestRestoreInput(): array
+    {
+        return self::object(['driveId' => self::driveId(), 'backupId' => self::backupId()], ['driveId', 'backupId']);
+    }
+
+    /**
+     * Returns the restore request answer: what was requested and where an admin approves it.
+     */
+    public static function requestRestoreOutput(): array
+    {
+        return self::object([
+            'requested' => ['type' => 'boolean', 'enum' => [true]],
+            'backupId'  => ['type' => 'string'],
+            'createdAt' => ['type' => 'string'],
+            'size'      => ['type' => 'integer'],
+            'approveAt' => ['type' => 'string', 'format' => 'uri'],
+        ]);
+    }
+
+    /**
+     * Returns the backup ID field.
+     */
+    private static function backupId(): array
+    {
+        return ['type' => 'string', 'pattern' => self::BACKUP_ID_PATTERN, 'description' => 'The backup ID from list-backups.'];
     }
 
     /**

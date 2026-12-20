@@ -11,6 +11,7 @@ use BitApps\FM\Backup\Job\BackgroundJobs;
 use BitApps\FM\Backup\Job\BackupBusy;
 use BitApps\FM\Backup\Job\BackupJobs;
 use BitApps\FM\Backup\Job\BackupRefused;
+use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Backup\ManifestSignature;
 use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Drive\WpDriveRecords;
@@ -85,17 +86,23 @@ final class RestoreJobs implements BackgroundJobs
             throw new BackupBusy(BackupBusy::BACKUP_BEFORE_RESTORE);
         }
 
-        BackupId::assertValid($backupId);
-        $manifest = $this->drives->catalog($driveId)->manifest($backupId);
-        if ($manifest === null) {
-            throw new BackupRefused(self::NOT_READABLE);
-        }
-
-        $options = RestoreOptions::fromInput($input, $manifest);
+        $manifest = $this->manifest($driveId, $backupId);
+        $options  = RestoreOptions::fromInput($input, $manifest);
         $this->check->assertCanRestore($manifest, $options, $typedId);
         $safety = $options->safetyBackup() ? BackupOptions::fromInput(['driveId' => $driveId, 'database' => true, 'files' => true], $this->settings) : null;
 
         return $this->runner->begin($manifest, $options, $driveId, $safety);
+    }
+
+    /**
+     * Returns the manifest of a backup that may be restored here with the default choices; throws like start() does for a bad backup.
+     */
+    public function assertRestorable(int $driveId, string $backupId): Manifest
+    {
+        $manifest = $this->manifest($driveId, $backupId);
+        $this->check->assertCanRestore($manifest, RestoreOptions::fromInput([], $manifest), '');
+
+        return $manifest;
     }
 
     /**
@@ -148,5 +155,19 @@ final class RestoreJobs implements BackgroundJobs
         $record = $this->runner->decide(RestoreJobRecord::UNDO);
 
         return $this->step() ?? $record;
+    }
+
+    /**
+     * Returns the checked manifest of a complete backup; throws InvalidArgumentException for a bad ID and BackupRefused when it cannot be read.
+     */
+    private function manifest(int $driveId, string $backupId): Manifest
+    {
+        BackupId::assertValid($backupId);
+        $manifest = $this->drives->catalog($driveId)->manifest($backupId);
+        if ($manifest === null) {
+            throw new BackupRefused(self::NOT_READABLE);
+        }
+
+        return $manifest;
     }
 }
