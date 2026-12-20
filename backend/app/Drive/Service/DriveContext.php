@@ -4,6 +4,7 @@ namespace BitApps\FM\Drive\Service;
 
 use BitApps\FM\Drive\Http\HttpTransport;
 use BitApps\FM\Drive\OAuth\TokenSource;
+use BitApps\FM\Drive\Secret\SecretBox;
 
 \defined('ABSPATH') || exit();
 
@@ -21,11 +22,14 @@ final class DriveContext
 
     private ?TokenSource $tokens;
 
+    private ?SecretBox $box;
+
     /**
-     * Keeps the settings, the secrets, the transport and the token source.
+     * Keeps the settings, the secrets, the transport, the token source and the site's secret box.
      */
-    public function __construct(array $settings, array $secrets, HttpTransport $transport, ?TokenSource $tokens = null)
+    public function __construct(array $settings, array $secrets, HttpTransport $transport, ?TokenSource $tokens = null, ?SecretBox $box = null)
     {
+        $this->box       = $box;
         $this->settings  = $settings;
         $this->secrets   = $secrets;
         $this->transport = $transport;
@@ -62,5 +66,13 @@ final class DriveContext
     public function transport(): HttpTransport
     {
         return $this->transport;
+    }
+
+    /**
+     * Returns the site's secret box, to seal values a storage keeps outside the drive record; null in tests.
+     */
+    public function box(): ?SecretBox
+    {
+        return $this->box;
     }
 }

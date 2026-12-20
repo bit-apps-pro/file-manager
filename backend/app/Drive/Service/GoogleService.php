@@ -115,6 +115,8 @@ final class GoogleService extends ServiceDefinition
         $tokens = $context->tokens() ?? throw new SignInRequired(SignInRequired::NOT_SIGNED_IN);
         $folder = (array) ($context->settings()['startFolder'] ?? []);
 
-        return new GoogleStorage(new CloudApi($context->transport(), $tokens), (string) ($folder['id'] ?? 'root'), isset($folder['driveId']) ? (string) $folder['driveId'] : null);
+        $driveId = isset($folder['driveId']) ? (string) $folder['driveId'] : null;
+
+        return new GoogleStorage(new CloudApi($context->transport(), $tokens), (string) ($folder['id'] ?? 'root'), $driveId, $context->box());
     }
 }

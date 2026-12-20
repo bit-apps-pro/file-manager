@@ -6,6 +6,7 @@ namespace BitApps\FM\Drive\Cloud;
 
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Drive\Storage\StorageItem;
 use BitApps\FM\Drive\Storage\UploadSession;
@@ -28,6 +29,16 @@ abstract class CloudStorage implements Storage
     private const CONTENT_RANGE = '/^bytes (\d+)-(\d+)\/(\d+|\*)$/';
 
     private ?PathResolver $paths = null;
+
+    private ?SecretBox $sessionBox;
+
+    /**
+     * Seals upload session IDs with the box when one is given: some services' session IDs are URLs that work without a token.
+     */
+    public function __construct(?SecretBox $sessionBox = null)
+    {
+        $this->sessionBox = $sessionBox;
+    }
 
     /**
      * Returns the start folder choices (null) or the child folders of a folder, for the start folder picker.
@@ -211,7 +222,7 @@ abstract class CloudStorage implements Storage
         [$parentId, $name] = $this->parentAndName($path);
         $sessionId         = $this->openSession($parentId, $name, $size, $this->replaceableId($parentId, $name));
 
-        return new UploadSession($path, $sessionId, $this->chunkSize(), [], 0, $size);
+        return new UploadSession($path, $this->sealedSession($sessionId), $this->chunkSize(), [], 0, $size);
     }
 
     /**
@@ -219,7 +230,7 @@ abstract class CloudStorage implements Storage
      */
     public function uploadPart(UploadSession $session, string $bytes): UploadSession
     {
-        $item = $this->sendChunk($session->uploadId(), $bytes, $session->sent(), $session->total());
+        $item = $this->sendChunk($this->openedSession($session->uploadId()), $bytes, $session->sent(), $session->total());
 
         return $session->withPart($session->nextPartNumber(), $item === null ? '' : $item->id(), \strlen($bytes));
     }
@@ -240,7 +251,7 @@ abstract class CloudStorage implements Storage
      */
     public function abortUpload(UploadSession $session): void
     {
-        $this->closeSession($session->uploadId());
+        $this->closeSession($this->openedSession($session->uploadId()));
     }
 
     /**
@@ -366,6 +377,22 @@ abstract class CloudStorage implements Storage
     protected function paths(): PathResolver
     {
         return $this->paths ??= new PathResolver(fn (string $folderId): array => $this->listChildren($folderId), $this->rootId());
+    }
+
+    /**
+     * Returns the session ID as kept in the upload state: sealed when there is a box.
+     */
+    private function sealedSession(string $sessionId): string
+    {
+        return $this->sessionBox === null ? $sessionId : $this->sessionBox->sealString($sessionId);
+    }
+
+    /**
+     * Returns the plain session ID from the upload state.
+     */
+    private function openedSession(string $kept): string
+    {
+        return $this->sessionBox === null ? $kept : $this->sessionBox->openString($kept);
     }
 
     /**

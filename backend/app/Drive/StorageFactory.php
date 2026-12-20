@@ -82,7 +82,7 @@ final class StorageFactory
         $settings   = $definition->cleanSettings($settings);
         $transport  = ($this->transportFor)(!empty($settings['allowInsecure']));
 
-        return $definition->storage(new DriveContext($settings, $secrets, $transport, $this->tokenSource($definition, $driveId)));
+        return $definition->storage(new DriveContext($settings, $secrets, $transport, $this->tokenSource($definition, $driveId), $this->secrets));
     }
 
     /**

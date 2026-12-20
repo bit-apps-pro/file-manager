@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Drive\Cloud;
 
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Storage\StorageItem;
 use BitApps\FM\Drive\Storage\UploadSession;
 use InvalidArgumentException;
@@ -177,6 +178,20 @@ final class CloudStorageTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
 
         $this->storage->startUpload('docs/part.zip');
+    }
+
+    public function testSessionIdIsSealedWhenABoxIsGiven(): void
+    {
+        $storage = new FakeCloudStorage(new SecretBox('salt'));
+        $storage->add('root', 'docs', null);
+
+        $session = $storage->startUpload('docs/part.zip', 4);
+        $storage->finishUpload($storage->uploadPart($session, 'abcd'));
+        $storage->abortUpload($session);
+
+        $this->assertStringNotContainsString('session-0', $session->uploadId());
+        $this->assertContains('sendChunk:0:4', $storage->calls);
+        $this->assertContains('closeSession:session-0', $storage->calls);
     }
 
     public function testAbortClosesTheSession(): void

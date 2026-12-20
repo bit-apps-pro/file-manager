@@ -10,6 +10,7 @@ use BitApps\FM\Drive\Cloud\CloudStorage;
 use BitApps\FM\Drive\Http\HttpRequest;
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Secret\SecretBox;
 use stdClass;
 
 /**
@@ -52,10 +53,12 @@ final class GoogleStorage extends CloudStorage
     private ?string $driveId;
 
     /**
-     * Uses the API client, the start folder ID ('root' = My Drive) and the shared drive ID when the folder is in one.
+     * Uses the API client, the start folder ID ('root' = My Drive), the shared drive ID when the folder is in one, and
+     * the box that seals upload session URLs in saved upload state.
      */
-    public function __construct(CloudApi $api, string $rootId = 'root', ?string $driveId = null)
+    public function __construct(CloudApi $api, string $rootId = 'root', ?string $driveId = null, ?SecretBox $sessionBox = null)
     {
+        parent::__construct($sessionBox);
         $this->api     = $api;
         $this->rootId  = $rootId;
         $this->driveId = $driveId;
