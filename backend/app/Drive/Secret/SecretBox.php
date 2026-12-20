@@ -38,12 +38,7 @@ final class SecretBox
      */
     public function seal(array $secrets): string
     {
-        $key    = $this->key();
-        $nonce  = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
-        $sealed = sodium_crypto_secretbox((string) json_encode($secrets), $nonce, $key);
-        self::wipe($key);
-
-        return self::VERSION_PREFIX . base64_encode($nonce . $sealed);
+        return $this->sealString((string) json_encode($secrets));
     }
 
     /**
@@ -51,21 +46,46 @@ final class SecretBox
      */
     public function open(string $sealed): array
     {
-        $raw  = self::unwrap($sealed);
-        $key  = $this->key();
-        $json = sodium_crypto_secretbox_open(
+        $secrets = json_decode($this->openString($sealed), true);
+        if (!\is_array($secrets)) {
+            throw new SecretUnreadable();
+        }
+
+        return $secrets;
+    }
+
+    /**
+     * Encrypts one string into versioned, base64 text.
+     */
+    public function sealString(string $plain): string
+    {
+        $key    = $this->key();
+        $nonce  = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+        $sealed = sodium_crypto_secretbox($plain, $nonce, $key);
+        self::wipe($key);
+
+        return self::VERSION_PREFIX . base64_encode($nonce . $sealed);
+    }
+
+    /**
+     * Decrypts sealed text back into the string, or throws SecretUnreadable.
+     */
+    public function openString(string $sealed): string
+    {
+        $raw   = self::unwrap($sealed);
+        $key   = $this->key();
+        $plain = sodium_crypto_secretbox_open(
             substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
             substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES),
             $key
         );
         self::wipe($key);
 
-        $secrets = \is_string($json) ? json_decode($json, true) : null;
-        if (!\is_array($secrets)) {
+        if (!\is_string($plain)) {
             throw new SecretUnreadable();
         }
 
-        return $secrets;
+        return $plain;
     }
 
     /**

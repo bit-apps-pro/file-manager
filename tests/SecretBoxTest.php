@@ -35,6 +35,26 @@ class SecretBoxTest extends TestCase
         $this->assertSame($secrets, $box->open($box->seal($secrets)));
     }
 
+    public function testSealsAndOpensAString(): void
+    {
+        $box    = new SecretBox(self::SALT);
+        $plain  = '  pässwörd ✓ ';
+        $sealed = $box->sealString($plain);
+
+        $this->assertStringStartsWith('v1:', $sealed);
+        $this->assertStringNotContainsString('pässwörd', $sealed);
+        $this->assertSame($plain, $box->openString($sealed));
+    }
+
+    public function testOpenStringRefusesAnotherSalt(): void
+    {
+        $sealed = (new SecretBox(self::SALT))->sealString('a passphrase here');
+
+        $this->expectException(SecretUnreadable::class);
+
+        (new SecretBox('site-salt-B'))->openString($sealed);
+    }
+
     public function testSealedTextHoldsNoPlainSecret(): void
     {
         $sealed = (new SecretBox(self::SALT))->seal(['secret_key' => 'VERY-SECRET']);

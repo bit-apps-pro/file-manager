@@ -3,6 +3,7 @@
 namespace BitApps\FM\Backup\Job;
 
 use BitApps\FM\Backup\BackupSettings;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
 use BitApps\FM\Backup\Restore\RestoreJobs;
 use BitApps\FM\Backup\Restore\RestoreRequests;
 use BitApps\FM\Config;
@@ -143,6 +144,7 @@ final class BackupBackgroundRunner
         ($this->factories[BackgroundJob::BACKUP])()->purge();
         delete_option(BackupSettings::OPTION);
         delete_option(RestoreRequests::OPTION);
+        delete_option(BackupPassphrase::OPTION);
     }
 
     /**

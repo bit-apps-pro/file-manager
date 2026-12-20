@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\BackupSettings;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
 use BitApps\FM\Backup\Job\BackgroundJob;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Backup\Job\BackupJobRecord;
@@ -252,6 +253,15 @@ final class BackgroundRunnerTest extends TestCase
         $this->assertArrayNotHasKey(BackupSettings::OPTION, $this->options);
         $this->assertArrayNotHasKey(RestoreRequests::OPTION, $this->options);
         $this->assertDirectoryDoesNotExist($this->dir . '/jobs');
+    }
+
+    public function testUninstallDeletesThePassphrase(): void
+    {
+        $this->options[BackupPassphrase::OPTION] = 'v1:sealed';
+
+        $this->background(0.0)->uninstall();
+
+        $this->assertArrayNotHasKey(BackupPassphrase::OPTION, $this->options);
     }
 
     /**
