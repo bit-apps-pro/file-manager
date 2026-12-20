@@ -12,7 +12,7 @@ use elFinderVolumeDriver;
 /**
  * Turns the targets of a folder download (elFinder hashes) into a zip source, using only the user's own volumes and rules.
  */
-final class ZipSourceScanner
+final class ZipSourceScanner implements ZipTargetScanner
 {
     private const PERMISSION_COMMAND = 'zipdl';
 

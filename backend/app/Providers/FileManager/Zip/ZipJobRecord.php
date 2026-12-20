@@ -5,7 +5,8 @@ namespace BitApps\FM\Providers\FileManager\Zip;
 \defined('ABSPATH') || exit();
 
 /**
- * The trusted facts about one zip job, kept in WordPress (never in the job folder): owner, status, times, progress, zip name.
+ * The trusted facts about one zip job, kept in WordPress (never in the job folder): owner, status, times, progress, zip name,
+ * and the volume root and elFinder target hashes, so every later call can check the user's rights again.
  */
 final class ZipJobRecord
 {
@@ -35,10 +36,19 @@ final class ZipJobRecord
 
     private string $zipName;
 
+    private string $rootPath;
+
+    /**
+     * @var string[]
+     */
+    private array $targets;
+
     /**
      * Holds the record values; use create() or fromArray() from outside.
+     *
+     * @param string[] $targets
      */
-    private function __construct(string $id, int $ownerId, string $status, int $createdAt, int $updatedAt, ZipProgress $progress, string $zipName)
+    private function __construct(string $id, int $ownerId, string $status, int $createdAt, int $updatedAt, ZipProgress $progress, string $zipName, string $rootPath, array $targets)
     {
         $this->id        = $id;
         $this->ownerId   = $ownerId;
@@ -47,14 +57,18 @@ final class ZipJobRecord
         $this->updatedAt = $updatedAt;
         $this->progress  = $progress;
         $this->zipName   = $zipName;
+        $this->rootPath  = $rootPath;
+        $this->targets   = $targets;
     }
 
     /**
      * Returns the record of a new running job with no progress yet.
+     *
+     * @param string[] $targets elFinder hashes the job was started for
      */
-    public static function create(string $id, int $ownerId, string $zipName, int $now): self
+    public static function create(string $id, int $ownerId, string $zipName, int $now, string $rootPath, array $targets): self
     {
-        return new self(ZipJobId::assertValid($id), $ownerId, self::RUNNING, $now, $now, new ZipProgress(0, 0, 0, 0, false), $zipName);
+        return new self(ZipJobId::assertValid($id), $ownerId, self::RUNNING, $now, $now, new ZipProgress(0, 0, 0, 0, false), $zipName, $rootPath, array_values($targets));
     }
 
     /**
@@ -75,12 +89,14 @@ final class ZipJobRecord
             $data['createdAt'],
             $data['updatedAt'],
             new ZipProgress($progress['bytesDone'], $progress['bytesTotal'], $progress['entriesDone'], $progress['entriesTotal'], $progress['finished']),
-            $data['zipName']
+            $data['zipName'],
+            $data['rootPath'],
+            $data['targets']
         );
     }
 
     /**
-     * Returns the record as a plain array for storage and JSON responses.
+     * Returns the record as a plain array for storage; it holds a server path, so never send it to the browser.
      */
     public function toArray(): array
     {
@@ -92,6 +108,8 @@ final class ZipJobRecord
             'updatedAt' => $this->updatedAt,
             'progress'  => $this->progress->toArray(),
             'zipName'   => $this->zipName,
+            'rootPath'  => $this->rootPath,
+            'targets'   => $this->targets,
         ];
     }
 
@@ -102,7 +120,7 @@ final class ZipJobRecord
     {
         $status = $progress->isFinished() ? self::FINISHED : $this->status;
 
-        return new self($this->id, $this->ownerId, $status, $this->createdAt, $now, $progress, $this->zipName);
+        return new self($this->id, $this->ownerId, $status, $this->createdAt, $now, $progress, $this->zipName, $this->rootPath, $this->targets);
     }
 
     /**
@@ -110,7 +128,7 @@ final class ZipJobRecord
      */
     public function withStatus(string $status, int $now): self
     {
-        return new self($this->id, $this->ownerId, $status, $this->createdAt, $now, $this->progress, $this->zipName);
+        return new self($this->id, $this->ownerId, $status, $this->createdAt, $now, $this->progress, $this->zipName, $this->rootPath, $this->targets);
     }
 
     /**
@@ -170,6 +188,24 @@ final class ZipJobRecord
     }
 
     /**
+     * Returns the absolute path of the volume root the job reads from.
+     */
+    public function rootPath(): string
+    {
+        return $this->rootPath;
+    }
+
+    /**
+     * Returns the elFinder hashes the job was started for.
+     *
+     * @return string[]
+     */
+    public function targets(): array
+    {
+        return $this->targets;
+    }
+
+    /**
      * Tells whether the job still has work to do.
      */
     public function isRunning(): bool
@@ -195,9 +231,18 @@ final class ZipJobRecord
         $hasStatus   = \in_array($data['status'] ?? null, self::STATUSES, true);
         $hasTimes    = \is_int($data['createdAt'] ?? null) && \is_int($data['updatedAt'] ?? null);
         $hasName     = \is_string($data['zipName'] ?? null);
-        $hasProgress = \is_array($data['progress'] ?? null) && self::isProgressArray($data['progress']);
+        $hasProgress = \is_array($data['progress'] ?? null)  && self::isProgressArray($data['progress']);
+        $hasSource   = \is_string($data['rootPath'] ?? null) && \is_array($data['targets'] ?? null) && self::isStringList($data['targets']);
 
-        return $hasId && $hasOwner && $hasStatus && $hasTimes && $hasName && $hasProgress;
+        return $hasId && $hasOwner && $hasStatus && $hasTimes && $hasName && $hasProgress && $hasSource;
+    }
+
+    /**
+     * Tells whether a stored value is a list of strings.
+     */
+    private static function isStringList(array $values): bool
+    {
+        return $values === array_values(array_filter($values, 'is_string'));
     }
 
     /**

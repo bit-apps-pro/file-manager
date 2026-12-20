@@ -231,7 +231,7 @@ final class ZipJobServiceTest extends ZipJobTestCase
         })();
 
         try {
-            $this->service()->start($this->root, $entries, 'big.zip');
+            $this->service()->start($this->root, $entries, 'big.zip', self::TARGETS);
             $this->fail('A too_large source must stop the start.');
         } catch (ZipSourceException $e) {
             $this->assertSame(ZipSourceException::TOO_LARGE, $e->reason());
@@ -247,7 +247,7 @@ final class ZipJobServiceTest extends ZipJobTestCase
         $this->expectException(ZipWriterException::class);
 
         try {
-            $this->service()->start($this->root, ['not an entry'], 'bad.zip');
+            $this->service()->start($this->root, ['not an entry'], 'bad.zip', self::TARGETS);
         } finally {
             $this->assertSame([], $this->jobFolders());
             $this->assertNull($this->store->forUser(self::USER_A));

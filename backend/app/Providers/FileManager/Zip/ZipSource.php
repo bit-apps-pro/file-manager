@@ -69,6 +69,16 @@ final class ZipSource implements IteratorAggregate
     }
 
     /**
+     * Returns the checked top-level items, before any walk.
+     *
+     * @return ZipSourceEntry[]
+     */
+    public function targets(): array
+    {
+        return $this->targets;
+    }
+
+    /**
      * Walks the targets depth first; every pass counts the totals again (keys are not unique: read values only).
      *
      * @throws ZipSourceException TOO_LARGE as soon as the total size passes the limit

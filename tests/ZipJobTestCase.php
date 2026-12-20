@@ -32,6 +32,8 @@ abstract class ZipJobTestCase extends TestCase
 
     protected const PLENTY_OF_SPACE = 1.0e15;
 
+    protected const TARGETS = ['l1_YS50eHQ', 'l1_Yi50eHQ'];
+
     protected string $tempDir;
 
     protected string $root;
@@ -120,7 +122,7 @@ abstract class ZipJobTestCase extends TestCase
      */
     protected function startJob(int $userId = self::USER_A): ZipJobRecord
     {
-        return $this->service($userId)->start($this->root, $this->entries(), 'files.zip');
+        return $this->service($userId)->start($this->root, $this->entries(), 'files.zip', self::TARGETS);
     }
 
     /**

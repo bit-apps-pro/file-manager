@@ -69,17 +69,18 @@ final class ZipJobService
      * Starts a job for checked entries, replacing the user's previous job; on any failure nothing of the new job is left.
      *
      * @param iterable<ZipSourceEntry> $entries usually a ZipSource; its ZipSourceException (too_large) is rethrown as is
+     * @param string[]                 $targets elFinder hashes of the entries, kept so later calls can check the rights again
      *
      * @throws ZipJobException SITE_BUSY when the site runs the most jobs it allows, NO_SPACE when the disk is too full
      */
-    public function start(string $rootPath, iterable $entries, string $zipName): ZipJobRecord
+    public function start(string $rootPath, iterable $entries, string $zipName, array $targets): ZipJobRecord
     {
         $this->discardCurrentJob();
         if ($this->store->runningCount() >= self::MAX_RUNNING_JOBS) {
             throw new ZipJobException(ZipJobException::SITE_BUSY);
         }
 
-        $record = ZipJobRecord::create(ZipJobId::generate(), $this->userId, $zipName, time());
+        $record = ZipJobRecord::create(ZipJobId::generate(), $this->userId, $zipName, time(), $rootPath, $targets);
         $this->store->folder()->prepare();
         $this->store->save($record);
 

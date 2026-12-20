@@ -52,7 +52,7 @@ final class ZipJobPartsTest extends TestCase
 
     public function testRecordSurvivesAStorageRoundTrip(): void
     {
-        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000)
+        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000, '/r', ['l1_Lw'])
             ->withProgress(new ZipProgress(10, 20, 1, 2, false), 1010);
 
         $this->assertSame($record->toArray(), ZipJobRecord::fromArray($record->toArray())->toArray());
@@ -62,7 +62,7 @@ final class ZipJobPartsTest extends TestCase
 
     public function testFinishedProgressFinishesTheJob(): void
     {
-        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000)
+        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000, '/r', ['l1_Lw'])
             ->withProgress(new ZipProgress(20, 20, 2, 2, true), 1010);
 
         $this->assertSame(ZipJobRecord::FINISHED, $record->status());
@@ -74,7 +74,7 @@ final class ZipJobPartsTest extends TestCase
      */
     public static function damagedRecords(): array
     {
-        $valid     = ZipJobRecord::create(str_repeat('a', 32), 5, 'a.zip', 1000)->toArray();
+        $valid     = ZipJobRecord::create(str_repeat('a', 32), 5, 'a.zip', 1000, '/r', ['l1_Lw'])->toArray();
         $noCreated = $valid;
         $noTotal   = $valid;
         unset($noCreated['createdAt'], $noTotal['progress']['bytesTotal']);
@@ -89,6 +89,9 @@ final class ZipJobPartsTest extends TestCase
             'no progress'     => [['progress' => 'x'] + $valid],
             'progress gap'    => [$noTotal],
             'finished as int' => [['progress' => ['finished' => 0] + $valid['progress']] + $valid],
+            'no root path'    => [['rootPath' => null] + $valid],
+            'targets as map'  => [['targets' => ['a' => 'l1_Lw']] + $valid],
+            'target not text' => [['targets' => [1]] + $valid],
         ];
     }
 
@@ -100,7 +103,7 @@ final class ZipJobPartsTest extends TestCase
 
     public function testBelongsToOnlyTheOwner(): void
     {
-        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000);
+        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000, '/r', ['l1_Lw']);
 
         $this->assertTrue($record->belongsTo(5));
         $this->assertFalse($record->belongsTo(6));
@@ -123,7 +126,7 @@ final class ZipJobPartsTest extends TestCase
 
     public function testRecordsUseASiteScopedUserMetaKey(): void
     {
-        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000);
+        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000, '/r', ['l1_Lw']);
         WP_Mock::userFunction('update_user_meta', ['times' => 1, 'args' => [5, self::META_KEY, $record->toArray()]]);
         WP_Mock::userFunction('get_user_meta', ['times' => 1, 'args' => [5, self::META_KEY, true], 'return' => $record->toArray()]);
         WP_Mock::userFunction('delete_user_meta', ['times' => 1, 'args' => [5, self::META_KEY]]);
@@ -148,7 +151,7 @@ final class ZipJobPartsTest extends TestCase
 
     public function testAllListsEveryUserWithAJobOnTheSite(): void
     {
-        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000);
+        $record = ZipJobRecord::create(ZipJobId::generate(), 5, 'a.zip', 1000, '/r', ['l1_Lw']);
         WP_Mock::userFunction('get_users', [
             'times'  => 1,
             'args'   => [['blog_id' => 0, 'meta_key' => self::META_KEY, 'fields' => 'ID', 'number' => -1, 'count_total' => false]],

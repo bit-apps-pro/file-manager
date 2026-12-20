@@ -6,7 +6,10 @@ use BitApps\FM\Config;
 use BitApps\FM\Exception\PreCommandException;
 
 use function BitApps\FM\Functions\fileSystemAdapter;
+
 use function BitApps\FM\Functions\reportInvalidFilterReturn;
+
+use BitApps\FM\Http\ConnectorActions;
 
 use BitApps\FM\Plugin;
 use BitApps\FM\Vendor\BitApps\WPKit\Helpers\Arr;
@@ -686,7 +689,7 @@ class PermissionsProvider
         // capability as the admin File Manager screen. A valid wp_rest nonce is held by
         // every logged-in user and is not authorization, so gate on the capability too.
         return is_user_logged_in()
-            && $action === 'bitapps_fm_connector'
+            && ConnectorActions::isAdmin($action)
             && Capabilities::filter('bitapps_fm_can_access_home', 'manage_options');
     }
 
@@ -698,7 +701,7 @@ class PermissionsProvider
             $action = sanitize_key($_REQUEST['action']);
         }
 
-        return $action === Config::withPrefix('connector_front');
+        return ConnectorActions::isFrontend($action);
     }
 
     /**
