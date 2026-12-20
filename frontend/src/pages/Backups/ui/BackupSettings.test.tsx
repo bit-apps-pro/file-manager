@@ -13,6 +13,21 @@ vi.mock('@config/serverVariables', () => ({
   getServerVariable: (_key: string, fallback: unknown) => fallback,
   getOptionVariable: (_key: string, fallback: unknown) => fallback
 }))
+vi.mock('@pages/Drives/data/useFetchDrives', () => ({
+  default: () => ({
+    drives: [
+      { id: 1, status: 'connected', service: 'zoho' },
+      { id: 2, status: 'connected', service: 'zoho' },
+      { id: 3, status: 'connected', service: 's3' },
+      { id: 4, status: 'needs_reconnect', service: 'google' }
+    ],
+    services: [
+      { id: 'zoho', label: 'Zoho WorkDrive', limits: { maxPartBytes: 20 * 1048576 } },
+      { id: 's3', label: 'S3-compatible', limits: { maxPartBytes: null } },
+      { id: 'google', label: 'Google Drive', limits: { maxPartBytes: 50 * 1048576 } }
+    ]
+  })
+}))
 vi.mock('@pages/Backups/data/useSaveBackupSettings', () => ({
   default: () => ({ saveSettings, isSaving: false })
 }))
@@ -168,5 +183,15 @@ describe('BackupSettings', () => {
     expect(
       screen.getByText('Encryption needs the PHP sodium extension, which this server does not have.')
     ).toBeTruthy()
+  })
+
+  it('backup settings show the Zoho part note', () => {
+    renderSettings()
+
+    expect(screen.getAllByText('Zoho WorkDrive drives use backup parts of at most 20 MB.')).toHaveLength(
+      1
+    )
+    expect(screen.queryByText(/S3-compatible drives use/)).toBeNull()
+    expect(screen.queryByText(/Google Drive drives use/)).toBeNull()
   })
 })

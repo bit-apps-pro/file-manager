@@ -18,6 +18,7 @@ use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\StartFolderConfirm;
 use BitApps\FM\Http\Requests\Drives\DriveConnectRequest;
 use BitApps\FM\Http\Requests\Drives\DriveDeleteRequest;
+use BitApps\FM\Http\Requests\Drives\DriveFoldersRequest;
 use BitApps\FM\Http\Requests\Drives\DriveListRequest;
 use BitApps\FM\Http\Requests\Drives\DriveSaveRequest;
 use BitApps\FM\Http\Requests\Drives\DriveTestRequest;
@@ -67,11 +68,12 @@ final class DriveController
         $drives      = $this->drives->all();
 
         return Response::success([
-            'drives'   => array_map(static fn (DriveRecord $drive): array => $drive->toPublicArray(), $drives),
-            'services' => array_map(static fn (ServiceDefinition $service): array => $service->toPublicArray(), ServiceRegistry::forSite()->all()),
-            'roles'    => array_values($permissions->allRoles()),
-            'commands' => array_values($permissions->allCommands()),
-            'users'    => self::namedUsers($drives),
+            'drives'      => array_map(static fn (DriveRecord $drive): array => $drive->toPublicArray(), $drives),
+            'services'    => array_map(static fn (ServiceDefinition $service): array => $service->toPublicArray(), ServiceRegistry::forSite()->all()),
+            'roles'       => array_values($permissions->allRoles()),
+            'commands'    => array_values($permissions->allCommands()),
+            'users'       => self::namedUsers($drives),
+            'redirectUrl' => OAuthFlow::redirectUrl(),
         ]);
     }
 
@@ -139,6 +141,17 @@ final class DriveController
 
             return ['url' => $this->signIn->start((int) self::id($request), get_current_user_id())];
         });
+    }
+
+    /**
+     * Lists a sign-in drive's start folder choices, or the folders inside the given parent, for the start folder picker.
+     */
+    public function folders(DriveFoldersRequest $request)
+    {
+        $parent  = (string) $request->input('parent', '');
+        $driveId = (string) $request->input('driveId', '');
+
+        return $this->respond(fn (): array => ['folders' => $this->drives->folders((int) self::id($request), $parent === '' ? null : $parent, $driveId === '' ? null : $driveId)]);
     }
 
     /**

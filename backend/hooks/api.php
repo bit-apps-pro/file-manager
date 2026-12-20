@@ -39,6 +39,7 @@ Route::group(
         Route::post('drives/toggle', [DriveController::class, 'toggle']);
         Route::post('drives/delete', [DriveController::class, 'delete']);
         Route::post('drives/connect', [DriveController::class, 'connect']);
+        Route::get('drives/folders', [DriveController::class, 'folders']);
         Route::get('drives/users', [DriveController::class, 'users']);
 
         Route::get('backups/get', [BackupController::class, 'get']);

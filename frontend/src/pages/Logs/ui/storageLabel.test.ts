@@ -23,6 +23,12 @@ describe('storageLabel', () => {
     expect(storageLabel('BitApps\\FM\\Drive\\Elfinder\\RemoteVolumeDriver', 's3')).toBe('S3-compatible')
   })
 
+  it('labels the sign-in services', () => {
+    expect(storageLabel('', 'google')).toBe('Google Drive')
+    expect(storageLabel('', 'onedrive')).toBe('OneDrive')
+    expect(storageLabel('', 'zoho')).toBe('Zoho WorkDrive')
+  })
+
   it('shows the service id of an unknown drive service', () => {
     expect(storageLabel('BitApps\\FM\\Drive\\Elfinder\\RemoteVolumeDriver', 'ftp')).toBe('ftp')
   })

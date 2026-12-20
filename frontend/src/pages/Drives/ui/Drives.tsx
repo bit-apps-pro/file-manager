@@ -1,17 +1,25 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { __, sprintf } from '@common/helpers/i18nwrap'
 import { type Response } from '@common/helpers/request'
 import { resolveNotification } from '@common/notificationInstance'
-import { type Drive, type DriveAccessRules, type DriveStatus } from '@pages/Drives/DriveTypes'
+import {
+  type Drive,
+  type DriveAccessRules,
+  type DriveService,
+  type DriveStatus
+} from '@pages/Drives/DriveTypes'
+import useConnectDrive from '@pages/Drives/data/useConnectDrive'
 import useDeleteDrive from '@pages/Drives/data/useDeleteDrive'
 import useFetchDrives from '@pages/Drives/data/useFetchDrives'
 import useToggleDrive from '@pages/Drives/data/useToggleDrive'
-import { Button, Card, Drawer, Popconfirm, Space, Switch, Table, Tag, Typography } from 'antd'
+import storageLabel from '@pages/Logs/ui/storageLabel'
+import { Alert, Button, Card, Drawer, Popconfirm, Space, Switch, Table, Tag, Typography } from 'antd'
 import { type ColumnsType } from 'antd/es/table'
 
 import DriveAccess from './DriveAccess'
 import DriveForm from './DriveForm'
+import { clearSignInQuery, readSignInNotice } from './signInResult'
 
 const STATUS_TAGS: Record<DriveStatus, { color: string; label: string }> = {
   connected: { color: 'green', label: __('Connected') },
@@ -21,6 +29,8 @@ const STATUS_TAGS: Record<DriveStatus, { color: string; label: string }> = {
 }
 
 const NOT_CONNECTED: DriveStatus[] = ['error', 'needs_reconnect']
+
+const DEFAULT_RECONNECT_REASON = __('Sign in to finish connecting this drive.')
 
 /** What the side panel shows: the add/edit form (no drive = a new one) or a drive's access rules. */
 type Panel = { kind: 'form'; drive?: Drive } | { kind: 'access'; drive: Drive }
@@ -41,6 +51,21 @@ function usedBy(access: DriveAccessRules): string {
   ].filter((part): part is string => typeof part === 'string')
 
   return parts.length > 0 ? parts.join(', ') : __('Admins only')
+}
+
+/** The plain reason a sign-in drive needs a new sign-in. */
+function reconnectReason(drive: Drive): string {
+  return typeof drive.settings.statusReason === 'string' && drive.settings.statusReason !== ''
+    ? drive.settings.statusReason
+    : DEFAULT_RECONNECT_REASON
+}
+
+/** Tells whether the drive is a sign-in drive that has lost its sign-in. */
+function needsSignIn(drive: Drive, services: DriveService[]): boolean {
+  return (
+    drive.status === 'needs_reconnect' &&
+    services.find(service => service.id === drive.service)?.kind === 'oauth'
+  )
 }
 
 /** Returns the title of the side panel. */
@@ -65,11 +90,15 @@ function notify(response: Response<unknown>, success: string) {
 
 /** The drives screen: every connected cloud storage, with add, edit, on/off and remove. */
 export default function Drives() {
-  const { drives, services, roles, commands, isLoading } = useFetchDrives()
+  const { drives, services, roles, commands, redirectUrl, isLoading } = useFetchDrives()
+  const { signIn, isConnecting } = useConnectDrive()
+  const [signInNotice] = useState(readSignInNotice)
   const { toggleDrive, isToggling } = useToggleDrive()
   const { deleteDrive, isDeleting } = useDeleteDrive()
   const [panel, setPanel] = useState<Panel | null>(null)
   const closePanel = () => setPanel(null)
+
+  useEffect(clearSignInQuery, [])
 
   const handleToggle = (drive: Drive, enabled: boolean) =>
     toggleDrive({ id: drive.id, enabled }).then(response => {
@@ -91,14 +120,22 @@ export default function Drives() {
       title: __('Service'),
       dataIndex: 'service',
       key: 'service',
-      render: (service: string) => services.find(item => item.id === service)?.label ?? service
+      render: (service: string) =>
+        services.find(item => item.id === service)?.label ?? storageLabel(undefined, service)
     },
     {
       title: __('Status'),
       dataIndex: 'status',
       key: 'status',
-      render: (status: DriveStatus) => (
-        <Tag color={STATUS_TAGS[status].color}>{STATUS_TAGS[status].label}</Tag>
+      render: (status: DriveStatus, drive) => (
+        <>
+          <Tag color={STATUS_TAGS[status].color}>{STATUS_TAGS[status].label}</Tag>
+          {needsSignIn(drive, services) && (
+            <Typography.Text type="secondary" style={{ display: 'block' }}>
+              {reconnectReason(drive)}
+            </Typography.Text>
+          )}
+        </>
       )
     },
     {
@@ -112,6 +149,11 @@ export default function Drives() {
       key: 'actions',
       render: (_value, drive) => (
         <Space>
+          {needsSignIn(drive, services) && (
+            <Button size="small" type="primary" loading={isConnecting} onClick={() => signIn(drive.id)}>
+              {__('Sign in again')}
+            </Button>
+          )}
           <Button size="small" onClick={() => setPanel({ kind: 'form', drive })}>
             {__('Edit')}
           </Button>
@@ -151,6 +193,14 @@ export default function Drives() {
       }
       style={{ marginInline: '0.625rem' }}
     >
+      {signInNotice && (
+        <Alert
+          style={{ marginBottom: 16 }}
+          type={signInNotice.type}
+          title={signInNotice.message}
+          showIcon
+        />
+      )}
       <Typography.Paragraph type="secondary">
         {__('Connect cloud storage and use it like a folder in the file manager.')}
       </Typography.Paragraph>
@@ -161,6 +211,7 @@ export default function Drives() {
             key={panel.drive?.id ?? 'new'}
             drive={panel.drive}
             services={services}
+            redirectUrl={redirectUrl}
             onDone={closePanel}
           />
         )}

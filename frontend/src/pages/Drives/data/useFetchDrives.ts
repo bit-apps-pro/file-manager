@@ -17,6 +17,7 @@ export default function useFetchDrives() {
     services: data?.data.services ?? [],
     roles: data?.data.roles ?? [],
     commands: data?.data.commands ?? [],
-    users: data?.data.users ?? []
+    users: data?.data.users ?? [],
+    redirectUrl: data?.data.redirectUrl ?? ''
   }
 }

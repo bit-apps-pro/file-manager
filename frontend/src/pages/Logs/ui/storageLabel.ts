@@ -8,7 +8,10 @@ const KNOWN_STORAGE_LABELS: Record<string, string> = {
 
 /** Cloud drive service ids mapped to the label users see. */
 const KNOWN_SERVICE_LABELS: Record<string, string> = {
-  s3: __('S3-compatible')
+  s3: __('S3-compatible'),
+  google: __('Google Drive'),
+  onedrive: __('OneDrive'),
+  zoho: __('Zoho WorkDrive')
 }
 
 /** Returns a short, readable storage name for a log row: the drive service when saved, else the driver class. */

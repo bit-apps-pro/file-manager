@@ -9,10 +9,20 @@ export interface S3Settings {
   allowInsecure: boolean
 }
 
-export interface DriveSecrets {
-  accessKey?: string
-  secretKey?: string
+export type DriveSecrets = Record<string, string | undefined>
+
+/** A folder of a sign-in drive; driveId is set for a Google shared drive and everything inside it. */
+export interface DriveFolder {
+  id: string
+  name: string
+  driveId?: string
 }
+
+/** The settings of any service; S3 keys are typed, and sign-in drives may carry a start folder and a status reason. */
+export type DriveSettings = Partial<S3Settings> & {
+  startFolder?: DriveFolder
+  statusReason?: string
+} & Record<string, unknown>
 
 export interface DriveAccessRules {
   roles: Record<string, string[]>
@@ -23,9 +33,9 @@ export interface DriveAccessRules {
 export interface Drive {
   id: number
   name: string
-  service: 's3'
+  service: string
   status: DriveStatus
-  settings: S3Settings
+  settings: DriveSettings
   access: DriveAccessRules
   secretsSaved: boolean
   createdAt: string
@@ -71,16 +81,18 @@ export interface FetchDrivesType {
   roles: string[]
   commands: string[]
   users: DriveUser[]
+  redirectUrl: string
 }
 
 export interface DriveTestPayload {
   id?: number
   service: string
-  settings: S3Settings
+  settings: DriveSettings
   secrets: DriveSecrets
 }
 
 export interface DriveSavePayload extends DriveTestPayload {
   name: string
   access: DriveAccessRules
+  confirmStartFolder?: boolean
 }

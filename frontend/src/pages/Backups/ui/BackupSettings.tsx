@@ -7,6 +7,7 @@ import useSaveBackupSettings from '@pages/Backups/data/useSaveBackupSettings'
 import { Button, Form, Input, InputNumber } from 'antd'
 
 import EncryptionSettings, { type EncryptionFormValues } from './EncryptionSettings'
+import PartLimitNotes from './PartLimitNotes'
 
 const MIN_PART_MB = 100
 
@@ -94,6 +95,7 @@ export default function BackupSettings({ settings }: { settings: BackupSettingsV
       >
         <InputNumber />
       </Form.Item>
+      <PartLimitNotes />
       <Form.Item
         label={__('Skip these files')}
         name="skipPatterns"

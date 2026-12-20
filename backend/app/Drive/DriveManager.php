@@ -6,6 +6,7 @@ namespace BitApps\FM\Drive;
 
 use BitApps\FM\Backup\BackupCatalog;
 use BitApps\FM\Backup\BackupPaths;
+use BitApps\FM\Drive\Cloud\CloudStorage;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
@@ -112,6 +113,27 @@ final class DriveManager
             : $saved->withName($name)->withSettings($settings)->withSecrets($sealed)->withAccess($access)->withStatus(self::statusAfterSave($saved));
 
         return $this->records->save($drive);
+    }
+
+    /**
+     * Returns a sign-in drive's start folder choices (no parent) or the folders inside a parent; the parent goes through the service's checks as a start folder.
+     *
+     * @return array<int, array{id: string, name: string, driveId?: string}>
+     */
+    public function folders(int $id, ?string $parentId, ?string $sharedDriveId = null): array
+    {
+        $saved    = $this->find($id);
+        $settings = $saved->settings();
+        if ($parentId !== null) {
+            $settings['startFolder'] = ['id' => $parentId, 'name' => $parentId] + ($sharedDriveId === null ? [] : ['driveId' => $sharedDriveId]);
+        }
+
+        $storage = $this->factory->forSettings($saved->service(), $settings, $this->secrets->open($saved->secrets()), $saved->id());
+        if (!$storage instanceof CloudStorage) {
+            throw new InvalidArgumentException('This drive has no start folder to pick.');
+        }
+
+        return $storage->roots($parentId);
     }
 
     /**

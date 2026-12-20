@@ -13,6 +13,7 @@ use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Http\Controllers\DriveController;
 use BitApps\FM\Http\Requests\Drives\DriveConnectRequest;
 use BitApps\FM\Http\Requests\Drives\DriveDeleteRequest;
+use BitApps\FM\Http\Requests\Drives\DriveFoldersRequest;
 use BitApps\FM\Http\Requests\Drives\DriveListRequest;
 use BitApps\FM\Http\Requests\Drives\DriveSaveRequest;
 use BitApps\FM\Http\Requests\Drives\DriveTestRequest;
@@ -62,6 +63,7 @@ class DriveRoutesTest extends TestCase
 
         WP_Mock::setUp();
         WP_Mock::userFunction('apply_filters', ['return' => static fn ($tag, $value) => $value]);
+        WP_Mock::userFunction('admin_url', ['return' => static fn (string $path): string => 'https://example.com/wp-admin/' . $path]);
         $this->records        = new InMemoryDriveRecords();
         $this->http           = new FakeHttpTransport();
         $this->pluginInstance = new ReflectionProperty(Plugin::class, '_instance');
@@ -88,6 +90,7 @@ class DriveRoutesTest extends TestCase
             'delete'  => [DriveDeleteRequest::class],
             'users'   => [DriveUsersRequest::class],
             'connect' => [DriveConnectRequest::class],
+            'folders' => [DriveFoldersRequest::class],
         ];
     }
 
@@ -221,6 +224,7 @@ class DriveRoutesTest extends TestCase
         $this->controller()->get(self::request(DriveListRequest::class, []));
 
         $this->assertSame([], Response::getData()['users']);
+        $this->assertSame('https://example.com/wp-admin/admin-post.php', Response::getData()['redirectUrl']);
     }
 
     public function testUsersRouteFindsUsersByText(): void

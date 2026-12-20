@@ -19,12 +19,15 @@ use BitApps\FM\Drive\Service\S3Service;
 use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Tests\Backup\BackupTempDir;
+use BitApps\FM\Tests\Drive\Cloud\FakeCloudStorage;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/FakeHttpTransport.php';
 require_once __DIR__ . '/InMemoryDriveRecords.php';
 require_once __DIR__ . '/FakeOAuthService.php';
+require_once __DIR__ . '/Cloud/FakeCloudStorage.php';
 require_once __DIR__ . '/../Backup/BackupTempDir.php';
 require_once __DIR__ . '/../../backend/functions/global.php';
 
@@ -160,6 +163,39 @@ final class DriveManagerOAuthTest extends TestCase
         $drive = $this->manager()->save($id, 'G', FakeOAuthService::KEY, ['clientId' => 'CID-2', 'tenant' => 'common'], ['clientSecret' => ''], self::ACCESS);
 
         $this->assertArrayNotHasKey('apiHost', $drive->settings());
+    }
+
+    public function testFoldersListRootChoicesThenChildFolders(): void
+    {
+        $cloud = new FakeCloudStorage();
+        $docs  = $cloud->add('root', 'Docs', null);
+        $cloud->add($docs, 'Sub', null);
+        $cloud->add('root', 'a.txt', 'x');
+        $this->service->storage = $cloud;
+        $id                     = $this->createDrive()->id();
+
+        $this->assertSame([['id' => 'root', 'name' => 'My files']], $this->manager()->folders($id, null));
+        $this->assertSame([['id' => $docs, 'name' => 'Docs']], $this->manager()->folders($id, 'root'));
+        $this->assertSame(['id' => 'root', 'name' => 'root'], $this->service->lastContext->settings()['startFolder']);
+    }
+
+    public function testFoldersRefuseABadFolderId(): void
+    {
+        $this->service->storage = new FakeCloudStorage();
+        $id                     = $this->createDrive()->id();
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->manager()->folders($id, "x' or 1=1");
+    }
+
+    public function testFoldersNeedACloudDrive(): void
+    {
+        $id = $this->createDrive()->id();
+
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->manager()->folders($id, null);
     }
 
     public function testStartFolderChangeWithBackupsNeedsAConfirm(): void

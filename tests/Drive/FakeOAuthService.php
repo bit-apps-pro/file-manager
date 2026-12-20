@@ -31,6 +31,8 @@ final class FakeOAuthService extends ServiceDefinition
 
     public ?int $maxPartBytes = null;
 
+    public ?Storage $storage = null;
+
     /**
      * Returns the backup part cap the test set.
      */
@@ -133,6 +135,6 @@ final class FakeOAuthService extends ServiceDefinition
             ($this->onStorage)($context);
         }
 
-        return new InMemoryStorage();
+        return $this->storage ?? new InMemoryStorage();
     }
 }

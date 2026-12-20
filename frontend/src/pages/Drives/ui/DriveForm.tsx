@@ -6,27 +6,33 @@ import { resolveNotification } from '@common/notificationInstance'
 import {
   type Drive,
   type DriveAccessRules,
+  type DriveSavePayload,
   type DriveSecrets,
   type DriveService,
-  type DriveTestPayload,
-  type S3Settings
+  type DriveSettings,
+  type DriveTestPayload
 } from '@pages/Drives/DriveTypes'
+import useConnectDrive from '@pages/Drives/data/useConnectDrive'
 import useSaveDrive from '@pages/Drives/data/useSaveDrive'
 import useTestDrive from '@pages/Drives/data/useTestDrive'
-import { Alert, Button, Form, type FormInstance, Input, Select, Space, Switch, Typography } from 'antd'
+import { Alert, Button, Form, type FormInstance, Input, Modal, Select, Space, Typography } from 'antd'
 
-import { S3_PRESETS } from './s3Presets'
+import PresetPicker from './PresetPicker'
+import ServiceFields from './ServiceFields'
+import SignInGuide from './SignInGuide'
+import StartFolderPicker from './StartFolderPicker'
 
 interface DriveFormProps {
   drive?: Drive
   services: DriveService[]
+  redirectUrl: string
   onDone: () => void
 }
 
 interface DriveFormValues {
   name: string
   service: string
-  settings: S3Settings
+  settings: DriveSettings
   secrets?: DriveSecrets
 }
 
@@ -35,18 +41,11 @@ interface TestResult {
   message: string
 }
 
-const PRESET_FIELD_ID = 'drive-preset'
-
-/** Same limit as StorageFactory::MAX_SECRET_LENGTH on the server. */
-const MAX_SECRET_LENGTH = 256
+const DEFAULT_SERVICE = 's3'
 
 const NO_ACCESS: DriveAccessRules = { roles: {}, users: {}, guest: { enabled: false, commands: [] } }
 
-const NEW_DRIVE: DriveFormValues = {
-  name: '',
-  service: 's3',
-  settings: { endpoint: '', region: '', bucket: '', pathStyle: false, prefix: '', allowInsecure: false }
-}
+const NEW_DRIVE: DriveFormValues = { name: '', service: DEFAULT_SERVICE, settings: {} }
 
 /** Keeps only the secret fields the user typed; an empty field means "keep the saved value". */
 function typedSecrets(secrets: DriveSecrets | undefined): DriveSecrets {
@@ -67,50 +66,28 @@ function fieldErrors(data: unknown): FormFields {
   })) as FormFields
 }
 
-const ENDPOINT_SCHEMES = ['http:', 'https:']
-
-/** Tells whether the value is an http or https address with a host; one-word hosts such as "minio" are fine. */
-function isEndpoint(value: string): boolean {
-  try {
-    const { protocol, hostname } = new URL(value)
-    return ENDPOINT_SCHEMES.includes(protocol) && hostname !== ''
-  } catch {
-    return false
-  }
+/** Tells whether the server asks to confirm a start folder change (answer 409 with data.confirm). */
+function asksStartFolderConfirm(response: Response<unknown>): boolean {
+  return (response.data as { confirm?: string } | null)?.confirm === 'startFolder'
 }
 
-/** Form rule for the endpoint, matching the server check: a full http or https address. */
-const endpointRule = {
-  validator: (_rule: unknown, value: string | undefined) =>
-    !value || isEndpoint(value)
-      ? Promise.resolve()
-      : Promise.reject(new Error(__('Type a full address, like https://s3.example.com.')))
-}
-
-/** The add and edit form of a drive: service, preset, bucket settings, keys, test and save. */
-export default function DriveForm({ drive, services, onDone }: DriveFormProps) {
+/** The add and edit form of a drive: service, its fields, sign-in guide, start folder, test and save. */
+export default function DriveForm({ drive, services, redirectUrl, onDone }: DriveFormProps) {
   const [form] = Form.useForm<DriveFormValues>()
+  const [modal, modalHolder] = Modal.useModal()
   const { testDrive, isTesting } = useTestDrive()
   const { saveDrive, isSaving } = useSaveDrive()
+  const { signIn, isConnecting } = useConnectDrive()
   const [testResult, setTestResult] = useState<TestResult | null>(null)
-  const [presetHint, setPresetHint] = useState('')
-  const secretsSaved = drive?.secretsSaved ?? false
-  const secretPlaceholder = secretsSaved ? __('Saved. Type a new value to replace it.') : undefined
+  const serviceId = Form.useWatch('service', form) ?? drive?.service ?? DEFAULT_SERVICE
+  const service = services.find(item => item.id === serviceId)
+  const isSignIn = service?.kind === 'oauth'
+  const isConnected = drive?.status === 'connected'
+  const needsSignIn = isSignIn && !isConnected
 
   const showFailure = (response: Response<unknown>) => {
     setTestResult({ ok: false, message: response.message ?? __('The connection test failed.') })
     form.setFields(fieldErrors(response.data))
-  }
-
-  const applyPreset = (presetId: string) => {
-    const preset = S3_PRESETS.find(item => item.id === presetId)
-    if (!preset) {
-      return
-    }
-    form.setFieldsValue({
-      settings: { endpoint: preset.endpoint, region: preset.region, pathStyle: preset.pathStyle }
-    })
-    setPresetHint(preset.hint)
   }
 
   const payloadOf = (values: DriveFormValues): DriveTestPayload => ({
@@ -131,17 +108,34 @@ export default function DriveForm({ drive, services, onDone }: DriveFormProps) {
 
   const handleTest = () => form.validateFields().then(runTest, () => setTestResult(null))
 
-  const handleSave = (values: DriveFormValues) =>
-    saveDrive({ ...payloadOf(values), name: values.name, access: drive?.access ?? NO_ACCESS }).then(
-      response => {
-        if (response.code !== 'SUCCESS') {
-          showFailure(response)
-          return
-        }
-        resolveNotification().success({ message: __('The drive was saved.') })
-        onDone()
+  const finishSave = (saved: Drive) => {
+    if (!needsSignIn) {
+      resolveNotification().success({ message: __('The drive was saved.') })
+      onDone()
+      return
+    }
+    signIn(saved.id).then(started => started || onDone())
+  }
+
+  const send = (payload: DriveSavePayload): Promise<void> =>
+    saveDrive(payload).then(response => {
+      if (response.code === 'SUCCESS') {
+        finishSave(response.data)
+      } else if (asksStartFolderConfirm(response)) {
+        modal.confirm({
+          title: __('Change the start folder?'),
+          content: response.message,
+          okText: __('OK'),
+          cancelText: __('Cancel'),
+          onOk: () => send({ ...payload, confirmStartFolder: true })
+        })
+      } else {
+        showFailure(response)
       }
-    )
+    })
+
+  const handleSave = (values: DriveFormValues) =>
+    send({ ...payloadOf(values), name: values.name, access: drive?.access ?? NO_ACCESS })
 
   return (
     <Form
@@ -152,76 +146,38 @@ export default function DriveForm({ drive, services, onDone }: DriveFormProps) {
       }
       onFinish={handleSave}
       onValuesChange={() => setTestResult(null)}
-      disabled={isSaving}
+      disabled={isSaving || isConnecting}
     >
+      {modalHolder}
       <Form.Item label={__('Name')} name="name" rules={[{ required: true, whitespace: true, max: 100 }]}>
         <Input />
       </Form.Item>
       <Form.Item label={__('Service')} name="service" rules={[{ required: true }]}>
-        <Select options={services.map(service => ({ value: service.id, label: service.label }))} />
+        <Select options={services.map(item => ({ value: item.id, label: item.label }))} />
       </Form.Item>
-      <Form.Item label={__('Preset')} htmlFor={PRESET_FIELD_ID} extra={presetHint}>
-        <Select
-          id={PRESET_FIELD_ID}
-          placeholder={__('Pick your provider to fill the fields below')}
-          options={S3_PRESETS.map(preset => ({ value: preset.id, label: preset.label }))}
-          onChange={applyPreset}
+      {serviceId === DEFAULT_SERVICE && (
+        <PresetPicker
+          onPick={preset =>
+            form.setFieldsValue({
+              settings: { endpoint: preset.endpoint, region: preset.region, pathStyle: preset.pathStyle }
+            })
+          }
         />
-      </Form.Item>
-      <Form.Item
-        label={__('Endpoint')}
-        name={['settings', 'endpoint']}
-        rules={[{ required: true }, endpointRule]}
-      >
-        <Input placeholder="https://s3.example.com" />
-      </Form.Item>
-      <Form.Item label={__('Region')} name={['settings', 'region']} rules={[{ required: true }]}>
-        <Input placeholder="us-east-1" />
-      </Form.Item>
-      <Form.Item label={__('Bucket')} name={['settings', 'bucket']} rules={[{ required: true }]}>
-        <Input />
-      </Form.Item>
-      <Form.Item
-        label={__('Folder in the bucket')}
-        name={['settings', 'prefix']}
-        extra={__('Optional. The drive shows only this folder.')}
-      >
-        <Input placeholder="my-site/" />
-      </Form.Item>
-      <Form.Item
-        label={__('Use path-style addresses')}
-        name={['settings', 'pathStyle']}
-        valuePropName="checked"
-      >
-        <Switch />
-      </Form.Item>
-      <Form.Item
-        label={__('Allow http (not secure)')}
-        name={['settings', 'allowInsecure']}
-        valuePropName="checked"
-        extra={__('Only for a server in your own private network. Files travel without encryption.')}
-      >
-        <Switch />
-      </Form.Item>
-      <Form.Item
-        label={__('Access key')}
-        name={['secrets', 'accessKey']}
-        rules={[{ required: !secretsSaved, max: MAX_SECRET_LENGTH }]}
-      >
-        <Input.Password autoComplete="off" placeholder={secretPlaceholder} />
-      </Form.Item>
-      <Form.Item
-        label={__('Secret key')}
-        name={['secrets', 'secretKey']}
-        rules={[{ required: !secretsSaved, max: MAX_SECRET_LENGTH }]}
-      >
-        <Input.Password autoComplete="new-password" placeholder={secretPlaceholder} />
-      </Form.Item>
-      <Typography.Paragraph type="secondary">
-        {__('Use a key that can only reach this bucket. Do not use your main account key.')}
-        <br />
-        {__('Anyone who can reach this bucket can read the files in it.')}
-      </Typography.Paragraph>
+      )}
+      {isSignIn && <SignInGuide steps={service.guide} redirectUrl={redirectUrl} />}
+      {service && <ServiceFields fields={service.fields} secretsSaved={drive?.secretsSaved ?? false} />}
+      {isSignIn && drive && (
+        <Form.Item label={__('Start folder')} name={['settings', 'startFolder']} hidden={!isConnected}>
+          <StartFolderPicker driveId={drive.id} />
+        </Form.Item>
+      )}
+      {serviceId === DEFAULT_SERVICE && (
+        <Typography.Paragraph type="secondary">
+          {__('Use a key that can only reach this bucket. Do not use your main account key.')}
+          <br />
+          {__('Anyone who can reach this bucket can read the files in it.')}
+        </Typography.Paragraph>
+      )}
       {testResult && (
         <Alert
           style={{ marginBottom: 16 }}
@@ -231,11 +187,13 @@ export default function DriveForm({ drive, services, onDone }: DriveFormProps) {
         />
       )}
       <Space>
-        <Button onClick={handleTest} loading={isTesting}>
-          {__('Test connection')}
-        </Button>
-        <Button type="primary" htmlType="submit" loading={isSaving}>
-          {__('Save')}
+        {!isSignIn && (
+          <Button onClick={handleTest} loading={isTesting}>
+            {__('Test connection')}
+          </Button>
+        )}
+        <Button type="primary" htmlType="submit" loading={isSaving || isConnecting}>
+          {needsSignIn ? __('Save and sign in') : __('Save')}
         </Button>
       </Space>
     </Form>
