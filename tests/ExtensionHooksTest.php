@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests;
 
+use BitApps\FM\Drive\Access\DriveAccess;
+use BitApps\FM\Drive\DriveRoots;
+use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Http\Controllers\FileManagerController;
 use BitApps\FM\Http\Middleware\FrontendAccessMiddleware;
 use BitApps\FM\Plugin;
@@ -12,6 +16,8 @@ use BitApps\FM\Providers\FileManager\FileRoot;
 use BitApps\FM\Providers\MimeProvider;
 use BitApps\FM\Providers\PermissionsProvider;
 use BitApps\FM\Providers\PreferenceProvider;
+use BitApps\FM\Tests\Drive\FakeHttpTransport;
+use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Request\Request;
 use BitApps\FM\Views\Shortcode;
 use elFinder;
@@ -23,6 +29,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 use stdClass;
 use WP_Mock;
+
+require_once __DIR__ . '/Drive/FakeHttpTransport.php';
+require_once __DIR__ . '/Drive/InMemoryDriveRecords.php';
 
 /**
  * Covers the snippet-facing filters: bitapps_fm_can_access_frontend, bitapps_fm_can_run_command,
@@ -641,10 +650,21 @@ class ExtensionHooksTest extends TestCase
             'access_control' => $access,
             'mimes'          => $mimes,
             'preferences'    => $preferences,
+            'drives'         => $this->noDrives(),
         ]);
         $this->pluginInstance->setValue(null, $plugin);
 
         return $access;
+    }
+
+    /**
+     * Drive roots with no saved drives, so only the plugin's own volumes are mounted.
+     */
+    private function noDrives(): DriveRoots
+    {
+        $factory = new StorageFactory(new SecretBox('salt'), static fn (bool $insecure) => new FakeHttpTransport());
+
+        return new DriveRoots(new InMemoryDriveRecords(), $factory, new DriveAccess(self::ALL_COMMANDS, false));
     }
 
     /**

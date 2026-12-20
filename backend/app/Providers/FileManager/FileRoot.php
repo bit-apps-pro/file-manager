@@ -2,6 +2,11 @@
 
 namespace BitApps\FM\Providers\FileManager;
 
+use BitApps\FM\Drive\DriveRecord;
+
+use BitApps\FM\Drive\Elfinder\RemoteVolumeDriver;
+use BitApps\FM\Drive\Storage\Storage;
+
 use function BitApps\FM\Functions\fileSystemAdapter;
 
 use Exception;
@@ -509,6 +514,34 @@ class FileRoot
     private $_plugin;
 
     /**
+     * Drive id of a remote root (server-side mount option, never sent to the browser)
+     *
+     * @var null|int
+     */
+    private $_bitfmDriveId;
+
+    /**
+     * Service id of a remote root
+     *
+     * @var null|string
+     */
+    private $_bitfmService;
+
+    /**
+     * Commands the current user may run on a remote root
+     *
+     * @var null|string[]
+     */
+    private $_bitfmCommands;
+
+    /**
+     * Storage that a remote root reads and writes
+     *
+     * @var null|Storage
+     */
+    private $_bitfmStorage;
+
+    /**
      * Constructs Volume root
      *
      * @param string      $path
@@ -525,11 +558,37 @@ class FileRoot
     }
 
     /**
-     * Is this folder readable
+     * Builds the root of a cloud drive; its id is the drive id, so its elFinder hashes stay the same between requests.
+     *
+     * @param string[] $grantedCommands
+     * @param string[] $disabledCommands
+     */
+    public static function forDrive(DriveRecord $drive, Storage $storage, array $grantedCommands, array $disabledCommands): self
+    {
+        $root                 = new self('/', '', $drive->name(), RemoteVolumeDriver::DRIVER);
+        $root->_id            = $drive->id();
+        $root->_bitfmDriveId  = $drive->id();
+        $root->_bitfmService  = $drive->service();
+        $root->_bitfmCommands = array_values($grantedCommands);
+        $root->_bitfmStorage  = $storage;
+
+        return $root->setDisabled(array_values($disabledCommands));
+    }
+
+    /**
+     * Tells whether this root is a cloud drive.
+     */
+    public function isRemote(): bool
+    {
+        return $this->_driver === RemoteVolumeDriver::DRIVER;
+    }
+
+    /**
+     * Is this folder readable; a cloud drive counts as readable, a failure shows as an elFinder error on that drive only
      */
     public function isReadable()
     {
-        return fileSystemAdapter()->is_readable($this->_path);
+        return $this->isRemote() || fileSystemAdapter()->is_readable($this->_path);
     }
 
     /**
@@ -869,6 +928,13 @@ class FileRoot
         $options['uploadMaxSize']      = $this->getOption('_uploadMaxSize');
         $options['archiveMimes']       = $this->getOption('_archiveMimes');
         $options['maxTargets']         = $this->getOption('_maxTargets');
+
+        if ($this->isRemote()) {
+            $options['bitfmDriveId']  = $this->_bitfmDriveId;
+            $options['bitfmService']  = $this->_bitfmService;
+            $options['bitfmCommands'] = $this->_bitfmCommands;
+            $options['bitfmStorage']  = $this->_bitfmStorage;
+        }
 
         return $options;
     }

@@ -6,7 +6,11 @@ if (! \defined('ABSPATH')) {
     exit;
 }
 
+use BitApps\FM\Drive\Access\DriveAccess;
+use BitApps\FM\Drive\DriveRoots;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\StorageFactory;
+use BitApps\FM\Drive\WpDriveRecords;
 
 use function BitApps\FM\Functions\fileSystemAdapter;
 
@@ -33,6 +37,7 @@ use BitApps\FM\Providers\VersionMigrationProvider;
 use BitApps\FM\Vendor\BitApps\WPKit\Hooks\Hooks;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\RequestType;
 use BitApps\FM\Vendor\BitApps\WPKit\Migration\MigrationHelper;
+use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
 use BitApps\FM\Vendor\BitApps\WPTelemetry\Telemetry\Report\Report;
 
 use BitApps\FM\Vendor\BitApps\WPTelemetry\Telemetry\Telemetry;
@@ -221,6 +226,26 @@ final class Plugin
         }
 
         return $this->_container['logger'];
+    }
+
+    /**
+     * Provides the drive roots for this request; a drive manager on the admin dashboard gets every command.
+     */
+    public function drives(): DriveRoots
+    {
+        if (!isset($this->_container['drives'])) {
+            $permissions = $this->permissions();
+            $managerMode = $permissions->isDashboardRequest()
+                && Capabilities::filter(DriveAccess::MANAGE_CAPABILITY, DriveAccess::MANAGE_DEFAULT);
+
+            $this->_container['drives'] = new DriveRoots(
+                new WpDriveRecords(),
+                StorageFactory::forSite(),
+                new DriveAccess($permissions->allCommands(), $managerMode)
+            );
+        }
+
+        return $this->_container['drives'];
     }
 
     public function get($name)

@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Providers;
 
+use BitApps\FM\Drive\Elfinder\RemoteVolumeDriver;
 use BitApps\FM\Http\Services\LogService;
 use elFinder;
 use elFinderVolumeDriver;
@@ -74,8 +75,7 @@ class Logger
      */
     private function processFileHash($command, $target, $volume)
     {
-        $details            = [];
-        $details['driver']  = \get_class($volume);
+        $details = $this->volumeDetails($volume);
         if (!empty($target['targets'])) {
             foreach ($target['targets'] as $file) {
                 $details['files'][] = [
@@ -106,7 +106,7 @@ class Logger
         if (!empty($target['chunk'])) {
             return [];
         }
-        $details['driver']  = \get_class($volume);
+        $details            = $this->volumeDetails($volume);
         $details['folder']  = [
             'path' => str_replace(ABSPATH, '', $volume->getPath($target['target'])),
             'hash' => $target['target'],
@@ -143,13 +143,28 @@ class Logger
     {
         $details = [];
         if (!empty($target['targets'])) {
-            $details['driver']  = \get_class($volume);
+            $details = $this->volumeDetails($volume);
             foreach ($target['targets'] as $file) {
                 $details['files'][] = [
                     'path' => str_replace(ABSPATH, '', $volume->getPath($file)),
                     'hash' => $file,
                 ];
             }
+        }
+
+        return $details;
+    }
+
+    /**
+     * Returns the volume's driver class, and the service id for a cloud drive.
+     *
+     * @param elFinderVolumeDriver $volume
+     */
+    private function volumeDetails($volume): array
+    {
+        $details = ['driver' => \get_class($volume)];
+        if ($volume instanceof RemoteVolumeDriver) {
+            $details['service'] = $volume->service();
         }
 
         return $details;

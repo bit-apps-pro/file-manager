@@ -4,7 +4,9 @@ namespace BitApps\FM\Drive;
 
 \defined('ABSPATH') || exit();
 
+use BitApps\FM\Drive\Http\EndpointGuard;
 use BitApps\FM\Drive\Http\HttpTransport;
+use BitApps\FM\Drive\Http\WpHttpTransport;
 use BitApps\FM\Drive\S3\S3Client;
 use BitApps\FM\Drive\S3\S3Config;
 use BitApps\FM\Drive\S3\S3Storage;
@@ -32,6 +34,16 @@ final class StorageFactory
     {
         $this->secrets      = $secrets;
         $this->transportFor = $transportFor;
+    }
+
+    /**
+     * Returns the factory for this site: its own secret key, WordPress HTTP behind the endpoint guard.
+     */
+    public static function forSite(): self
+    {
+        return new self(SecretBox::forSite(), static function (bool $allowInsecure): HttpTransport {
+            return new WpHttpTransport(new EndpointGuard($allowInsecure));
+        });
     }
 
     /**

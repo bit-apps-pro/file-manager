@@ -63,6 +63,18 @@ final class DriveAccess
     }
 
     /**
+     * Returns the plugin commands that are not in the granted list.
+     *
+     * @param string[] $granted
+     *
+     * @return string[]
+     */
+    public function notGranted(array $granted): array
+    {
+        return array_values(array_diff($this->allCommands, $granted));
+    }
+
+    /**
      * Tells whether the drive is shown to the user at all.
      *
      * @param string[] $roles

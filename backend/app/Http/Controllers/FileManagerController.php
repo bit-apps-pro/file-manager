@@ -122,7 +122,7 @@ final class FileManagerController
                 continue;
             }
 
-            if ($isTrashAllowed) {
+            if ($isTrashAllowed && !$root->isRemote()) {
                 // Each volume gets its own trash folder so deletions are isolated.
                 // Trash driver uses id 't'; Nth trash volume root hash = "t{N}_Lw"
                 // (base64('/') = 'Lw', the encoded root-relative path '/').
@@ -284,16 +284,18 @@ final class FileManagerController
             $preferences->getRootVolumeName()
         );
 
-        $baseRoot->setUploadAllow($mimes);
-
-        if ($permissions->currentUserRole() !== 'administrator') {
-            $this->setAllowedFileType($baseRoot);
-        }
-
         $baseRoot->setDisabled([]);
-        $this->applySecurityPolicy($baseRoot);
 
-        $roots[] = $baseRoot;
+        $roots = array_merge([$baseRoot], $this->driveRoots());
+        foreach ($roots as $root) {
+            $root->setUploadAllow($mimes);
+
+            if ($permissions->currentUserRole() !== 'administrator') {
+                $this->setAllowedFileType($root);
+            }
+
+            $this->applySecurityPolicy($root);
+        }
 
         return $roots;
     }
@@ -328,7 +330,7 @@ final class FileManagerController
             $permissions->getUserVolumeDisabledCommands()
         );
 
-        return $roots;
+        return array_merge($roots, $this->driveRoots());
     }
 
     private function guestVolume()
@@ -346,7 +348,22 @@ final class FileManagerController
 
         $root->setDisabled(array_diff($permissions->allCommands(), $guestPermission['commands']));
 
-        return [$root];
+        return array_merge([$root], $this->driveRoots());
+    }
+
+    /**
+     * Roots of the cloud drives the current user (or guest) may use.
+     *
+     * @return FileRoot[]
+     */
+    private function driveRoots(): array
+    {
+        $user = Plugin::instance()->permissions()->currentUser();
+
+        return Plugin::instance()->drives()->forUser(
+            (int) ($user->ID ?? 0),
+            array_values((array) ($user->roles ?? []))
+        );
     }
 
     /**
