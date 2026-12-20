@@ -2,6 +2,8 @@
 
 namespace BitApps\FM\Backup;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use InvalidArgumentException;
 
 \defined('ABSPATH') || exit();
@@ -13,14 +15,20 @@ final class BackupId
 {
     public const PATTERN = '/^\d{8}-\d{6}-[a-f0-9]{6}\z/';
 
+    public const ISO_FORMAT = 'Y-m-d\TH:i:s\Z';
+
     private const RANDOM_BYTES = 3;
+
+    private const TIME_FORMAT = 'Ymd-His';
+
+    private const TIME_LENGTH = 15;
 
     /**
      * Returns a new ID for the given time.
      */
     public static function create(int $time): string
     {
-        return gmdate('Ymd-His', $time) . '-' . bin2hex(random_bytes(self::RANDOM_BYTES));
+        return gmdate(self::TIME_FORMAT, $time) . '-' . bin2hex(random_bytes(self::RANDOM_BYTES));
     }
 
     /**
@@ -41,5 +49,15 @@ final class BackupId
         }
 
         return $id;
+    }
+
+    /**
+     * Returns the creation time written in a valid ID, in ISO 8601 UTC.
+     */
+    public static function isoTime(string $id): string
+    {
+        $time = DateTimeImmutable::createFromFormat('!' . self::TIME_FORMAT, substr(self::assertValid($id), 0, self::TIME_LENGTH), new DateTimeZone('UTC'));
+
+        return $time === false ? '' : $time->format(self::ISO_FORMAT);
     }
 }

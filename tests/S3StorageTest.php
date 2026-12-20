@@ -12,6 +12,7 @@ use BitApps\FM\Drive\S3\S3Storage;
 use BitApps\FM\Drive\S3\SigV4Signer;
 use BitApps\FM\Drive\Storage\UploadSession;
 use BitApps\FM\Tests\Drive\FakeHttpTransport;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -96,6 +97,25 @@ class S3StorageTest extends TestCase
         $this->http->queue(self::listing([]));
 
         $this->assertNull($this->storage()->stat('nothing'));
+    }
+
+    public function testDownloadRangeSendsRangeHeader(): void
+    {
+        $this->http->queue(new HttpResponse(206, [], 'cde'));
+        $file = $this->tempFile('');
+
+        $this->storage('site/')->downloadRange('b/part.zip', 2, 3, $file);
+
+        $this->assertSame('bytes=2-4', $this->http->sent()[0]->headers()['range']);
+        $this->assertStringEndsWith('/site/b/part.zip', $this->http->sent()[0]->url());
+        $this->assertSame('cde', file_get_contents($file));
+    }
+
+    public function testDownloadRangeRefusesAnEmptyRange(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+
+        $this->storage()->downloadRange('b/part.zip', 0, 0, $this->tempFile(''));
     }
 
     public function testSmallFileWrittenInOneCall(): void
@@ -242,14 +262,14 @@ class S3StorageTest extends TestCase
 
     public function testDriveRootCannotBeDeleted(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->storage()->deleteFolder('');
     }
 
     #[DataProvider('unsafePaths')]
     public function testDotSegmentsAndAbsolutePathsRefused(string $path): void
     {
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(InvalidArgumentException::class);
         $this->storage()->delete($path);
     }
 

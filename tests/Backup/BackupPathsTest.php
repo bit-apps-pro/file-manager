@@ -26,6 +26,14 @@ final class BackupPathsTest extends TestCase
         }
     }
 
+    public function testIsoTimeReadsTheId(): void
+    {
+        $this->assertSame('2026-12-20T15:30:00Z', BackupId::isoTime('20261220-153000-a1b2c3'));
+        $this->assertSame(gmdate('Y-m-d\\TH:i:s\\Z', 1797762600), BackupId::isoTime(BackupId::create(1797762600)));
+        $this->expectException(InvalidArgumentException::class);
+        BackupId::isoTime('../20261220-153000-a1b2c3');
+    }
+
     public function testCreateHasTheFormAndUtcTime(): void
     {
         $id = BackupId::create(1797762600);

@@ -30,6 +30,11 @@ interface Storage
     public function download(string $path, string $localFile): void;
 
     /**
+     * Downloads $length bytes of a file from $offset into a local file; throws InvalidArgumentException for an empty or negative range.
+     */
+    public function downloadRange(string $path, int $offset, int $length, string $localFile): void;
+
+    /**
      * Returns a URL the browser can download the file from without the site, valid for $seconds, or null when the drive cannot give one.
      */
     public function temporaryLink(string $path, int $seconds): ?string;

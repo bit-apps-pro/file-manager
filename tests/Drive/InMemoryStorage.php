@@ -29,6 +29,8 @@ final class InMemoryStorage implements Storage
 
     public ?Throwable $uploadPartError = null;
 
+    public ?string $linkBase = null;
+
     /**
      * @var array<string, string> drive path => local file the content was read from
      */
@@ -104,11 +106,22 @@ final class InMemoryStorage implements Storage
     }
 
     /**
-     * Gives no direct links.
+     * Writes one byte range of a file into a local file.
+     */
+    public function downloadRange(string $path, int $offset, int $length, string $localFile): void
+    {
+        $this->count('downloadRange');
+        file_put_contents($localFile, substr((string) $this->items[$path], $offset, $length));
+    }
+
+    /**
+     * Gives a link under $linkBase, or none when it is not set.
      */
     public function temporaryLink(string $path, int $seconds): ?string
     {
-        return null;
+        $this->count('temporaryLink');
+
+        return $this->linkBase === null ? null : $this->linkBase . $path;
     }
 
     /**
@@ -233,6 +246,14 @@ final class InMemoryStorage implements Storage
      */
     public function test(): void
     {
+    }
+
+    /**
+     * Adds a file (and its missing folders) without counting a call.
+     */
+    public function add(string $path, string $content): void
+    {
+        $this->put($path, $content);
     }
 
     /**

@@ -55,8 +55,6 @@ final class BackupRunner
 
     private const DATABASE_SOURCE = 'database';
 
-    private const ISO_TIME = 'Y-m-d\TH:i:s\Z';
-
     private const NANOSECONDS_PER_SECOND = 1000000000;
 
     private BackupJobStore $store;
@@ -109,7 +107,7 @@ final class BackupRunner
         $this->stateFile($id)->write([
             'id'           => $id,
             'options'      => $options->toArray(),
-            'createdAt'    => gmdate(self::ISO_TIME, $now),
+            'createdAt'    => gmdate(BackupId::ISO_FORMAT, $now),
             'phase'        => BackupJobRecord::SCAN,
             'list'         => null,
             'fileCount'    => 0,
@@ -370,7 +368,7 @@ final class BackupRunner
         $manifest = Manifest::build($this->site->facts() + [
             'id'           => $state['id'],
             'createdAt'    => $state['createdAt'],
-            'finishedAt'   => gmdate(self::ISO_TIME, ($this->clock)()),
+            'finishedAt'   => gmdate(BackupId::ISO_FORMAT, ($this->clock)()),
             'contents'     => ['database' => $options->database(), 'files' => $options->files(), 'core' => $options->core(), 'wpConfig' => $options->wpConfig()],
             'parts'        => $state['parts'],
             'tables'       => $state['tables'],

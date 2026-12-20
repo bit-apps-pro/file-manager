@@ -100,6 +100,18 @@ final class S3Storage implements Storage
     }
 
     /**
+     * Downloads one byte range of an object with an HTTP Range request.
+     */
+    public function downloadRange(string $path, int $offset, int $length, string $localFile): void
+    {
+        if ($offset < 0 || $length < 1) {
+            throw new InvalidArgumentException('A download range needs a start of 0 or more and a length of 1 or more.');
+        }
+
+        $this->client->getObjectToFile($this->key($path), $localFile, 'bytes=' . $offset . '-' . ($offset + $length - 1));
+    }
+
+    /**
      * Returns a presigned download link (at most one hour), or null for an endpoint that is not https, which the browser may not reach.
      */
     public function temporaryLink(string $path, int $seconds): ?string
