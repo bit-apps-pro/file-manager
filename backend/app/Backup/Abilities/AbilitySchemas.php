@@ -69,8 +69,6 @@ final class AbilitySchemas
             'driveId'  => self::driveId(),
             'database' => self::flag('Back up the database.', true),
             'files'    => self::flag('Back up wp-content and uploads.', true),
-            'core'     => self::flag('Also back up the WordPress core files.', false),
-            'wpConfig' => self::flag('Also back up wp-config.php. It holds the database password.', false),
         ], ['driveId']);
     }
 

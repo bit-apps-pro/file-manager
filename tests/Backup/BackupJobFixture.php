@@ -122,7 +122,7 @@ trait BackupJobFixture
     private function runner(): BackupRunner
     {
         $site = new BackupSite(
-            new SiteSources($this->dir . '/site', $this->dir . '/site/wp-content', $this->dir . '/site/wp-content/uploads', null),
+            new SiteSources($this->dir . '/site/wp-content', $this->dir . '/site/wp-content/uploads'),
             $this->siteFolderName(),
             [],
             new SitePause($this->dir . '/site', fn (): int => $this->now),
@@ -161,7 +161,7 @@ trait BackupJobFixture
      */
     private function backupOptions(bool $database = true, bool $files = true): BackupOptions
     {
-        return new BackupOptions($this->driveId, $database, $files, false, false, false, [], 1024);
+        return new BackupOptions($this->driveId, $database, $files, false, [], 1024);
     }
 
     /**

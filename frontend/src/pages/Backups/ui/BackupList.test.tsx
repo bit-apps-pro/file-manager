@@ -24,7 +24,7 @@ const COMPLETE: BackupSummary = {
   createdAt: '2026-12-20T15:30:00Z',
   status: 'complete',
   size: 3072,
-  contents: { database: true, files: true, core: false, wpConfig: false },
+  contents: { database: true, files: true },
   warningCount: 0,
   files: [
     { name: 'manifest.json', size: 900 },

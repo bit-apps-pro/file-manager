@@ -62,7 +62,7 @@ final class BackupLiveTest extends TestCase
 
     public function testBackupListRelayAndDelete(): void
     {
-        $this->jobs()->start(new BackupOptions($this->driveId, true, true, false, false, false, [], self::PART_BYTES));
+        $this->jobs()->start(new BackupOptions($this->driveId, true, true, false, [], self::PART_BYTES));
         $record = $this->runToEnd();
 
         $this->assertSame(BackupJobRecord::COMPLETE, $record->status(), $record->message());

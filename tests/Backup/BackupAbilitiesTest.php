@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup;
 
+use BitApps\FM\Backup\Abilities\AbilitySchemas;
 use BitApps\FM\Backup\Abilities\BackupAbilities;
 use BitApps\FM\Backup\BackupCatalog;
 use BitApps\FM\Backup\BackupDrives;
@@ -193,8 +194,16 @@ final class BackupAbilitiesTest extends TestCase
         $options = json_decode(substr($state, (int) strpos($state, '{')), true)['options'];
         $this->assertTrue($options['database']);
         $this->assertTrue($options['files']);
-        $this->assertFalse($options['core']);
-        $this->assertFalse($options['wpConfig']);
+        $this->assertArrayNotHasKey('core', $options);
+        $this->assertArrayNotHasKey('wpConfig', $options);
+    }
+
+    public function testCreateBackupSchemaHasNoCoreOrConfig(): void
+    {
+        $schema = AbilitySchemas::createInput();
+
+        $this->assertSame(['driveId', 'database', 'files'], array_keys($schema['properties']));
+        $this->assertFalse($schema['additionalProperties']);
     }
 
     public function testCreateWhileBusyIsWpError(): void

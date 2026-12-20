@@ -56,7 +56,7 @@ final class BackupRunnerTest extends TestCase
             $this->assertSame(hash('sha256', $bytes), $part['sha256']);
         }
 
-        $this->assertSame(['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false], $manifest->contents());
+        $this->assertSame(['database' => true, 'files' => true], $manifest->contents());
         $this->assertSame(4, $manifest->toArray()['fileCount']);
         $this->assertSame([['name' => 'wp_posts', 'type' => 'table', 'rows' => 2]], $manifest->toArray()['tables']);
         $this->assertSame([], $this->jobFolder()->ids());
@@ -318,7 +318,7 @@ final class BackupRunnerTest extends TestCase
      */
     private function pausingOptions(): BackupOptions
     {
-        return new BackupOptions($this->driveId, true, true, false, false, true, [], 1024);
+        return new BackupOptions($this->driveId, true, true, true, [], 1024);
     }
 
     /**

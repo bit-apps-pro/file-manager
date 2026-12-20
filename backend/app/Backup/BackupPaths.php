@@ -18,9 +18,9 @@ final class BackupPaths
 
     public const MANIFEST = 'manifest.json';
 
-    public const SOURCES = ['database', 'wp-content', 'uploads', 'core', 'config'];
+    public const SOURCES = ['database', 'wp-content', 'uploads'];
 
-    public const PART_PATTERN = '/^(database|wp-content|uploads|core|config)-\d{3,5}\.zip\z/';
+    public const PART_PATTERN = '/^(database|wp-content|uploads)-\d{3,5}\.zip\z/';
 
     private const SITE_PATTERN = '/^[a-z0-9._-]{1,200}\z/';
 

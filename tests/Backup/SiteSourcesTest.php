@@ -13,7 +13,7 @@ use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
 
 /**
- * Where backup files come from: wp-content, uploads outside it, core and wp-config.php, never one file twice.
+ * Where backup files come from: wp-content and uploads outside it, never one file twice.
  *
  * @internal
  *
@@ -46,76 +46,37 @@ final class SiteSourcesTest extends TestCase
         rmdir($this->dir);
     }
 
-    public function testDefaultIsWpContentOnly(): void
+    public function testOnlyWpContentAndOutsideUploadsAreSources(): void
     {
-        $sources = $this->standardSite()->for(self::options(false, false));
+        $this->files(['site/wp-settings.php', 'site/wp-config.php', 'site/index.php', 'site/wp-content/a.php', 'media/x.jpg']);
+        $sites = new SiteSources($this->dir . '/site/wp-content', $this->dir . '/media');
+
+        $this->assertSame(
+            [['wp-content', $this->dir . '/site/wp-content', 'wp-content'], ['uploads', $this->dir . '/media', 'uploads']],
+            self::summary($sites->for(self::options(true)))
+        );
+    }
+
+    public function testUploadsInsideContentIsPartOfWpContent(): void
+    {
+        $sources = $this->standardSite()->for(self::options(true));
 
         $this->assertSame([['wp-content', $this->dir . '/site/wp-content', 'wp-content']], self::summary($sources));
     }
 
-    public function testUploadsOutsideContentIsItsOwnSource(): void
+    public function testNoFilesMeansNoSources(): void
     {
-        $this->files(['site/wp-settings.php', 'site/wp-content/a.php', 'media/x.jpg']);
-        $sites = new SiteSources($this->dir . '/site', $this->dir . '/site/wp-content', $this->dir . '/media', null);
-
-        $this->assertSame(
-            [['wp-content', $this->dir . '/site/wp-content', 'wp-content'], ['uploads', $this->dir . '/media', 'uploads']],
-            self::summary($sites->for(self::options(false, false)))
-        );
-    }
-
-    public function testCoreExcludesContentUploadsAndConfig(): void
-    {
-        $sources = $this->standardSite()->for(self::options(true, false));
-        $core    = $sources[1];
-
-        $this->assertSame('core', $core->id());
-        $this->assertFalse($core->owns($this->dir . '/site/wp-content/plugins/p.php'));
-        $this->assertFalse($core->owns($this->dir . '/site/wp-config.php'));
-        $this->assertTrue($core->owns($this->dir . '/site/wp-admin/index.php'));
-        $this->assertSame('wp-admin/index.php', $core->sitePath('wp-admin/index.php'));
-    }
-
-    public function testWpConfigInsideAbspathIsFound(): void
-    {
-        $this->standardSite();
-
-        $this->assertSame($this->dir . '/site/wp-config.php', SiteSources::findWpConfig($this->dir . '/site/'));
-    }
-
-    public function testWpConfigAboveAbspathIsFound(): void
-    {
-        $this->files(['site/wp-settings.php', 'wp-config.php']);
-
-        $this->assertSame($this->dir . '/wp-config.php', SiteSources::findWpConfig($this->dir . '/site/'));
-    }
-
-    public function testWpConfigAboveIsIgnoredWhenParentHasWpSettings(): void
-    {
-        $this->files(['site/wp-settings.php', 'wp-config.php', 'wp-settings.php']);
-
-        $this->assertNull(SiteSources::findWpConfig($this->dir . '/site/'));
-    }
-
-    public function testConfigSourceHoldsOnlyWpConfig(): void
-    {
-        $sources = $this->standardSite()->for(self::options(false, true));
-        $config  = $sources[1];
-
-        $this->assertSame('config', $config->id());
-        $this->assertTrue($config->owns($this->dir . '/site/wp-config.php'));
-        $this->assertFalse($config->owns($this->dir . '/site/index.php'));
+        $this->assertSame([], $this->standardSite()->for(self::options(false)));
     }
 
     public function testSitePathsUseTheLogicalNames(): void
     {
-        $this->files(['site/wp-settings.php', 'site/wp-config.php', 'site/wp-content/p.php', 'media/x.jpg']);
-        $sites = new SiteSources($this->dir . '/site', $this->dir . '/site/wp-content', $this->dir . '/media', $this->dir . '/site/wp-config.php');
+        $this->files(['site/wp-config.php', 'site/wp-content/p.php', 'media/x.jpg']);
+        $sites = new SiteSources($this->dir . '/site/wp-content', $this->dir . '/media');
 
         $this->assertSame('wp-content/p.php', $sites->sitePath($this->dir . '/site/wp-content/p.php'));
         $this->assertSame('uploads/x.jpg', $sites->sitePath($this->dir . '/media/x.jpg'));
-        $this->assertSame('wp-config.php', $sites->sitePath($this->dir . '/site/wp-config.php'));
-        $this->assertSame('index.php', $sites->sitePath($this->dir . '/site/index.php'));
+        $this->assertNull($sites->sitePath($this->dir . '/site/wp-config.php'));
         $this->assertNull($sites->sitePath('/etc/passwd'));
         $this->assertSame('uploads', $sites->uploadsPrefix());
         $this->assertSame('wp-content/uploads', $this->standardSite()->uploadsPrefix());
@@ -123,10 +84,9 @@ final class SiteSourcesTest extends TestCase
 
     public function testSourcesNeverOverlap(): void
     {
-        $this->files(['site/wp-settings.php', 'site/index.php', 'site/wp-config.php', 'site/wp-admin/a.php', 'site/wp-content/p/x.php', 'site/files/y.jpg']);
-        $sites   = new SiteSources($this->dir . '/site', $this->dir . '/site/wp-content', $this->dir . '/site/files', $this->dir . '/site/wp-config.php');
-        $sources = $sites->for(self::options(true, true));
-        $files   = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->dir . '/site', FilesystemIterator::SKIP_DOTS));
+        $this->files(['site/wp-content/p/x.php', 'site/wp-content/uploads/y.jpg', 'media/z.jpg']);
+        $sources = (new SiteSources($this->dir . '/site/wp-content', $this->dir . '/media'))->for(self::options(true));
+        $files   = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($this->dir, FilesystemIterator::SKIP_DOTS));
 
         foreach ($files as $file) {
             $owners = array_filter($sources, static fn (SourceRoot $s): bool => $s->owns($file->getPathname()));
@@ -138,7 +98,7 @@ final class SiteSourcesTest extends TestCase
     {
         $this->files(['site/wp-settings.php', 'site/wp-config.php', 'site/index.php', 'site/wp-admin/index.php', 'site/wp-content/plugins/p.php', 'site/wp-content/uploads/a.jpg']);
 
-        return new SiteSources($this->dir . '/site/', $this->dir . '/site/wp-content', $this->dir . '/site/wp-content/uploads', $this->dir . '/site/wp-config.php');
+        return new SiteSources($this->dir . '/site/wp-content', $this->dir . '/site/wp-content/uploads');
     }
 
     private function files(array $paths): void
@@ -153,9 +113,9 @@ final class SiteSourcesTest extends TestCase
         }
     }
 
-    private static function options(bool $core, bool $wpConfig): BackupOptions
+    private static function options(bool $files): BackupOptions
     {
-        return new BackupOptions(1, true, true, $core, $wpConfig, false, [], 1048576);
+        return new BackupOptions(1, true, $files, false, [], 1048576);
     }
 
     private static function summary(array $sources): array

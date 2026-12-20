@@ -62,7 +62,7 @@ final class BackupCatalogTest extends TestCase
         $this->assertSame('2026-12-20T15:30:00Z', $backups[0]['createdAt']);
         $this->assertSame('complete', $backups[0]['status']);
         $this->assertSame(13, $backups[0]['size']);
-        $this->assertSame(['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false], $backups[0]['contents']);
+        $this->assertSame(['database' => true, 'files' => true], $backups[0]['contents']);
         $this->assertSame(2, $backups[0]['warningCount']);
         $this->assertSame(1, $backups[0]['format']);
         $this->assertSame(['manifest.json', 'database-001.zip', 'wp-content-001.zip'], array_column($backups[0]['files'], 'name'));
@@ -241,7 +241,7 @@ final class BackupCatalogTest extends TestCase
         $manifest = Manifest::build([
             'id'           => $id,
             'createdAt'    => substr($id, 0, 4) . '-' . substr($id, 4, 2) . '-' . substr($id, 6, 2) . 'T' . substr($id, 9, 2) . ':' . substr($id, 11, 2) . ':' . substr($id, 13, 2) . 'Z',
-            'contents'     => ['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false],
+            'contents'     => ['database' => true, 'files' => true],
             'parts'        => $listed,
             'warnings'     => ['a', 'b'],
             'warningCount' => 2,

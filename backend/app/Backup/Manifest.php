@@ -122,7 +122,7 @@ final class Manifest
     }
 
     /**
-     * Returns what the backup holds: database, files, core, wpConfig.
+     * Returns what the backup holds: database, files.
      *
      * @return array<string, bool>
      */

@@ -29,7 +29,7 @@ final class BackupAbilities
 
     private const CONFIRM_DELETE = 'Set confirm to true to delete this backup.';
 
-    private const CREATE_DEFAULTS = ['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false];
+    private const CREATE_DEFAULTS = ['database' => true, 'files' => true];
 
     private ?BackupJobs $jobs;
 

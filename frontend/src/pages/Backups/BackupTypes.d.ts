@@ -51,7 +51,5 @@ export interface BackupStartPayload {
   driveId: number
   database: boolean
   files: boolean
-  core: boolean
-  wpConfig: boolean
   pauseSite: boolean
 }

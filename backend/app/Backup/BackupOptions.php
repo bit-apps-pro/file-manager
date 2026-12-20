@@ -11,15 +11,13 @@ use InvalidArgumentException;
  */
 final class BackupOptions
 {
+    private const RETIRED_INPUTS = ['core', 'wpConfig'];
+
     private int $driveId;
 
     private bool $database;
 
     private bool $files;
-
-    private bool $core;
-
-    private bool $wpConfig;
 
     private bool $pauseSite;
 
@@ -31,27 +29,29 @@ final class BackupOptions
     private int $partSize;
 
     /**
-     * Keeps the options; core and wp-config.php count only with files.
+     * Keeps the options.
      *
      * @param string[] $skipPatterns
      */
-    public function __construct(int $driveId, bool $database, bool $files, bool $core, bool $wpConfig, bool $pauseSite, array $skipPatterns, int $partSize)
+    public function __construct(int $driveId, bool $database, bool $files, bool $pauseSite, array $skipPatterns, int $partSize)
     {
         $this->driveId      = $driveId;
         $this->database     = $database;
         $this->files        = $files;
-        $this->core         = $files && $core;
-        $this->wpConfig     = $files && $wpConfig;
         $this->pauseSite    = $pauseSite;
         $this->skipPatterns = $skipPatterns;
         $this->partSize     = $partSize;
     }
 
     /**
-     * Builds options from a request or ability input, or throws InvalidArgumentException with a message for the admin.
+     * Builds options from a request or ability input, or throws InvalidArgumentException with a message for the admin; core files and wp-config.php are never backed up.
      */
     public static function fromInput(array $input, BackupSettings $settings): self
     {
+        if (array_intersect(self::RETIRED_INPUTS, array_keys($input)) !== []) {
+            throw new InvalidArgumentException('A backup holds only the database and wp-content.');
+        }
+
         $driveId = filter_var($input['driveId'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         if ($driveId === false) {
             throw new InvalidArgumentException('Choose a drive for the backup.');
@@ -61,8 +61,6 @@ final class BackupOptions
             $driveId,
             self::flag($input, 'database'),
             self::flag($input, 'files'),
-            self::flag($input, 'core'),
-            self::flag($input, 'wpConfig'),
             self::flag($input, 'pauseSite'),
             $settings->get()['skipPatterns'],
             $settings->partSizeBytes()
@@ -83,8 +81,6 @@ final class BackupOptions
             (int) $data['driveId'],
             (bool) $data['database'],
             (bool) $data['files'],
-            (bool) $data['core'],
-            (bool) $data['wpConfig'],
             (bool) $data['pauseSite'],
             array_map('strval', (array) $data['skipPatterns']),
             (int) $data['partSize']
@@ -100,8 +96,6 @@ final class BackupOptions
             'driveId'      => $this->driveId,
             'database'     => $this->database,
             'files'        => $this->files,
-            'core'         => $this->core,
-            'wpConfig'     => $this->wpConfig,
             'pauseSite'    => $this->pauseSite,
             'skipPatterns' => $this->skipPatterns,
             'partSize'     => $this->partSize,
@@ -130,22 +124,6 @@ final class BackupOptions
     public function files(): bool
     {
         return $this->files;
-    }
-
-    /**
-     * Tells whether WordPress core files are backed up.
-     */
-    public function core(): bool
-    {
-        return $this->core;
-    }
-
-    /**
-     * Tells whether wp-config.php is backed up.
-     */
-    public function wpConfig(): bool
-    {
-        return $this->wpConfig;
     }
 
     /**

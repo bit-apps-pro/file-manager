@@ -212,16 +212,12 @@ final class FileListWriter
     }
 
     /**
-     * Lists a readable folder and queues it for walking; a source limited to one file never enters folders.
+     * Lists a readable folder and queues it for walking.
      *
      * @param resource $handle
      */
     private function visitFolder(SourceRoot $source, string $relative, string $path, string $site, $handle): void
     {
-        if ($source->onlyName() !== null) {
-            return;
-        }
-
         if (!is_readable($path) || !is_executable($path)) {
             $this->warn('Skipped (cannot read): ' . $site);
 
@@ -248,7 +244,7 @@ final class FileListWriter
     }
 
     /**
-     * Returns the sorted names in a folder of the source (cached while the folder is on the walk stack); a source limited to one file sees only it.
+     * Returns the sorted names in a folder of the source (cached while the folder is on the walk stack).
      *
      * @return string[]
      */
@@ -257,10 +253,6 @@ final class FileListWriter
         $key = $this->state['sourceIndex'] . '|' . $folder;
         if (!isset($this->listings[$key])) {
             $names = array_values(array_diff(scandir($source->root() . ($folder === '' ? '' : '/' . $folder)) ?: [], ['.', '..']));
-            if ($source->onlyName() !== null) {
-                $names = array_values(array_intersect($names, [$source->onlyName()]));
-            }
-
             sort($names, SORT_STRING);
             $this->listings[$key] = $names;
         }

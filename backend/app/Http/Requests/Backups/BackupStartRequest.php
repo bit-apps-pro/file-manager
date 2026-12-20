@@ -22,8 +22,6 @@ class BackupStartRequest extends BackupRequest
             'driveId'   => ['required', 'integer'],
             'database'  => ['nullable', BooleanRule::class],
             'files'     => ['nullable', BooleanRule::class],
-            'core'      => ['nullable', BooleanRule::class],
-            'wpConfig'  => ['nullable', BooleanRule::class],
             'pauseSite' => ['nullable', BooleanRule::class],
         ];
     }

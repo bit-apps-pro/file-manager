@@ -388,7 +388,7 @@ final class BackupRunner
             'id'           => $state['id'],
             'createdAt'    => $state['createdAt'],
             'finishedAt'   => gmdate(BackupId::ISO_FORMAT, ($this->clock)()),
-            'contents'     => ['database' => $options->database(), 'files' => $options->files(), 'core' => $options->core(), 'wpConfig' => $options->wpConfig()],
+            'contents'     => ['database' => $options->database(), 'files' => $options->files()],
             'parts'        => $state['parts'],
             'tables'       => $state['tables'],
             'fileCount'    => $state['fileCount'],

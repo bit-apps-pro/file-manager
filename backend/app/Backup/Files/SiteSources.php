@@ -7,7 +7,7 @@ use BitApps\FM\Backup\BackupOptions;
 \defined('ABSPATH') || exit();
 
 /**
- * Finds where a backup's files come from (wp-content, uploads outside it, core, wp-config.php), so no file is taken twice.
+ * Finds where a backup's files come from (wp-content, and uploads when it sits outside wp-content), so no file is taken twice.
  */
 final class SiteSources
 {
@@ -15,31 +15,17 @@ final class SiteSources
 
     public const UPLOADS = 'uploads';
 
-    public const CORE = 'core';
-
-    public const CONFIG = 'config';
-
-    private const CONFIG_FILE = 'wp-config.php';
-
-    private const SETTINGS_FILE = 'wp-settings.php';
-
-    private string $abspath;
-
     private string $contentDir;
 
     private string $uploadsDir;
 
-    private ?string $wpConfigFile;
-
     /**
      * Keeps the site's folders.
      */
-    public function __construct(string $abspath, string $contentDir, string $uploadsDir, ?string $wpConfigFile)
+    public function __construct(string $contentDir, string $uploadsDir)
     {
-        $this->abspath      = rtrim($abspath, '/');
-        $this->contentDir   = rtrim($contentDir, '/');
-        $this->uploadsDir   = rtrim($uploadsDir, '/');
-        $this->wpConfigFile = $wpConfigFile;
+        $this->contentDir = rtrim($contentDir, '/');
+        $this->uploadsDir = rtrim($uploadsDir, '/');
     }
 
     /**
@@ -47,22 +33,7 @@ final class SiteSources
      */
     public static function forSite(): self
     {
-        return new self(ABSPATH, WP_CONTENT_DIR, (string) wp_upload_dir(null, false)['basedir'], self::findWpConfig(ABSPATH));
-    }
-
-    /**
-     * Finds wp-config.php the way WordPress does: in ABSPATH, or one folder up when that folder is not another WordPress.
-     */
-    public static function findWpConfig(string $abspath): ?string
-    {
-        $abspath = rtrim($abspath, '/');
-        if (is_file($abspath . '/' . self::CONFIG_FILE)) {
-            return $abspath . '/' . self::CONFIG_FILE;
-        }
-
-        $parent = \dirname($abspath);
-
-        return is_file($parent . '/' . self::CONFIG_FILE) && !is_file($parent . '/' . self::SETTINGS_FILE) ? $parent . '/' . self::CONFIG_FILE : null;
+        return new self(WP_CONTENT_DIR, (string) wp_upload_dir(null, false)['basedir']);
     }
 
     /**
@@ -72,13 +43,7 @@ final class SiteSources
      */
     public function for(BackupOptions $options): array
     {
-        if (!$options->files()) {
-            return [];
-        }
-
-        $wanted = [self::CONTENT => true, self::UPLOADS => true, self::CORE => $options->core(), self::CONFIG => $options->wpConfig()];
-
-        return array_values(array_filter($this->all(), static fn (SourceRoot $source): bool => $wanted[$source->id()]));
+        return $options->files() ? $this->all() : [];
     }
 
     /**
@@ -113,11 +78,6 @@ final class SiteSources
         $sources = [new SourceRoot(self::CONTENT, $this->contentDir, self::CONTENT)];
         if (!self::isInside($this->uploadsDir, $this->contentDir)) {
             $sources[] = new SourceRoot(self::UPLOADS, $this->uploadsDir, self::UPLOADS);
-        }
-
-        $sources[] = new SourceRoot(self::CORE, $this->abspath, '', array_filter([$this->contentDir, $this->uploadsDir, $this->wpConfigFile]));
-        if ($this->wpConfigFile !== null) {
-            $sources[] = new SourceRoot(self::CONFIG, \dirname($this->wpConfigFile), '', [], basename($this->wpConfigFile));
         }
 
         return $sources;

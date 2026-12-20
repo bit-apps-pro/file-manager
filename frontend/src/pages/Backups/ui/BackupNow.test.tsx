@@ -44,13 +44,11 @@ describe('BackupNow', () => {
     expect(startButton().disabled).toBe(true)
   })
 
-  it('core and wp-config are shown only when files are on', () => {
+  it('offers only the database and wp-content', () => {
     renderNow()
-    expect(screen.getByLabelText('WordPress core files')).toBeTruthy()
-    expect(screen.getByLabelText('wp-config.php')).toBeTruthy()
 
-    fireEvent.click(screen.getByLabelText('Files in wp-content'))
-
+    expect(screen.getByLabelText('Database')).toBeTruthy()
+    expect(screen.getByLabelText('Files in wp-content')).toBeTruthy()
     expect(screen.queryByLabelText('WordPress core files')).toBeNull()
     expect(screen.queryByLabelText('wp-config.php')).toBeNull()
   })
@@ -58,29 +56,15 @@ describe('BackupNow', () => {
   it('sends the chosen parts', () => {
     renderNow()
 
-    fireEvent.click(screen.getByLabelText('WordPress core files'))
+    fireEvent.click(screen.getByLabelText('Files in wp-content'))
     fireEvent.click(screen.getByLabelText('Pause the site during the database export'))
     fireEvent.click(startButton())
 
     expect(startBackup).toHaveBeenCalledWith({
       driveId: 1,
       database: true,
-      files: true,
-      core: true,
-      wpConfig: false,
+      files: false,
       pauseSite: true
     })
-  })
-
-  it('never sends core or wp-config without files', () => {
-    renderNow()
-
-    fireEvent.click(screen.getByLabelText('wp-config.php'))
-    fireEvent.click(screen.getByLabelText('Files in wp-content'))
-    fireEvent.click(startButton())
-
-    expect(startBackup).toHaveBeenCalledWith(
-      expect.objectContaining({ files: false, core: false, wpConfig: false })
-    )
   })
 })

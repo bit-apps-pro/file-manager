@@ -55,13 +55,13 @@ final class FileListTest extends TestCase
 
     public function testListsFilesAndFoldersSortedPerSource(): void
     {
-        $this->files(['site/content/b.txt' => 'bb', 'site/content/a/z.txt' => 'z', 'site/content/a/y.txt' => 'yy', 'site/index.php' => 'i']);
-        $sources = [$this->content(), new SourceRoot('core', $this->dir . '/site', '', [$this->dir . '/site/content'])];
+        $this->files(['site/content/b.txt' => 'bb', 'site/content/a/z.txt' => 'z', 'site/content/a/y.txt' => 'yy', 'media/m.jpg' => 'm']);
+        $sources = [$this->content(), $this->uploads()];
 
         $this->runAll($sources);
 
         $this->assertSame(
-            [['wp-content', 'a/'], ['wp-content', 'a/y.txt'], ['wp-content', 'a/z.txt'], ['wp-content', 'b.txt'], ['core', 'index.php']],
+            [['wp-content', 'a/'], ['wp-content', 'a/y.txt'], ['wp-content', 'a/z.txt'], ['wp-content', 'b.txt'], ['uploads', 'm.jpg']],
             $this->names()
         );
     }
@@ -164,15 +164,6 @@ final class FileListTest extends TestCase
         $this->assertSame(['Renamed in the backup (unsafe characters): wp-content/a\\b.txt'], $writer->warnings());
     }
 
-    public function testOnlyNameSourceListsOneFile(): void
-    {
-        $this->files(['site/wp-config.php' => 'cfg', 'site/index.php' => 'i']);
-
-        $this->runAll([new SourceRoot('config', $this->dir . '/site', '', [], 'wp-config.php')]);
-
-        $this->assertSame([['config', 'wp-config.php']], $this->names());
-    }
-
     public function testWarningsAreCappedButCounted(): void
     {
         $this->files(['site/content/keep.txt' => 'k']);
@@ -188,8 +179,8 @@ final class FileListTest extends TestCase
 
     public function testBatchesStayInOneSource(): void
     {
-        $this->files(['site/content/a.txt' => 'aa', 'site/index.php' => 'ii']);
-        $this->runAll([$this->content(), new SourceRoot('core', $this->dir . '/site', '', [$this->dir . '/site/content'])]);
+        $this->files(['site/content/a.txt' => 'aa', 'media/m.jpg' => 'mm']);
+        $this->runAll([$this->content(), $this->uploads()]);
         $reader = new FileListReader($this->list);
 
         $first  = $reader->nextBatch(0, 1000);
@@ -197,7 +188,7 @@ final class FileListTest extends TestCase
 
         $this->assertSame(['wp-content', 2], [$first['sourceId'], $first['bytes']]);
         $this->assertSame(['a.txt'], self::entryNames($reader->entries($first['from'], $first['to'])));
-        $this->assertSame(['core', ['index.php']], [$second['sourceId'], self::entryNames($reader->entries($second['from'], $second['to']))]);
+        $this->assertSame(['uploads', ['m.jpg']], [$second['sourceId'], self::entryNames($reader->entries($second['from'], $second['to']))]);
         $this->assertNull($reader->nextBatch($second['to'], 1000));
     }
 
@@ -217,6 +208,11 @@ final class FileListTest extends TestCase
     private function content(): SourceRoot
     {
         return new SourceRoot('wp-content', $this->dir . '/site/content', 'wp-content');
+    }
+
+    private function uploads(): SourceRoot
+    {
+        return new SourceRoot('uploads', $this->dir . '/media', 'uploads');
     }
 
     private static function rules(): SkipRules

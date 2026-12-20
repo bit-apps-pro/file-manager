@@ -113,12 +113,17 @@ final class BackupSettingsTest extends TestCase
         BackupOptions::fromInput(['driveId' => 0, 'database' => true], new BackupSettings());
     }
 
-    public function testCoreIgnoredWithoutFiles(): void
+    #[DataProvider('retiredInputs')]
+    public function testCoreAndConfigInputsAreRefused(string $key): void
     {
-        $options = BackupOptions::fromInput(['driveId' => 3, 'database' => true, 'files' => false, 'core' => true, 'wpConfig' => true], new BackupSettings());
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('A backup holds only the database and wp-content.');
+        BackupOptions::fromInput(['driveId' => 3, 'database' => true, $key => false], new BackupSettings());
+    }
 
-        $this->assertFalse($options->core());
-        $this->assertFalse($options->wpConfig());
+    public static function retiredInputs(): array
+    {
+        return ['core' => ['core'], 'wp-config' => ['wpConfig']];
     }
 
     public function testPartSizeAndPatternsComeFromSettings(): void
@@ -135,7 +140,7 @@ final class BackupSettingsTest extends TestCase
 
     public function testArrayRoundTrip(): void
     {
-        $options = new BackupOptions(3, true, true, true, false, true, ['*.log'], 1048576);
+        $options = new BackupOptions(3, true, true, true, ['*.log'], 1048576);
 
         $this->assertEquals($options, BackupOptions::fromArray($options->toArray()));
     }

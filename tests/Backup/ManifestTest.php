@@ -48,7 +48,19 @@ final class ManifestTest extends TestCase
             'after part'    => ['wp-content-001.zip/..'],
             'sub folder'    => ['a/b.zip'],
             'other site'    => ['../../other-site/20261220-153000-a1b2c3/database-001.zip'],
+            'core part'     => ['core-001.zip'],
+            'config part'   => ['config-001.zip'],
         ];
+    }
+
+    public function testCoreOrConfigPartIsRefused(): void
+    {
+        $fields                       = self::fields();
+        $fields['parts'][0]['source'] = 'core';
+        $fields['parts'][0]['file']   = 'core-001.zip';
+
+        $this->expectException(InvalidArgumentException::class);
+        Manifest::fromJson(json_encode($fields + ['format' => 1]));
     }
 
     #[DataProvider('badParts')]
@@ -115,7 +127,7 @@ final class ManifestTest extends TestCase
             'tablePrefix'  => 'wp_',
             'dbCharset'    => 'utf8mb4',
             'dbCollate'    => 'utf8mb4_unicode_ci',
-            'contents'     => ['database' => true, 'files' => true, 'core' => false, 'wpConfig' => false],
+            'contents'     => ['database' => true, 'files' => true],
             'parts'        => [
                 ['file' => 'database-001.zip', 'source' => 'database', 'size' => 10, 'sha256' => self::SHA],
                 ['file' => 'wp-content-001.zip', 'source' => 'wp-content', 'size' => 20, 'sha256' => self::SHA],

@@ -16,9 +16,7 @@ export const PHASE_LABELS: Record<BackupPhase, string> = {
 
 const CONTENT_LABELS: Record<string, string> = {
   database: __('Database'),
-  files: __('Files'),
-  core: __('Core'),
-  wpConfig: 'wp-config.php'
+  files: __('Files')
 }
 
 /** Shows a byte count in the largest fitting unit, like "1.5 GB". */
