@@ -1,0 +1,192 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BitApps\FM\Tests\Backup;
+
+use BitApps\FM\Backup\Database\WpDatabaseReader;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+
+/**
+ * The $wpdb side of the database export: quoting, object types, keys, views without DEFINER, gone tables and errors.
+ *
+ * @internal
+ *
+ * @coversNothing
+ */
+final class WpDatabaseReaderTest extends TestCase
+{
+    private FakeWpdb $wpdb;
+
+    protected function setUp(): void
+    {
+        if (!\defined('ABSPATH')) {
+            \define('ABSPATH', '/tmp/');
+        }
+
+        if (!\defined('ARRAY_A')) {
+            \define('ARRAY_A', 'ARRAY_A');
+            \define('ARRAY_N', 'ARRAY_N');
+        }
+
+        $this->wpdb = new FakeWpdb();
+    }
+
+    public function testQuoteRemovesThePlaceholderEscape(): void
+    {
+        $this->assertSame("'it\\'s 100%'", $this->reader()->quote("it's 100%"));
+    }
+
+    public function testObjectsAreTablesThenViewsWithThePrefix(): void
+    {
+        $this->wpdb->answers['SHOW FULL TABLES LIKE'] = [['wp_v', 'VIEW'], ['wp_posts', 'BASE TABLE'], ['wp_a', 'BASE TABLE']];
+
+        $this->assertSame(
+            [['name' => 'wp_a', 'type' => 'table'], ['name' => 'wp_posts', 'type' => 'table'], ['name' => 'wp_v', 'type' => 'view']],
+            $this->reader()->objects()
+        );
+        $this->assertStringContainsString("LIKE 'wp\\\\_%'", $this->wpdb->queries[0]);
+    }
+
+    public function testViewDefinerIsRemoved(): void
+    {
+        $this->wpdb->answers['SHOW CREATE VIEW'] = [['wp_v', 'CREATE ALGORITHM=UNDEFINED DEFINER=`app`@`localhost` SQL SECURITY DEFINER VIEW `wp_v` AS select 1 AS `x`']];
+
+        $this->assertSame('CREATE ALGORITHM=UNDEFINED SQL SECURITY DEFINER VIEW `wp_v` AS select 1 AS `x`', $this->reader()->createStatement('wp_v', 'view'));
+    }
+
+    public function testGoneTableIsNull(): void
+    {
+        $this->wpdb->error = "Table 'site.wp_gone' doesn't exist";
+
+        $this->assertNull($this->reader()->createStatement('wp_gone', 'table'));
+        $this->assertNull($this->reader()->rowsAfterKey('wp_gone', ['id'], 'id', null, 10));
+    }
+
+    public function testOtherDatabaseErrorsThrow(): void
+    {
+        $this->wpdb->error = 'MySQL server has gone away';
+
+        $this->expectException(RuntimeException::class);
+        $this->reader()->rowsAtOffset('wp_t', ['id'], [], 0, 10);
+    }
+
+    public function testColumnsMarkBinaryAndGenerated(): void
+    {
+        $this->wpdb->answers['SHOW COLUMNS FROM'] = [
+            ['Field' => 'id', 'Type' => 'bigint(20) unsigned', 'Extra' => 'auto_increment'],
+            ['Field' => 'data', 'Type' => 'longblob', 'Extra' => ''],
+            ['Field' => 'hash', 'Type' => 'varbinary(32)', 'Extra' => ''],
+            ['Field' => 'total', 'Type' => 'int(11)', 'Extra' => 'STORED GENERATED'],
+        ];
+
+        $this->assertSame([
+            ['name' => 'id', 'binary' => false, 'generated' => false],
+            ['name' => 'data', 'binary' => true, 'generated' => false],
+            ['name' => 'hash', 'binary' => true, 'generated' => false],
+            ['name' => 'total', 'binary' => false, 'generated' => true],
+        ], $this->reader()->columns('wp_t'));
+    }
+
+    public function testIntegerKeyOnlyForOneIntegerColumn(): void
+    {
+        $this->wpdb->answers['SHOW KEYS FROM']    = [['Column_name' => 'ID', 'Seq_in_index' => '1']];
+        $this->wpdb->answers['SHOW COLUMNS FROM'] = [['Field' => 'ID', 'Type' => 'bigint(20) unsigned', 'Extra' => '']];
+        $this->assertSame('ID', $this->reader()->integerKey('wp_posts'));
+
+        $this->wpdb->answers['SHOW KEYS FROM'] = [['Column_name' => 'a', 'Seq_in_index' => '1'], ['Column_name' => 'b', 'Seq_in_index' => '2']];
+        $this->assertNull($this->reader()->integerKey('wp_pair'));
+        $this->assertSame(['a', 'b'], $this->reader()->orderColumns('wp_pair'));
+    }
+
+    public function testKeysetQueryUsesTheLastKey(): void
+    {
+        $this->wpdb->answers['SELECT'] = [['id' => '7']];
+
+        $this->reader()->rowsAfterKey('wp_t', ['id', 'v`x'], 'id', '6', 500);
+
+        $this->assertSame("SELECT `id`, `v``x` FROM `wp_t` WHERE `id` > '6' ORDER BY `id` LIMIT 500", end($this->wpdb->queries));
+    }
+
+    private function reader(): WpDatabaseReader
+    {
+        return new WpDatabaseReader($this->wpdb, 'wp_');
+    }
+}
+
+/**
+ * A $wpdb stand-in that answers queries by their first words and records them.
+ */
+final class FakeWpdb
+{
+    public string $last_error = '';
+
+    public string $error = '';
+
+    public string $charset = 'utf8mb4';
+
+    /**
+     * @var array<string, array>
+     */
+    public array $answers = [];
+
+    /**
+     * @var string[]
+     */
+    public array $queries = [];
+
+    public function suppress_errors($suppress = true)
+    {
+        return false;
+    }
+
+    public function _real_escape($text)
+    {
+        return str_replace('%', '{abc123}', addslashes($text));
+    }
+
+    public function remove_placeholder_escape($text)
+    {
+        return str_replace('{abc123}', '%', $text);
+    }
+
+    public function esc_like($text)
+    {
+        return addcslashes($text, '_%\\');
+    }
+
+    public function prepare($query, ...$args)
+    {
+        $args = \is_array($args[0] ?? null) ? $args[0] : $args;
+
+        return vsprintf(str_replace(['%s', '%d'], ["'%s'", '%d'], $query), array_map(fn ($a) => \is_int($a) ? $a : $this->remove_placeholder_escape($this->_real_escape((string) $a)), $args));
+    }
+
+    public function get_results($query, $output = null)
+    {
+        return $this->answer($query);
+    }
+
+    public function get_row($query, $output = null)
+    {
+        return $this->answer($query)[0] ?? null;
+    }
+
+    private function answer(string $query): array
+    {
+        $this->queries[]  = $query;
+        $this->last_error = $this->error;
+        if ($this->error !== '') {
+            return [];
+        }
+
+        foreach ($this->answers as $start => $rows) {
+            if (strpos($query, $start) === 0) {
+                return $rows;
+            }
+        }
+
+        return [];
+    }
+}
