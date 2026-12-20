@@ -9,6 +9,6 @@ use RuntimeException;
 /**
  * Any failure that must stop a zip job; the caller fails the job and deletes its files.
  */
-final class ZipWriterException extends RuntimeException
+class ZipWriterException extends RuntimeException
 {
 }

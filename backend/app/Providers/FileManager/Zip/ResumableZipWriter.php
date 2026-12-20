@@ -113,11 +113,12 @@ final class ResumableZipWriter
     /**
      * Starts a job: writes the entry list, empty output files and the first signed state.
      *
-     * @param iterable<ZipSourceEntry> $entries        built by the caller; the writer never scans folders
-     * @param int                      $zip64Threshold sizes and offsets from this value on use ZIP64 fields;
-     *                                                 only tests lower it, to cover ZIP64 without 4 GB of data
+     * @param iterable<ZipSourceEntry> $entries           built by the caller; the writer never scans folders
+     * @param int                      $zip64Threshold    sizes and offsets from this value on use ZIP64 fields;
+     *                                                    only tests lower it, to cover ZIP64 without 4 GB of data
+     * @param bool                     $skipBrokenSources leave out a source that vanishes or shrinks (backups) instead of failing
      */
-    public static function start(string $jobDir, string $rootPath, string $secret, iterable $entries, int $zip64Threshold = ZipRecords::ZIP64_LIMIT): self
+    public static function start(string $jobDir, string $rootPath, string $secret, iterable $entries, int $zip64Threshold = ZipRecords::ZIP64_LIMIT, bool $skipBrokenSources = false): self
     {
         if (PHP_INT_SIZE < 8) {
             throw new ZipWriterException('Zip jobs need 64-bit PHP.');
@@ -132,7 +133,7 @@ final class ResumableZipWriter
 
         try {
             self::prepareJobDir($jobDir, $stateFile);
-            $state = self::writeJobFiles($jobDir, $rootPath, $entries, $records, $sources);
+            $state = self::writeJobFiles($jobDir, $rootPath, $entries, $records, $sources) + ['skipBroken' => $skipBrokenSources, 'skipped' => []];
             $stateFile->write($state);
 
             return new self($jobDir, $lock, $stateFile, $state, $records, $sources, false);
@@ -240,6 +241,16 @@ final class ResumableZipWriter
     }
 
     /**
+     * Returns the names of entries left out because their source vanished or shrank (only in skip mode).
+     *
+     * @return string[]
+     */
+    public function skippedEntries(): array
+    {
+        return $this->state['skipped'] ?? [];
+    }
+
+    /**
      * Returns the path of the zip file; it is complete only when the progress says finished.
      */
     public function zipPath(): string
@@ -325,6 +336,7 @@ final class ResumableZipWriter
             'zip64'        => $zip64,
             'headerOffset' => $headerOffset,
             'dataOffset'   => FileOps::tell($this->zip),
+            'bytesBefore'  => $this->state['bytesDone'],
             'sourceOffset' => 0,
             'crc'          => HashState::export(hash_init(self::CRC_ALGORITHM)),
         ];
@@ -351,13 +363,17 @@ final class ResumableZipWriter
         }
 
         $deflate = $current['method'] === ZipCompression::DEFLATE ? self::newDeflate() : null;
-        $source  = $this->sources->open($entry->path());
 
         try {
-            FileOps::seek($source, $current['sourceOffset']);
-            $offset = $this->copySource($source, $entry->size(), $current['sourceOffset'], $crc, $deflate, $deadline);
-        } finally {
-            FileOps::close($source);
+            $offset = $this->copyFromSource($entry, $current['sourceOffset'], $crc, $deflate, $deadline);
+        } catch (ZipSourceUnreadable $e) {
+            if (empty($this->state['skipBroken'])) {
+                throw $e;
+            }
+
+            $this->skipCurrentEntry($entry);
+
+            return;
         }
 
         if ($offset < $entry->size()) {
@@ -368,6 +384,39 @@ final class ResumableZipWriter
         }
 
         $this->endCurrentEntry($entry, unpack('N', hash_final($crc, true))[1]);
+    }
+
+    /**
+     * Opens the entry's source and copies its bytes from $offset; returns the new offset.
+     */
+    private function copyFromSource(ZipSourceEntry $entry, int $offset, HashContext $crc, ?DeflateContext $deflate, int $deadline): int
+    {
+        try {
+            $source = $this->sources->open($entry->path());
+        } catch (ZipWriterException $e) {
+            throw new ZipSourceUnreadable($e->getMessage(), 0, $e);
+        }
+
+        try {
+            FileOps::seek($source, $offset);
+
+            return $this->copySource($source, $entry->size(), $offset, $crc, $deflate, $deadline);
+        } finally {
+            FileOps::close($source);
+        }
+    }
+
+    /**
+     * Cuts the zip back to the current entry's header, so the entry is left out, and records its name.
+     */
+    private function skipCurrentEntry(ZipSourceEntry $entry): void
+    {
+        FileOps::truncate($this->zip, $this->state['current']['headerOffset']);
+        FileOps::seek($this->zip, $this->state['current']['headerOffset']);
+        $this->state['bytesDone'] = $this->state['current']['bytesBefore'];
+        $this->state['skipped'][] = $entry->name();
+        ++$this->state['entriesDone'];
+        $this->state['current'] = null;
     }
 
     /**
@@ -384,7 +433,7 @@ final class ResumableZipWriter
         }
 
         while ($offset < $size) {
-            $chunk = FileOps::readExactly($source, min(self::CHUNK_SIZE, $size - $offset));
+            $chunk = self::readSource($source, min(self::CHUNK_SIZE, $size - $offset));
             hash_update($crc, $chunk);
             $offset                   += \strlen($chunk);
             $this->state['bytesDone'] += \strlen($chunk);
@@ -397,6 +446,20 @@ final class ResumableZipWriter
         }
 
         return $offset;
+    }
+
+    /**
+     * Reads exactly $length source bytes; a short source throws ZipSourceUnreadable.
+     *
+     * @param resource $source
+     */
+    private static function readSource($source, int $length): string
+    {
+        try {
+            return FileOps::readExactly($source, $length);
+        } catch (ZipWriterException $e) {
+            throw new ZipSourceUnreadable($e->getMessage(), 0, $e);
+        }
     }
 
     /**
@@ -451,7 +514,8 @@ final class ResumableZipWriter
             FileOps::copy($this->central, $this->zip, $centralSize);
         }
 
-        FileOps::write($this->zip, $this->records->endRecords($this->state['entriesDone'], $centralOffset, $centralSize));
+        $written = $this->state['entriesDone'] - \count($this->state['skipped'] ?? []);
+        FileOps::write($this->zip, $this->records->endRecords($written, $centralOffset, $centralSize));
         $this->state['finished'] = true;
     }
 

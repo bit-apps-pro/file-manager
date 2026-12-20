@@ -396,6 +396,82 @@ class ResumableZipWriterTest extends ZipWriterTestCase
         $this->runJob();
     }
 
+    public function testSkipModeLeavesOutAVanishedFile(): void
+    {
+        $this->makeFile('a.txt', 'aaa');
+        $this->makeFile('b.txt', 'bbb');
+        $this->makeFile('c.txt', 'ccc');
+        $this->startSkipJob([$this->fileEntry('a.txt'), $this->fileEntry('b.txt'), $this->fileEntry('c.txt')]);
+        unlink($this->root . '/b.txt');
+
+        $this->runJob();
+
+        $this->assertZipHolds(['a.txt' => 'aaa', 'c.txt' => 'ccc']);
+        $this->assertSame(['b.txt'], ResumableZipWriter::openFinished($this->jobDir, self::SECRET)->skippedEntries());
+    }
+
+    public function testSkipModeLeavesOutAFileThatShrankMidway(): void
+    {
+        $this->makeFile('a.txt', 'aaa');
+        $this->makeFile('big.bin', random_bytes(3 * 1048576));
+        $this->makeFile('c.txt', 'ccc');
+        $this->startSkipJob([$this->fileEntry('a.txt'), $this->fileEntry('big.bin'), $this->fileEntry('c.txt')]);
+        $this->stepOnce();
+        $this->stepOnce();
+        $this->assertGreaterThan(3, ResumableZipWriter::open($this->jobDir, self::SECRET)->progress()->bytesDone());
+        file_put_contents($this->root . '/big.bin', 'short');
+
+        $this->runJob(0.0);
+
+        $this->assertZipHolds(['a.txt' => 'aaa', 'c.txt' => 'ccc']);
+        $writer = ResumableZipWriter::openFinished($this->jobDir, self::SECRET);
+        $this->assertSame(['big.bin'], $writer->skippedEntries());
+        $this->assertSame(6, $writer->progress()->bytesDone());
+        $this->assertSame(3, $writer->progress()->entriesDone());
+    }
+
+    public function testWithoutSkipModeAVanishedFileStillFails(): void
+    {
+        $this->makeFile('a.txt', 'aaa');
+        $this->startJob([$this->fileEntry('a.txt')]);
+        unlink($this->root . '/a.txt');
+
+        $this->expectException(ZipWriterException::class);
+        $this->runJob();
+    }
+
+    public function testSkipFlagSurvivesReopen(): void
+    {
+        $this->makeFile('a.txt', 'aaa');
+        $this->makeFile('b.txt', 'bbb');
+        $this->startSkipJob([$this->fileEntry('a.txt'), $this->fileEntry('b.txt')]);
+        $this->stepOnce();
+        unlink($this->root . '/b.txt');
+
+        $this->runJob();
+
+        $this->assertZipHolds(['a.txt' => 'aaa']);
+        $this->assertSame(['b.txt'], ResumableZipWriter::openFinished($this->jobDir, self::SECRET)->skippedEntries());
+    }
+
+    /**
+     * Starts a job that skips sources which vanish or shrink, and releases it like a finished request.
+     */
+    private function startSkipJob(array $entries): void
+    {
+        ResumableZipWriter::start($this->jobDir, $this->root, self::SECRET, $entries, 0xFFFFFFFF, true)->close();
+    }
+
+    /**
+     * Runs one step with no time budget (one piece of work) in its own writer, like one request.
+     */
+    private function stepOnce(): void
+    {
+        $writer = ResumableZipWriter::open($this->jobDir, self::SECRET);
+        $writer->step(0.0);
+        $writer->close();
+    }
+
     /**
      * Creates files of several kinds and sizes; returns zip name => content.
      *
