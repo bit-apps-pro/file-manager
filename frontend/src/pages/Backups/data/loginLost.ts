@@ -11,7 +11,7 @@ const LOGIN_HTTP_STATUSES = [401, 403]
 
 /** Tells whether a failed answer means the login is gone, as after a restore puts back an older users table. */
 export default function isLoginLost(response: Response<unknown> | null): boolean {
-  if (response === null) {
+  if (response === null || response.code === 'SUCCESS') {
     return false
   }
 

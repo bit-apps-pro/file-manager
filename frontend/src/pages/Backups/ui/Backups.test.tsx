@@ -8,9 +8,11 @@ import { type BackupDrive } from '../BackupTypes'
 import Backups from './Backups'
 
 let drives: BackupDrive[] = []
+let loginLost = false
 
 vi.mock('@config/serverVariables', () => ({
-  getServerVariable: (_key: string, fallback: unknown) => fallback,
+  getServerVariable: (key: string, fallback: unknown) =>
+    key === 'loginURL' ? 'https://example.com/wp-login.php' : fallback,
   getOptionVariable: (_key: string, fallback: unknown) => fallback
 }))
 vi.mock('@pages/Backups/data/useBackupState', () => ({
@@ -18,7 +20,8 @@ vi.mock('@pages/Backups/data/useBackupState', () => ({
     isLoading: false,
     drives,
     settings: { partSizeMb: 500, skipPatterns: [] },
-    job: null
+    job: null,
+    loginLost
   })
 }))
 vi.mock('@pages/Backups/data/useBackupList', () => ({
@@ -41,10 +44,11 @@ vi.mock('@pages/Backups/data/useRestoreState', () => ({
     job: null,
     active: false,
     request: null,
-    warnings: []
+    warnings: [],
+    loginLost: false
   })
 }))
-vi.mock('@pages/Backups/data/useRestoreStep', () => ({ default: () => ({ loginLost: false }) }))
+vi.mock('@pages/Backups/data/useRestoreStep', () => ({ default: vi.fn() }))
 vi.mock('@pages/Backups/data/useRestoreAction', () => ({
   default: () => ({ runAction: vi.fn(), pendingAction: undefined })
 }))
@@ -56,6 +60,7 @@ describe('Backups', () => {
   afterEach(() => {
     cleanup()
     drives = []
+    loginLost = false
   })
 
   it('warns that backups hold the whole database', () => {
@@ -66,6 +71,18 @@ describe('Backups', () => {
         'Backups hold your whole database, including password hashes and keys. Anyone who can open the drive can read them.'
       )
     ).toBeTruthy()
+  })
+
+  it('asks to log in again instead of saying no drive is connected when the login is lost', () => {
+    loginLost = true
+
+    render(<Backups />)
+
+    expect(screen.getByText('Log in again to see the restore.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Log in' }).getAttribute('href')).toBe(
+      'https://example.com/wp-login.php'
+    )
+    expect(screen.queryByRole('link', { name: 'Add a drive' })).toBeNull()
   })
 
   it('without a connected drive it links to the Drives page', () => {

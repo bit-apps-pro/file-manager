@@ -3,6 +3,7 @@ import { type RestoreState } from '@pages/Backups/BackupTypes'
 import { useQuery } from '@tanstack/react-query'
 
 import { RESTORE_STATE_KEY } from './backupKeys'
+import isLoginLost from './loginLost'
 import usePageVisible, { HIDDEN_POLL_MS } from './usePageVisible'
 
 const ACTIVE_STATUSES = ['running', 'waiting', 'stalled']
@@ -26,6 +27,7 @@ export default function useRestoreState() {
     job,
     active: job !== null && ACTIVE_STATUSES.includes(job.status),
     request: data?.data?.request ?? null,
-    warnings: data?.data?.warnings ?? []
+    warnings: data?.data?.warnings ?? [],
+    loginLost: isLoginLost(data ?? null)
   }
 }

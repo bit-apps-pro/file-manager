@@ -1,5 +1,4 @@
 import { __, sprintf } from '@common/helpers/i18nwrap'
-import config from '@config/config'
 import { type RestoreJob, type RestorePhase, type RestoreStatus } from '@pages/Backups/BackupTypes'
 import useRestoreAction from '@pages/Backups/data/useRestoreAction'
 import useRestoreState from '@pages/Backups/data/useRestoreState'
@@ -38,19 +37,8 @@ function endText(job: RestoreJob): string {
 export default function RestoreProgress() {
   const { job, visible } = useRestoreState()
   const stepping = job?.status === 'running' || job?.status === 'stalled'
-  const { loginLost } = useRestoreStep(job?.id, stepping && visible)
+  useRestoreStep(job?.id, stepping && visible)
   const { runAction, pendingAction } = useRestoreAction()
-
-  if (loginLost) {
-    return (
-      <Alert
-        type="warning"
-        showIcon
-        title={__('Log in again to see the restore.')}
-        action={<a href={config.LOGIN_URL}>{__('Log in')}</a>}
-      />
-    )
-  }
 
   if (job === null || job.status === 'waiting') {
     return null

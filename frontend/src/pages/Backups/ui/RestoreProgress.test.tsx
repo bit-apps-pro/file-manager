@@ -4,7 +4,7 @@
 import { type ReactNode } from 'react'
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { type RestoreJob, type RestorePhase, type RestoreStatus } from '../BackupTypes'
@@ -73,7 +73,7 @@ describe('RestoreProgress', () => {
     expect(screen.queryByRole('button', { name: 'Cancel restore' })).toBeNull()
   })
 
-  it('asks to log in again when the login is lost during the swap', async () => {
+  it('reloads the restore state when the login is lost during the swap', async () => {
     serve(job('swap'), {
       code: 'rest_cookie_invalid_nonce',
       message: 'Cookie check failed',
@@ -82,9 +82,8 @@ describe('RestoreProgress', () => {
 
     render(<RestoreProgress />, { wrapper })
 
-    expect(await screen.findByText('Log in again to see the restore.')).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Log in' }).getAttribute('href')).toBe(
-      'https://example.com/wp-login.php'
+    await waitFor(() =>
+      expect(request.mock.calls.filter(([options]) => options.action === 'restore/get')).toHaveLength(2)
     )
   })
 
