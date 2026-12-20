@@ -109,6 +109,14 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
     }
 
     /**
+     * Returns the private drive temp folder, made on first use so a folder problem never hides the drive.
+     */
+    public function getTempPath()
+    {
+        return $this->temp->path();
+    }
+
+    /**
      * Checks the mount options and always disables the commands a cloud drive cannot run.
      */
     protected function init()
@@ -123,15 +131,6 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
         $this->options['separator']   = self::SEPARATOR;
 
         return true;
-    }
-
-    /**
-     * Uses the private drive temp folder for elFinder's own temp files.
-     */
-    protected function configure()
-    {
-        parent::configure();
-        $this->tmp = $this->temp->path();
     }
 
     /**
@@ -193,7 +192,7 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
      */
     protected function _relpath($path)
     {
-        return ltrim($path, self::SEPARATOR);
+        return self::storagePath($path);
     }
 
     /**

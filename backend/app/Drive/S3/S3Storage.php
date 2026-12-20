@@ -192,7 +192,9 @@ final class S3Storage implements Storage
             throw new StorageException('This folder has too many files to move or copy on this drive.');
         }
 
-        array_map(static fn (array $object) => self::assertCopyable($object['size']), $objects);
+        foreach ($objects as $object) {
+            self::assertCopyable($object['size']);
+        }
         $toPrefix = $this->key($to, true);
         foreach ($objects as $object) {
             $this->client->copyObject($object['key'], $toPrefix . substr($object['key'], \strlen($fromPrefix)));
@@ -253,15 +255,17 @@ final class S3Storage implements Storage
      */
     private function objectsUnder(string $prefix, int $limit): array
     {
-        $objects = [];
-        $token   = null;
+        $pages = [];
+        $count = 0;
+        $token = null;
         do {
             $page    = $this->client->listObjects($prefix, '', $token);
-            $objects = array_merge($objects, $page['objects']);
-            $token   = $page['next'];
-        } while ($token !== null && \count($objects) < $limit);
+            $pages[] = $page['objects'];
+            $count += \count($page['objects']);
+            $token = $page['next'];
+        } while ($token !== null && $count < $limit);
 
-        return \array_slice($objects, 0, $limit);
+        return \array_slice(array_merge(...$pages), 0, $limit);
     }
 
     /**
@@ -273,10 +277,8 @@ final class S3Storage implements Storage
             throw new InvalidArgumentException('Drive paths must be relative.');
         }
 
-        foreach (explode(self::SEPARATOR, $path) as $segment) {
-            if ($segment === '.' || $segment === '..') {
-                throw new InvalidArgumentException('Drive paths must not contain . or .. parts.');
-            }
+        if (S3Config::hasDotSegment($path)) {
+            throw new InvalidArgumentException('Drive paths must not contain . or .. parts.');
         }
 
         return $this->config->prefix() . $path . ($folder && $path !== '' ? self::SEPARATOR : '');

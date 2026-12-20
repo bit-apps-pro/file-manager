@@ -37,6 +37,9 @@ interface TestResult {
 
 const PRESET_FIELD_ID = 'drive-preset'
 
+/** Same limit as StorageFactory::MAX_SECRET_LENGTH on the server. */
+const MAX_SECRET_LENGTH = 256
+
 const NO_ACCESS: DriveAccessRules = { roles: {}, users: {}, guest: { enabled: false, commands: [] } }
 
 const NEW_DRIVE: DriveFormValues = {
@@ -203,14 +206,14 @@ export default function DriveForm({ drive, services, onDone }: DriveFormProps) {
       <Form.Item
         label={__('Access key')}
         name={['secrets', 'accessKey']}
-        rules={[{ required: !secretsSaved, max: 256 }]}
+        rules={[{ required: !secretsSaved, max: MAX_SECRET_LENGTH }]}
       >
         <Input.Password autoComplete="off" placeholder={secretPlaceholder} />
       </Form.Item>
       <Form.Item
         label={__('Secret key')}
         name={['secrets', 'secretKey']}
-        rules={[{ required: !secretsSaved, max: 256 }]}
+        rules={[{ required: !secretsSaved, max: MAX_SECRET_LENGTH }]}
       >
         <Input.Password autoComplete="new-password" placeholder={secretPlaceholder} />
       </Form.Item>

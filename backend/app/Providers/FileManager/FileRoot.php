@@ -514,13 +514,6 @@ class FileRoot
     private $_plugin;
 
     /**
-     * Drive id of a remote root (server-side mount option, never sent to the browser)
-     *
-     * @var null|int
-     */
-    private $_bitfmDriveId;
-
-    /**
      * Service id of a remote root
      *
      * @var null|string
@@ -567,7 +560,6 @@ class FileRoot
     {
         $root                 = new self('/', '', $drive->name(), RemoteVolumeDriver::DRIVER);
         $root->_id            = $drive->id();
-        $root->_bitfmDriveId  = $drive->id();
         $root->_bitfmService  = $drive->service();
         $root->_bitfmCommands = array_values($grantedCommands);
         $root->_bitfmStorage  = $storage;
@@ -930,7 +922,7 @@ class FileRoot
         $options['maxTargets']         = $this->getOption('_maxTargets');
 
         if ($this->isRemote()) {
-            $options['bitfmDriveId']  = $this->_bitfmDriveId;
+            $options['bitfmDriveId']  = $this->_id;
             $options['bitfmService']  = $this->_bitfmService;
             $options['bitfmCommands'] = $this->_bitfmCommands;
             $options['bitfmStorage']  = $this->_bitfmStorage;

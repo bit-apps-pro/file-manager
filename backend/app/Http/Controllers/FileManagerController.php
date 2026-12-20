@@ -186,7 +186,7 @@ final class FileManagerController
 
         $roots = $permissions->applyListFilter(
             'file_roots',
-            is_user_logged_in() ? $this->getUserVolumes() : $this->guestVolume(),
+            array_merge(is_user_logged_in() ? $this->getUserVolumes() : $this->guestVolume(), $this->driveRoots()),
             static function ($root) {
                 return $root instanceof FileRoot;
             },
@@ -330,7 +330,7 @@ final class FileManagerController
             $permissions->getUserVolumeDisabledCommands()
         );
 
-        return array_merge($roots, $this->driveRoots());
+        return $roots;
     }
 
     private function guestVolume()
@@ -348,7 +348,7 @@ final class FileManagerController
 
         $root->setDisabled(array_diff($permissions->allCommands(), $guestPermission['commands']));
 
-        return array_merge([$root], $this->driveRoots());
+        return [$root];
     }
 
     /**

@@ -141,6 +141,16 @@ class RemoteVolumeDriverTest extends TestCase
         }
     }
 
+    public function testDriveMountsAndListsWhenTempFolderCannotBeMade(): void
+    {
+        $finder = $this->mount($this->storage, ['bitfmTemp' => new DriveTempFolder('/dev/null/drivetmp')]);
+
+        $result = $finder->exec('open', ['target' => '', 'init' => 1]);
+
+        $this->assertArrayNotHasKey('error', $result);
+        $this->assertContains('a.txt', array_column($result['files'], 'name'));
+    }
+
     public function testDriveFactsAreReadable(): void
     {
         $volume = $this->volume();

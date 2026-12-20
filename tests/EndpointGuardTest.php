@@ -91,6 +91,41 @@ class EndpointGuardTest extends TestCase
         self::guard([])->check('https://nowhere.invalid/');
     }
 
+    public function testHostIsResolvedOncePerGuard(): void
+    {
+        $lookups = 0;
+        $guard   = new EndpointGuard(false, static function (string $host) use (&$lookups): array {
+            ++$lookups;
+
+            return ['203.0.113.10'];
+        });
+
+        $guard->check('https://s3.example.com/a');
+        $guard->check('https://s3.example.com/b');
+
+        $this->assertSame(1, $lookups);
+    }
+
+    public function testRefusedHostIsCheckedAgain(): void
+    {
+        $lookups = 0;
+        $guard   = new EndpointGuard(false, static function (string $host) use (&$lookups): array {
+            ++$lookups;
+
+            return ['169.254.169.254'];
+        });
+
+        foreach (['https://s3.example.com/a', 'https://s3.example.com/b'] as $url) {
+            try {
+                $guard->check($url);
+            } catch (StorageException $e) {
+                $this->assertSame('This storage address is not allowed.', $e->getMessage());
+            }
+        }
+
+        $this->assertSame(2, $lookups);
+    }
+
     private static function guard(array $ips, bool $allowInsecure = false): EndpointGuard
     {
         return new EndpointGuard($allowInsecure, static fn (string $host): array => $ips);

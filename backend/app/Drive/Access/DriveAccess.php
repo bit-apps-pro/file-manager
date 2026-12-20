@@ -75,16 +75,6 @@ final class DriveAccess
     }
 
     /**
-     * Tells whether the drive is shown to the user at all.
-     *
-     * @param string[] $roles
-     */
-    public function canSee(DriveRecord $drive, int $userId, array $roles): bool
-    {
-        return $this->commandsFor($drive, $userId, $roles) !== [];
-    }
-
-    /**
      * Cleans access rules from a form: known roles and commands only, positive user ids, guests off unless turned on.
      *
      * @param string[] $knownRoles

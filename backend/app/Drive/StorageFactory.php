@@ -69,7 +69,7 @@ final class StorageFactory
         }
 
         if (\strlen($accessKey) > self::MAX_SECRET_LENGTH || \strlen($secretKey) > self::MAX_SECRET_LENGTH) {
-            throw new InvalidArgumentException('The access key and the secret key must be at most 256 characters.');
+            throw new InvalidArgumentException(\sprintf('The access key and the secret key must be at most %d characters.', self::MAX_SECRET_LENGTH));
         }
 
         $client = new S3Client($config, new SigV4Signer($accessKey, $secretKey, $config->region()), ($this->transportFor)($config->allowInsecure()));

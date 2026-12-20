@@ -123,12 +123,28 @@ final class S3Config
      */
     public function objectUrl(string $key, array $query = []): string
     {
-        $path = implode('/', array_map('rawurlencode', explode('/', $key)));
+        $path = self::encodeKey($key);
         $url  = $this->pathStyle
             ? $this->endpoint . '/' . $this->bucket . ($key === '' ? '' : '/' . $path)
             : $this->virtualHostBase() . '/' . $path;
 
         return $query === [] ? $url : $url . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /**
+     * Encodes each segment of a key for a URL or a copy source header.
+     */
+    public static function encodeKey(string $key): string
+    {
+        return implode('/', array_map('rawurlencode', explode('/', $key)));
+    }
+
+    /**
+     * Tells whether a slash-separated path has a '.' or '..' segment.
+     */
+    public static function hasDotSegment(string $path): bool
+    {
+        return array_intersect(explode('/', $path), ['.', '..']) !== [];
     }
 
     /**
@@ -173,12 +189,11 @@ final class S3Config
      */
     private static function validPrefix(string $prefix): string
     {
-        $segments = array_values(array_filter(explode('/', $prefix), static fn (string $s): bool => $s !== ''));
-        foreach ($segments as $segment) {
-            if ($segment === '.' || $segment === '..') {
-                throw new InvalidArgumentException('The folder prefix is not valid.');
-            }
+        if (self::hasDotSegment($prefix)) {
+            throw new InvalidArgumentException('The folder prefix is not valid.');
         }
+
+        $segments = array_values(array_filter(explode('/', $prefix), static fn (string $s): bool => $s !== ''));
 
         return $segments === [] ? '' : implode('/', $segments) . '/';
     }

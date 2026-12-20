@@ -54,7 +54,6 @@ class DriveAccessTest extends TestCase
         $drive = self::drive(['guest' => ['enabled' => false, 'commands' => ['download']]]);
 
         $this->assertSame([], self::access()->commandsFor($drive, 0, []));
-        $this->assertFalse(self::access()->canSee($drive, 0, []));
     }
 
     public function testGuestOnUsesGuestCommands(): void

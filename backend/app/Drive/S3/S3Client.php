@@ -126,7 +126,7 @@ final class S3Client
      */
     public function copyObject(string $from, string $to): void
     {
-        $this->call('PUT', $to, [], '', ['x-amz-copy-source' => '/' . $this->config->bucket() . '/' . self::encodeKey($from)]);
+        $this->call('PUT', $to, [], '', ['x-amz-copy-source' => '/' . $this->config->bucket() . '/' . S3Config::encodeKey($from)]);
     }
 
     /**
@@ -239,14 +239,6 @@ final class S3Client
         $xml = $body === '' ? false : @simplexml_load_string($body, SimpleXMLElement::class, LIBXML_NONET);
 
         return $xml instanceof SimpleXMLElement ? $xml : new SimpleXMLElement('<Empty/>');
-    }
-
-    /**
-     * Encodes each segment of a key for a URL or a copy source header.
-     */
-    private static function encodeKey(string $key): string
-    {
-        return implode('/', array_map('rawurlencode', explode('/', $key)));
     }
 
     /**

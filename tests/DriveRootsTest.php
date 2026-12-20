@@ -58,7 +58,7 @@ class DriveRootsTest extends TestCase
         $this->assertTrue($roots[0]->isRemote());
         $this->assertSame('Visible', $roots[0]->getOption('_alias'));
         $this->assertSame(RemoteVolumeDriver::DRIVER, $roots[0]->getOption('_driver'));
-        $this->assertSame($visible->id(), $roots[0]->getOption('_bitfmDriveId'));
+        $this->assertSame($visible->id(), $roots[0]->getOptions()['bitfmDriveId']);
         $this->assertSame($visible->id(), $roots[0]->getOption('_id'));
         $this->assertSame('s3', $roots[0]->getOption('_bitfmService'));
     }

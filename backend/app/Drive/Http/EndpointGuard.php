@@ -21,6 +21,11 @@ final class EndpointGuard
     private $resolver;
 
     /**
+     * @var array<string, true> hosts that already passed in this request
+     */
+    private array $allowedHosts = [];
+
+    /**
      * Uses the resolver (host to IP list) to check hosts; the default asks DNS for A and AAAA records.
      */
     public function __construct(bool $allowInsecure = false, ?callable $resolver = null)
@@ -41,6 +46,17 @@ final class EndpointGuard
             throw new StorageException('The storage address must start with https://.');
         }
 
+        if (!isset($this->allowedHosts[$host])) {
+            $this->checkHost($host);
+            $this->allowedHosts[$host] = true;
+        }
+    }
+
+    /**
+     * Throws StorageException when the host does not resolve or any of its addresses is blocked.
+     */
+    private function checkHost(string $host): void
+    {
         $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : ($host === '' ? [] : ($this->resolver)($host));
         if ($ips === []) {
             throw new StorageException('The storage address cannot be found.');
