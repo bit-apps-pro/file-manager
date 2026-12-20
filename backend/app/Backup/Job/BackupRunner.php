@@ -45,8 +45,6 @@ final class BackupRunner
 
     private const STATE_FILE = 'state.json';
 
-    private const LOCK_FILE = 'backup.lock';
-
     private const LIST_FILE = 'files.jsonl';
 
     private const PACK_DIR = 'part';
@@ -151,7 +149,7 @@ final class BackupRunner
      */
     public function run(float $budgetSeconds): ?BackupJobRecord
     {
-        $lock = $this->lock(LOCK_EX | LOCK_NB);
+        $lock = BackupLock::take($this->store->folder(), false);
         if ($lock === null) {
             return $this->store->current();
         }
@@ -168,7 +166,7 @@ final class BackupRunner
 
             return $this->work($record, hrtime(true) + (int) ($budgetSeconds * self::NANOSECONDS_PER_SECOND));
         } finally {
-            FileOps::close($lock);
+            BackupLock::release($lock);
         }
     }
 
@@ -188,14 +186,14 @@ final class BackupRunner
             return $this->cancelled($record);
         }
 
-        $lock = $this->lock(LOCK_EX);
+        $lock = BackupLock::take($this->store->folder(), true);
 
         try {
             $latest = $this->store->current();
 
             return $latest !== null && $latest->id() === $record->id() && $latest->isRunning() ? $this->cancelled($latest) : $latest;
         } finally {
-            FileOps::close($lock);
+            BackupLock::release($lock);
         }
     }
 
@@ -611,25 +609,6 @@ final class BackupRunner
     private function stateFile(string $id): SignedJsonFile
     {
         return new SignedJsonFile($this->workDir($id) . '/' . self::STATE_FILE, hash_hmac('sha256', self::KEY_CONTEXT, $this->secret, true));
-    }
-
-    /**
-     * Takes the backup lock in the jobs folder (one job per site, and it outlives the job's own folder); returns null when another request holds it and the lock does not wait.
-     *
-     * @return null|resource
-     */
-    private function lock(int $operation)
-    {
-        $folder = $this->store->folder();
-        $folder->prepare();
-        $lock = FileOps::createPrivateFile($folder->baseDir() . '/' . self::LOCK_FILE, 'cb');
-        if (!flock($lock, $operation)) {
-            FileOps::close($lock);
-
-            return;
-        }
-
-        return $lock;
     }
 
     /**

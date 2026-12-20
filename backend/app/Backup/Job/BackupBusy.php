@@ -7,15 +7,19 @@ use RuntimeException;
 \defined('ABSPATH') || exit();
 
 /**
- * A backup is already running; the message is safe to show.
+ * Another backup or restore job holds the site; the message is safe to show.
  */
 final class BackupBusy extends RuntimeException
 {
+    public const BACKUP_RUNNING = 'A backup is already running.';
+
+    public const RESTORE_ACTIVE = 'A restore is in progress. Wait until it ends, or keep or undo it first.';
+
     /**
-     * Uses the fixed message.
+     * Uses one of the fixed messages.
      */
-    public function __construct()
+    public function __construct(string $message = self::BACKUP_RUNNING)
     {
-        parent::__construct('A backup is already running.');
+        parent::__construct($message);
     }
 }

@@ -14,6 +14,7 @@ use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Job\BackupSite;
 use BitApps\FM\Backup\Job\SitePause;
 use BitApps\FM\Backup\ManifestSignature;
+use BitApps\FM\Backup\Restore\RestoreJobStore;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Storage\Storage;
@@ -110,6 +111,14 @@ trait BackupJobFixture
     }
 
     /**
+     * Returns the restore job store over the temp jobs folder.
+     */
+    private function restoreStore(): RestoreJobStore
+    {
+        return new RestoreJobStore($this->jobFolder(), 'backup-test-secret', fn (): int => $this->now);
+    }
+
+    /**
      * Returns the temp jobs folder; its disk has $diskFree bytes free.
      */
     private function jobFolder(): ZipJobFolder
@@ -163,7 +172,7 @@ trait BackupJobFixture
      */
     private function jobs(): BackupJobs
     {
-        return new BackupJobs($this->store(), $this->runner(), $this->drives);
+        return new BackupJobs($this->store(), $this->runner(), $this->drives, $this->restoreStore());
     }
 
     /**

@@ -7,6 +7,7 @@ namespace BitApps\FM\Tests\Backup;
 use BitApps\FM\Backup\Job\BackupBusy;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupRefused;
+use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
 use PHPUnit\Framework\TestCase;
@@ -55,6 +56,22 @@ final class BackupJobsTest extends TestCase
         $this->expectException(BackupBusy::class);
         $this->expectExceptionMessage('A backup is already running.');
         $this->jobs()->start($this->backupOptions());
+    }
+
+    public function testBackupIsRefusedWhileARestoreIsActive(): void
+    {
+        $this->restoreStore()->save(RestoreJobRecord::started('20261220-160000-c0ffee', '20261220-153000-a1b2c3', $this->driveId, $this->now)->withStatus(RestoreJobRecord::WAITING));
+
+        $this->expectException(BackupBusy::class);
+        $this->expectExceptionMessage('A restore is in progress. Wait until it ends, or keep or undo it first.');
+        $this->jobs()->start($this->backupOptions());
+    }
+
+    public function testBackupStartsAfterARestoreEnded(): void
+    {
+        $this->restoreStore()->save(RestoreJobRecord::started('20261220-160000-c0ffee', '20261220-153000-a1b2c3', $this->driveId, $this->now)->withStatus(RestoreJobRecord::COMPLETE));
+
+        $this->assertSame(BackupJobRecord::RUNNING, $this->jobs()->start($this->backupOptions())->status());
     }
 
     public function testStalledJobIsReplaced(): void

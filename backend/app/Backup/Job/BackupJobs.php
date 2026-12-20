@@ -4,6 +4,8 @@ namespace BitApps\FM\Backup\Job;
 
 use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\Database\WpDatabaseReader;
+use BitApps\FM\Backup\Restore\RestoreJobRecord;
+use BitApps\FM\Backup\Restore\RestoreJobStore;
 use BitApps\FM\Drive\DriveRecords;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\StorageFactory;
@@ -27,14 +29,17 @@ final class BackupJobs
 
     private DriveRecords $drives;
 
+    private RestoreJobStore $restores;
+
     /**
-     * Keeps the store, the runner and the drives.
+     * Keeps the store, the runner, the drives and the restore job store (one job per site).
      */
-    public function __construct(BackupJobStore $store, BackupRunner $runner, DriveRecords $drives)
+    public function __construct(BackupJobStore $store, BackupRunner $runner, DriveRecords $drives, RestoreJobStore $restores)
     {
-        $this->store  = $store;
-        $this->runner = $runner;
-        $this->drives = $drives;
+        $this->store    = $store;
+        $this->runner   = $runner;
+        $this->drives   = $drives;
+        $this->restores = $restores;
     }
 
     /**
@@ -46,16 +51,21 @@ final class BackupJobs
         $drives  = new WpDriveRecords();
         $runner  = new BackupRunner($store, [StorageFactory::forSite(), 'forDrive'], $drives, WpDatabaseReader::forSite(), BackupSite::forSite(), wp_salt('auth'), 'time');
 
-        return new self($store, $runner, $drives);
+        return new self($store, $runner, $drives, RestoreJobStore::forSite());
     }
 
     /**
-     * Starts a backup; throws BackupBusy while one runs, and BackupRefused on a multisite network, a drive that is not connected, or a full disk.
+     * Starts a backup; throws BackupBusy while a backup runs or a restore is active, and BackupRefused on a multisite network, a drive that is not connected, or a full disk.
      */
     public function start(BackupOptions $options): BackupJobRecord
     {
         if (is_multisite()) {
             throw new BackupRefused('Backups are not available on a multisite network.');
+        }
+
+        $restore = $this->restores->current();
+        if ($restore !== null && ($restore->isActive() || $restore->status() === RestoreJobRecord::STALLED)) {
+            throw new BackupBusy(BackupBusy::RESTORE_ACTIVE);
         }
 
         $current = $this->store->current();

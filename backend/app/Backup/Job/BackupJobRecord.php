@@ -31,8 +31,6 @@ final class BackupJobRecord
 
     public const DONE = 'done';
 
-    private const MAX_RUNNING_PERCENT = 99;
-
     private string $id;
 
     private int $driveId;
@@ -125,7 +123,7 @@ final class BackupJobRecord
             'driveId'      => $this->driveId,
             'status'       => $this->status,
             'phase'        => $this->phase,
-            'percent'      => $this->percent(),
+            'percent'      => JobPercent::of($this->status === self::COMPLETE, $this->bytesDone, $this->bytesTotal),
             'warningCount' => $this->warningCount,
             'message'      => $this->message,
             'startedAt'    => $this->startedAt,
@@ -249,21 +247,5 @@ final class BackupJobRecord
     public function tick(): int
     {
         return $this->tick;
-    }
-
-    /**
-     * Returns the percent done: 100 only when complete, at most 99 before.
-     */
-    private function percent(): int
-    {
-        if ($this->status === self::COMPLETE) {
-            return 100;
-        }
-
-        if ($this->bytesTotal <= 0) {
-            return 0;
-        }
-
-        return (int) min(self::MAX_RUNNING_PERCENT, floor(100 * $this->bytesDone / $this->bytesTotal));
     }
 }
