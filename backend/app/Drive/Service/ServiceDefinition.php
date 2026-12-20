@@ -46,6 +46,16 @@ abstract class ServiceDefinition
     abstract public function secretKeys(): array;
 
     /**
+     * Returns the setting and secret names that a sign-in depends on; changing one drops the saved tokens.
+     *
+     * @return string[]
+     */
+    public function signInKeys(): array
+    {
+        return [];
+    }
+
+    /**
      * Returns the settings in their clean form (known keys only), or throws InvalidArgumentException with a message for the admin.
      */
     abstract public function cleanSettings(array $settings): array;

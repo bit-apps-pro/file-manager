@@ -74,16 +74,6 @@ final class StorageFactory
     }
 
     /**
-     * Returns the names of a service's secret fields; throws InvalidArgumentException for an unknown service.
-     *
-     * @return string[]
-     */
-    public function secretKeys(string $service): array
-    {
-        return $this->services->get($service)->secretKeys();
-    }
-
-    /**
      * Returns the drive services.
      */
     public function services(): ServiceRegistry

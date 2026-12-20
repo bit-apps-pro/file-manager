@@ -1,0 +1,104 @@
+<?php
+
+namespace BitApps\FM\Drive;
+
+\defined('ABSPATH') || exit();
+
+use BitApps\FM\Drive\OAuth\OAuthTokens;
+use BitApps\FM\Drive\Secret\SecretBox;
+
+/**
+ * Reads and changes a drive's saved sign-in tokens; every change re-reads the drive under its lock.
+ */
+final class DriveTokenStore
+{
+    private DriveRecords $records;
+
+    private SecretBox $secrets;
+
+    private DriveLock $lock;
+
+    /**
+     * Uses the drive records, the secret box and the per-drive lock.
+     */
+    public function __construct(DriveRecords $records, SecretBox $secrets, DriveLock $lock)
+    {
+        $this->records = $records;
+        $this->secrets = $secrets;
+        $this->lock    = $lock;
+    }
+
+    /**
+     * Returns the store of this site's drives.
+     */
+    public static function forSite(): self
+    {
+        return new self(new WpDriveRecords(), SecretBox::forSite(), new DriveLock());
+    }
+
+    /**
+     * Returns the saved tokens of a drive, or null when it was never signed in.
+     */
+    public function tokens(int $id): ?OAuthTokens
+    {
+        return OAuthTokens::fromSecrets($this->secrets->open($this->find($id)->secrets()));
+    }
+
+    /**
+     * Saves new tokens into the drive's secrets and keeps its other secrets.
+     */
+    public function saveTokens(int $id, OAuthTokens $tokens): void
+    {
+        $this->update($id, static function (DriveRecord $drive, array $secrets) use ($tokens): array {
+            return [$drive, array_replace($secrets, $tokens->toSecrets())];
+        });
+    }
+
+    /**
+     * Drops the drive's tokens and marks it as needing a new sign-in, with the reason the screen shows.
+     */
+    public function markNeedsReconnect(int $id, string $reason): void
+    {
+        $this->update($id, static function (DriveRecord $drive, array $secrets) use ($reason): array {
+            $drive = $drive->withStatus(DriveStatus::NEEDS_RECONNECT)->withSettings(['statusReason' => $reason] + $drive->settings());
+
+            return [$drive, self::withoutTokens($secrets)];
+        });
+    }
+
+    /**
+     * Under the drive's lock, re-reads the drive, lets $change return the new record and plain secrets, and saves them.
+     *
+     * @param callable(DriveRecord, array): array{0: DriveRecord, 1: array} $change
+     */
+    public function update(int $id, callable $change): DriveRecord
+    {
+        return $this->lock->run($id, function () use ($id, $change): DriveRecord {
+            $drive              = $this->find($id);
+            [$drive, $secrets]  = $change($drive, $this->secrets->open($drive->secrets()));
+
+            return $this->records->save($drive->withSecrets($this->secrets->seal($secrets)));
+        });
+    }
+
+    /**
+     * Returns the secrets without the sign-in tokens.
+     */
+    public static function withoutTokens(array $secrets): array
+    {
+        return array_diff_key($secrets, array_flip(OAuthTokens::SECRET_KEYS));
+    }
+
+    /**
+     * Returns the drive with this id, or throws DriveNotFound.
+     */
+    private function find(int $id): DriveRecord
+    {
+        $drive = $this->records->find($id);
+        if ($drive === null) {
+            throw new DriveNotFound();
+        }
+
+        return $drive;
+    }
+}

@@ -5,12 +5,15 @@ namespace BitApps\FM\Drive;
 \defined('ABSPATH') || exit();
 
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\OAuth\OAuthTokens;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Secret\SecretUnreadable;
+use BitApps\FM\Drive\Service\ServiceDefinition;
 use InvalidArgumentException;
 
 /**
- * Creates, changes, turns on and off, and removes drives; a drive is saved only after its connection test passes.
+ * Creates, changes, turns on and off, and removes drives; a drive is saved only after its connection test passes,
+ * except a sign-in drive that has no tokens yet.
  */
 final class DriveManager
 {
@@ -22,20 +25,23 @@ final class DriveManager
 
     private StorageFactory $factory;
 
+    private DriveTokenStore $tokens;
+
     /**
      * @var callable(): int
      */
     private $currentUserId;
 
     /**
-     * Uses the drive records, the secret box, the storage factory and a function that returns the current user id.
+     * Uses the drive records, the secret box, the storage factory, a function that returns the current user id and the token store.
      */
-    public function __construct(DriveRecords $records, SecretBox $secrets, StorageFactory $factory, callable $currentUserId)
+    public function __construct(DriveRecords $records, SecretBox $secrets, StorageFactory $factory, callable $currentUserId, ?DriveTokenStore $tokens = null)
     {
         $this->records       = $records;
         $this->secrets       = $secrets;
         $this->factory       = $factory;
         $this->currentUserId = $currentUserId;
+        $this->tokens        = $tokens ?? new DriveTokenStore($records, $secrets, new DriveLock());
     }
 
     /**
@@ -63,7 +69,7 @@ final class DriveManager
     {
         $saved = $id === null ? null : $this->find($id);
         $this->assertSameService($saved, $service);
-        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $service, $secrets))->test();
+        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $this->factory->services()->get($service), $secrets))->test();
     }
 
     /**
@@ -71,12 +77,19 @@ final class DriveManager
      */
     public function save(?int $id, string $name, string $service, array $settings, array $secrets, array $access): DriveRecord
     {
-        $saved    = $id === null ? null : $this->find($id);
-        $name     = self::validName($name);
-        $settings = $this->factory->cleanSettings($service, $settings);
+        $saved      = $id === null ? null : $this->find($id);
+        $name       = self::validName($name);
+        $definition = $this->factory->services()->get($service);
+        $settings   = $definition->cleanSettings($settings);
         $this->assertSameService($saved, $service);
 
-        $secrets = $this->secretsFor($saved, $service, $secrets);
+        $secrets = $this->secretsFor($saved, $definition, $secrets);
+        if ($definition->kind() === ServiceDefinition::OAUTH) {
+            return $saved === null
+                ? $this->records->save(new DriveRecord(null, $name, $service, DriveStatus::NEEDS_RECONNECT, $settings, $this->secrets->seal($secrets), $access, ($this->currentUserId)()))
+                : $this->saveSignInDrive($saved, $definition, $name, $settings, $secrets, $access);
+        }
+
         $this->factory->forSettings($service, $settings, $secrets)->test();
 
         $sealed = $this->secrets->seal($secrets);
@@ -103,6 +116,42 @@ final class DriveManager
     public function remove(int $id): void
     {
         $this->records->delete($this->find($id)->id());
+    }
+
+    /**
+     * Changes a saved sign-in drive: keeps its tokens (re-read under the lock) unless a sign-in field changed, and tests only with tokens.
+     */
+    private function saveSignInDrive(DriveRecord $saved, ServiceDefinition $definition, string $name, array $settings, array $secrets, array $access): DriveRecord
+    {
+        $stored     = $this->secrets->open($saved->secrets());
+        $keepTokens = !self::signInChanged($definition, $saved->settings() + $stored, $settings + $secrets);
+        $tokens     = $keepTokens ? OAuthTokens::fromSecrets($stored) : null;
+        if ($tokens !== null) {
+            $this->factory->forSettings($definition->key(), $settings, $secrets + $tokens->toSecrets())->test();
+        }
+
+        return $this->tokens->update($saved->id(), static function (DriveRecord $current, array $currentSecrets) use ($keepTokens, $name, $settings, $secrets, $access): array {
+            $kept   = $keepTokens ? array_diff_key($currentSecrets, DriveTokenStore::withoutTokens($currentSecrets)) : [];
+            $status = OAuthTokens::fromSecrets($kept) === null && $current->status() !== DriveStatus::DISABLED
+                ? DriveStatus::NEEDS_RECONNECT
+                : self::statusAfterSave($current);
+
+            return [$current->withName($name)->withSettings($settings)->withAccess($access)->withStatus($status), $secrets + $kept];
+        });
+    }
+
+    /**
+     * Tells whether any value a sign-in depends on differs between the saved and the new settings and secrets.
+     */
+    private static function signInChanged(ServiceDefinition $definition, array $old, array $new): bool
+    {
+        foreach ($definition->signInKeys() as $key) {
+            if ((string) ($old[$key] ?? '') !== (string) ($new[$key] ?? '')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -145,10 +194,10 @@ final class DriveManager
     /**
      * Returns the service's secrets to use: the given ones, with empty fields filled from the saved drive.
      */
-    private function secretsFor(?DriveRecord $saved, string $service, array $input): array
+    private function secretsFor(?DriveRecord $saved, ServiceDefinition $definition, array $input): array
     {
         $secrets = [];
-        foreach ($this->factory->secretKeys($service) as $key) {
+        foreach ($definition->secretKeys() as $key) {
             $secrets[$key] = trim((string) ($input[$key] ?? ''));
         }
 

@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace BitApps\FM\Tests\Drive;
+
+use BitApps\FM\Drive\DriveLock;
+use BitApps\FM\Drive\DriveManager;
+use BitApps\FM\Drive\DriveRecord;
+use BitApps\FM\Drive\DriveStatus;
+use BitApps\FM\Drive\DriveTokenStore;
+use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\OAuth\OAuthTokens;
+use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\Service\DriveContext;
+use BitApps\FM\Drive\Service\S3Service;
+use BitApps\FM\Drive\Service\ServiceRegistry;
+use BitApps\FM\Drive\StorageFactory;
+use BitApps\FM\Tests\Backup\BackupTempDir;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/FakeHttpTransport.php';
+require_once __DIR__ . '/InMemoryDriveRecords.php';
+require_once __DIR__ . '/FakeOAuthService.php';
+require_once __DIR__ . '/../Backup/BackupTempDir.php';
+require_once __DIR__ . '/../../backend/functions/global.php';
+
+/**
+ * Saving sign-in drives: no test before the first sign-in, tokens kept across edits and refreshes.
+ *
+ * @internal
+ *
+ * @coversNothing
+ */
+final class DriveManagerOAuthTest extends TestCase
+{
+    use BackupTempDir;
+
+    private const ACCESS = ['roles' => [], 'users' => [], 'guest' => ['enabled' => false, 'commands' => []]];
+
+    private const SIGN_IN = ['clientId' => 'CID', 'tenant' => 'common'];
+
+    private InMemoryDriveRecords $records;
+
+    private SecretBox $box;
+
+    private FakeOAuthService $service;
+
+    private DriveTokenStore $tokens;
+
+    protected function setUp(): void
+    {
+        if (!\defined('ABSPATH')) {
+            \define('ABSPATH', '/tmp/');
+        }
+
+        $this->makeTempDir();
+        $this->records = new InMemoryDriveRecords();
+        $this->box     = new SecretBox('salt');
+        $this->service = new FakeOAuthService();
+        $this->tokens  = new DriveTokenStore($this->records, $this->box, new DriveLock(new DriveTempFolder($this->dir), 0));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->removeTempDir();
+    }
+
+    public function testNewOAuthDriveIsSavedWithoutTestAsNeedsReconnect(): void
+    {
+        $drive = $this->createDrive();
+
+        $this->assertSame(DriveStatus::NEEDS_RECONNECT, $drive->status());
+        $this->assertNull($this->service->lastContext);
+        $this->assertSame(['clientSecret' => 'CS'], $this->box->open($drive->secrets()));
+        $this->assertNull($this->tokens->tokens($drive->id()));
+    }
+
+    public function testEditKeepsTokensAndTests(): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT', 2000, 'RT'));
+
+        $drive = $this->manager()->save($id, 'Renamed', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => ''], self::ACCESS);
+
+        $expected = ['clientSecret' => 'CS', 'accessToken' => 'AT', 'expiresAt' => 2000, 'refreshToken' => 'RT'];
+        $this->assertSame(DriveStatus::CONNECTED, $drive->status());
+        $this->assertSame('Renamed', $drive->name());
+        $this->assertSame($expected, $this->service->lastContext->secrets());
+        $this->assertSame($expected, $this->box->open($drive->secrets()));
+    }
+
+    public function testEditWithoutTokensSkipsTheTest(): void
+    {
+        $id = $this->createDrive()->id();
+
+        $drive = $this->manager()->save($id, 'Renamed', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => ''], self::ACCESS);
+
+        $this->assertSame(DriveStatus::NEEDS_RECONNECT, $drive->status());
+        $this->assertNull($this->service->lastContext);
+    }
+
+    #[DataProvider('signInChanges')]
+    public function testChangingASignInFieldDropsTokens(array $settings, string $clientSecret): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT', 2000, 'RT'));
+
+        $drive = $this->manager()->save($id, 'G', FakeOAuthService::KEY, $settings, ['clientSecret' => $clientSecret], self::ACCESS);
+
+        $this->assertSame(DriveStatus::NEEDS_RECONNECT, $drive->status());
+        $this->assertNull($this->service->lastContext);
+        $this->assertSame(['clientSecret' => $clientSecret ?: 'CS'], $this->box->open($drive->secrets()));
+    }
+
+    public static function signInChanges(): array
+    {
+        return [
+            'client id'     => [['clientId' => 'CID-2', 'tenant' => 'common'], ''],
+            'client secret' => [self::SIGN_IN, 'CS-2'],
+            'tenant'        => [['clientId' => 'CID', 'tenant' => 'contoso'], ''],
+        ];
+    }
+
+    public function testEditKeepsTokensSavedByARefresh(): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT-1', 2000, 'RT-1'));
+        $this->service->onStorage = function (DriveContext $context) use ($id): void {
+            $this->tokens->saveTokens($id, new OAuthTokens('AT-2', 5000, 'RT-2'));
+        };
+
+        $this->manager()->save($id, 'Renamed', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => ''], self::ACCESS);
+
+        $this->assertEquals(new OAuthTokens('AT-2', 5000, 'RT-2'), $this->tokens->tokens($id));
+    }
+
+    public function testSaveTokensKeepsOtherSecrets(): void
+    {
+        $id = $this->createDrive()->id();
+
+        $this->tokens->saveTokens($id, new OAuthTokens('AT-1', 2000, 'RT-1'));
+        $this->tokens->saveTokens($id, new OAuthTokens('AT-2', 5000, 'RT-2'));
+
+        $expected = ['clientSecret' => 'CS', 'accessToken' => 'AT-2', 'expiresAt' => 5000, 'refreshToken' => 'RT-2'];
+        $this->assertSame($expected, $this->box->open($this->records->find($id)->secrets()));
+    }
+
+    public function testMarkNeedsReconnectDropsTokensAndKeepsTheReason(): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT', 2000, 'RT'));
+
+        $this->tokens->markNeedsReconnect($id, 'Fake Cloud ended the sign-in. Sign in again.');
+
+        $drive = $this->records->find($id);
+        $this->assertSame(DriveStatus::NEEDS_RECONNECT, $drive->status());
+        $this->assertSame('Fake Cloud ended the sign-in. Sign in again.', $drive->settings()['statusReason']);
+        $this->assertSame('CID', $drive->settings()['clientId']);
+        $this->assertNull($this->tokens->tokens($id));
+    }
+
+    public function testS3SecretsNeverKeepUnknownKeys(): void
+    {
+        $this->assertSame(['accessKey', 'secretKey'], (new S3Service())->secretKeys());
+        $this->assertSame([], (new S3Service())->signInKeys());
+    }
+
+    private function createDrive(): DriveRecord
+    {
+        return $this->manager()->save(null, 'G', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => 'CS'], self::ACCESS);
+    }
+
+    private function manager(): DriveManager
+    {
+        $http     = new FakeHttpTransport();
+        $registry = new ServiceRegistry([new S3Service(), $this->service]);
+        $factory  = new StorageFactory($this->box, static fn (bool $insecure) => $http, $registry);
+
+        return new DriveManager($this->records, $this->box, $factory, static fn (): int => 9, $this->tokens);
+    }
+}
