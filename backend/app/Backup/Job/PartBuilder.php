@@ -26,6 +26,8 @@ final class PartBuilder
 
     public const DONE = 'done';
 
+    public const DEFLATE_MAX_BYTES = 256 * 1048576;
+
     private const NANOSECONDS_PER_SECOND = 1000000000;
 
     private string $packDir;
@@ -48,17 +50,17 @@ final class PartBuilder
     }
 
     /**
-     * Starts a part in its own pack folder (a left-over folder from a lost request is replaced).
+     * Starts a part in its own pack folder (a left-over folder from a lost request is replaced); files over the deflate limit are stored.
      *
      * @param iterable<ZipSourceEntry> $entries
      */
-    public static function start(string $packDir, string $secret, string $rootPath, iterable $entries, bool $skipBrokenSources, Storage $storage, string $remotePath): self
+    public static function start(string $packDir, string $secret, string $rootPath, iterable $entries, bool $skipBrokenSources, Storage $storage, string $remotePath, int $deflateMaxBytes = self::DEFLATE_MAX_BYTES): self
     {
         if (file_exists($packDir) || is_link($packDir)) {
             ZipJobFolder::removeTree($packDir);
         }
 
-        ResumableZipWriter::start($packDir, $rootPath, $secret, $entries, ZipRecords::ZIP64_LIMIT, $skipBrokenSources)->close();
+        ResumableZipWriter::start($packDir, $rootPath, $secret, $entries, ZipRecords::ZIP64_LIMIT, $skipBrokenSources, $deflateMaxBytes)->close();
 
         return new self($packDir, $secret, $storage, ['phase' => self::PACK, 'remote' => $remotePath, 'packed' => 0, 'skipped' => [], 'upload' => null]);
     }

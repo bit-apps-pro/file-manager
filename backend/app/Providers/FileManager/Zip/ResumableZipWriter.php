@@ -117,8 +117,9 @@ final class ResumableZipWriter
      * @param int                      $zip64Threshold    sizes and offsets from this value on use ZIP64 fields;
      *                                                    only tests lower it, to cover ZIP64 without 4 GB of data
      * @param bool                     $skipBrokenSources leave out a source that vanishes or shrinks (backups) instead of failing
+     * @param null|int                 $deflateMaxBytes   store, never deflate, files bigger than this (backups, so a restore can resume inside them)
      */
-    public static function start(string $jobDir, string $rootPath, string $secret, iterable $entries, int $zip64Threshold = ZipRecords::ZIP64_LIMIT, bool $skipBrokenSources = false): self
+    public static function start(string $jobDir, string $rootPath, string $secret, iterable $entries, int $zip64Threshold = ZipRecords::ZIP64_LIMIT, bool $skipBrokenSources = false, ?int $deflateMaxBytes = null): self
     {
         if (PHP_INT_SIZE < 8) {
             throw new ZipWriterException('Zip jobs need 64-bit PHP.');
@@ -133,7 +134,7 @@ final class ResumableZipWriter
 
         try {
             self::prepareJobDir($jobDir, $stateFile);
-            $state = self::writeJobFiles($jobDir, $rootPath, $entries, $records, $sources) + ['skipBroken' => $skipBrokenSources, 'skipped' => []];
+            $state = self::writeJobFiles($jobDir, $rootPath, $entries, $records, $sources) + ['skipBroken' => $skipBrokenSources, 'skipped' => [], 'deflateMax' => $deflateMaxBytes];
             $stateFile->write($state);
 
             return new self($jobDir, $lock, $stateFile, $state, $records, $sources, false);
@@ -324,7 +325,7 @@ final class ResumableZipWriter
         }
 
         $entry        = ZipSourceEntry::fromJsonLine($line);
-        $method       = ZipCompression::methodFor($entry);
+        $method       = ZipCompression::methodFor($entry, $this->state['deflateMax'] ?? null);
         $zip64        = !$entry->isFolder() && $this->records->needsLocalZip64($entry->size());
         $headerOffset = FileOps::tell($this->zip);
         FileOps::write($this->zip, $this->records->localHeader($entry, $method, $zip64));

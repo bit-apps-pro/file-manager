@@ -24,11 +24,11 @@ final class ZipCompression
     ];
 
     /**
-     * Returns the zip method for an entry: STORE for folders, compressed formats and hosts without zlib, DEFLATE otherwise.
+     * Returns the zip method for an entry: STORE for folders, compressed formats, hosts without zlib and files over the deflate limit, DEFLATE otherwise.
      */
-    public static function methodFor(ZipSourceEntry $entry): int
+    public static function methodFor(ZipSourceEntry $entry, ?int $deflateMaxBytes = null): int
     {
-        if ($entry->isFolder() || !self::canDeflate()) {
+        if ($entry->isFolder() || !self::canDeflate() || ($deflateMaxBytes !== null && $entry->size() > $deflateMaxBytes)) {
             return self::STORE;
         }
 

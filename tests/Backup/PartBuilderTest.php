@@ -8,6 +8,7 @@ use BitApps\FM\Backup\Job\PartBuilder;
 use BitApps\FM\Providers\FileManager\Zip\ZipSourceEntry;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use PHPUnit\Framework\TestCase;
+use ZipArchive;
 
 require_once __DIR__ . '/../Drive/InMemoryStorage.php';
 require_once __DIR__ . '/BackupTempDir.php';
@@ -53,6 +54,24 @@ final class PartBuilderTest extends TestCase
         $this->assertSame(['a.txt' => str_repeat('a', 300), 'sub/b.txt' => 'bee'], $this->unzip($this->storage->items[self::REMOTE]));
         $this->assertDirectoryDoesNotExist($this->dir . '/part');
         $this->assertSame(1, $this->storage->callCount('finishUpload'));
+    }
+
+    public function testEntriesOverTheDeflateLimitAreStored(): void
+    {
+        $this->buildToEnd(100);
+
+        $zipFile = $this->dir . '/check.zip';
+        file_put_contents($zipFile, $this->storage->items[self::REMOTE]);
+        $zip = new ZipArchive();
+        $zip->open($zipFile);
+        $this->assertSame(ZipArchive::CM_STORE, $zip->statName('a.txt')['comp_method']);
+        $this->assertSame(ZipArchive::CM_DEFLATE, $zip->statName('sub/b.txt')['comp_method']);
+        $zip->close();
+    }
+
+    public function testDeflateLimitForBackupsIs256Mb(): void
+    {
+        $this->assertSame(256 * 1048576, PartBuilder::DEFLATE_MAX_BYTES);
     }
 
     public function testResultHasSizeSha256AndUnpackedBytes(): void
@@ -113,22 +132,22 @@ final class PartBuilderTest extends TestCase
     /**
      * Starts a part over the test root.
      */
-    private function start(): PartBuilder
+    private function start(int $deflateMaxBytes = PartBuilder::DEFLATE_MAX_BYTES): PartBuilder
     {
         $entries = [
             new ZipSourceEntry('a.txt', $this->dir . '/root/a.txt', 300, 0, false),
             new ZipSourceEntry('sub/b.txt', $this->dir . '/root/sub/b.txt', 3, 0, false),
         ];
 
-        return PartBuilder::start($this->dir . '/part', self::SECRET, $this->dir . '/root', $entries, true, $this->storage, self::REMOTE);
+        return PartBuilder::start($this->dir . '/part', self::SECRET, $this->dir . '/root', $entries, true, $this->storage, self::REMOTE, $deflateMaxBytes);
     }
 
     /**
      * Runs a new part to the end, rebuilding the builder from its state between steps like separate requests do.
      */
-    private function buildToEnd(): PartBuilder
+    private function buildToEnd(int $deflateMaxBytes = PartBuilder::DEFLATE_MAX_BYTES): PartBuilder
     {
-        $builder = $this->start();
+        $builder = $this->start($deflateMaxBytes);
         while (!$builder->step(self::later())) {
             $builder = PartBuilder::fromState($this->dir . '/part', self::SECRET, $this->storage, $builder->state());
         }

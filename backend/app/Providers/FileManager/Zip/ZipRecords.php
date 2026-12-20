@@ -11,17 +11,21 @@ final class ZipRecords
 {
     public const ZIP64_LIMIT = 0xFFFFFFFF;
 
-    private const MAX_UINT16 = 0xFFFF;
+    public const MAX_UINT16 = 0xFFFF;
 
-    private const SIGNATURE_LOCAL = 0x04034B50;
+    public const SIGNATURE_LOCAL = 0x04034B50;
 
-    private const SIGNATURE_CENTRAL = 0x02014B50;
+    public const SIGNATURE_CENTRAL = 0x02014B50;
 
-    private const SIGNATURE_ZIP64_END = 0x06064B50;
+    public const SIGNATURE_ZIP64_END = 0x06064B50;
 
-    private const SIGNATURE_ZIP64_LOCATOR = 0x07064B50;
+    public const SIGNATURE_ZIP64_LOCATOR = 0x07064B50;
 
-    private const SIGNATURE_END = 0x06054B50;
+    public const SIGNATURE_END = 0x06054B50;
+
+    public const ZIP64_EXTRA_ID = 0x0001;
+
+    public const LOCAL_HEADER_SIZE = 30;
 
     private const VERSION_DEFAULT = 20;
 
@@ -31,15 +35,11 @@ final class ZipRecords
 
     private const FLAG_UTF8 = 0x0800;
 
-    private const ZIP64_EXTRA_ID = 0x0001;
-
     private const EXTRA_HEADER_SIZE = 4;
 
     private const ZIP64_LOCAL_EXTRA_SIZE = 16;
 
     private const ZIP64_END_RECORD_SIZE = 44;
-
-    private const LOCAL_HEADER_SIZE = 30;
 
     private const LOCAL_CRC_OFFSET = 14;
 
