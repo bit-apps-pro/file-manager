@@ -62,6 +62,19 @@ final class BackupRunnerTest extends TestCase
         $this->assertSame([], $this->jobFolder()->ids());
     }
 
+    public function testUploadedManifestIsSignedAndHasRawBytes(): void
+    {
+        $id = $this->runner()->begin($this->backupOptions())->id();
+        $this->runToEnd();
+
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'));
+
+        $this->assertTrue($this->manifestSignature()->verify($manifest));
+        $fileParts = array_filter($manifest->parts(), static fn (array $part): bool => $part['source'] === 'wp-content');
+        $this->assertSame(2100, array_sum(array_column($fileParts, 'rawBytes')));
+        $this->assertNotNull($manifest->rawBytes());
+    }
+
     public function testEveryPartIsAValidZip(): void
     {
         $id = $this->runner()->begin($this->backupOptions())->id();

@@ -55,12 +55,12 @@ final class PartBuilderTest extends TestCase
         $this->assertSame(1, $this->storage->callCount('finishUpload'));
     }
 
-    public function testResultHasSizeAndSha256(): void
+    public function testResultHasSizeSha256AndUnpackedBytes(): void
     {
         $result = $this->buildToEnd()->result();
 
         $stored = $this->storage->items[self::REMOTE];
-        $this->assertSame(['file' => 'wp-content-001.zip', 'size' => \strlen($stored), 'sha256' => hash('sha256', $stored), 'skipped' => []], $result);
+        $this->assertSame(['file' => 'wp-content-001.zip', 'size' => \strlen($stored), 'sha256' => hash('sha256', $stored), 'rawBytes' => 303, 'skipped' => []], $result);
     }
 
     public function testUploadIsRecordedBeforeTheLocalZipIsDeleted(): void

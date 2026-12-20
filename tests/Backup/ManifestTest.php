@@ -109,6 +109,40 @@ final class ManifestTest extends TestCase
         $this->assertSame(260, $manifest->warningCount());
     }
 
+    public function testSignatureMustBeHex(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        Manifest::fromJson(json_encode(['format' => 1, 'signature' => 'not-hex'] + self::fields()));
+    }
+
+    public function testRawBytesIsNullWhenAPartLacksIt(): void
+    {
+        $fields                         = self::fields();
+        $fields['parts'][0]['rawBytes'] = 40;
+
+        $this->assertNull(Manifest::build($fields)->rawBytes());
+
+        $fields['parts'][1]['rawBytes'] = 25;
+        $this->assertSame(65, Manifest::build($fields)->rawBytes());
+    }
+
+    public function testRawBytesMustBeANonNegativeInteger(): void
+    {
+        $fields                         = self::fields();
+        $fields['parts'][0]['rawBytes'] = -1;
+
+        $this->expectException(InvalidArgumentException::class);
+        Manifest::build($fields);
+    }
+
+    public function testSiteFactsAreRead(): void
+    {
+        $manifest = Manifest::build(self::fields());
+
+        $this->assertSame(['https://example.com/blog', 'wp_', '6.9'], [$manifest->siteUrl(), $manifest->tablePrefix(), $manifest->wordpressVersion()]);
+        $this->assertSame([['name' => 'wp_posts', 'type' => 'table', 'rows' => 3]], $manifest->tables());
+    }
+
     public function testNewerFormatStillLists(): void
     {
         $this->assertSame(7, Manifest::fromJson(json_encode(['format' => 7] + self::fields()))->format());

@@ -5,6 +5,7 @@ namespace BitApps\FM\Backup\Job;
 use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Files\SiteSources;
 use BitApps\FM\Backup\Files\SkipRules;
+use BitApps\FM\Backup\ManifestSignature;
 use BitApps\FM\Config;
 use BitApps\FM\Providers\AccessControlProvider;
 
@@ -28,19 +29,22 @@ final class BackupSite
 
     private array $facts;
 
+    private ManifestSignature $signature;
+
     /**
      * Keeps the site's parts.
      *
      * @param string[] $alwaysSkipped site-relative folders to leave out (this plugin's private folders and filter additions)
      * @param array    $facts         siteUrl, wordpress, php, plugin, tablePrefix, dbCharset, dbCollate
      */
-    public function __construct(SiteSources $sources, string $siteFolder, array $alwaysSkipped, SitePause $pause, array $facts)
+    public function __construct(SiteSources $sources, string $siteFolder, array $alwaysSkipped, SitePause $pause, array $facts, ManifestSignature $signature)
     {
         $this->sources       = $sources;
         $this->siteFolder    = $siteFolder;
         $this->alwaysSkipped = $alwaysSkipped;
         $this->pause         = $pause;
         $this->facts         = $facts;
+        $this->signature     = $signature;
     }
 
     /**
@@ -69,7 +73,7 @@ final class BackupSite
             'tablePrefix' => $wpdb->prefix,
             'dbCharset'   => $wpdb->charset,
             'dbCollate'   => $wpdb->collate,
-        ]);
+        ], ManifestSignature::forSite());
     }
 
     /**
@@ -112,5 +116,13 @@ final class BackupSite
     public function facts(): array
     {
         return $this->facts;
+    }
+
+    /**
+     * Returns the signer of the backup manifest.
+     */
+    public function signature(): ManifestSignature
+    {
+        return $this->signature;
     }
 }

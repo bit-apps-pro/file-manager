@@ -13,6 +13,7 @@ use BitApps\FM\Backup\Job\BackupJobStore;
 use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Job\BackupSite;
 use BitApps\FM\Backup\Job\SitePause;
+use BitApps\FM\Backup\ManifestSignature;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Storage\Storage;
@@ -126,10 +127,19 @@ trait BackupJobFixture
             $this->siteFolderName(),
             [],
             new SitePause($this->dir . '/site', fn (): int => $this->now),
-            ['siteUrl' => 'https://example.com', 'wordpress' => '7.2', 'php' => '8.4', 'plugin' => '7.1', 'tablePrefix' => 'wp_', 'dbCharset' => 'utf8mb4', 'dbCollate' => '']
+            ['siteUrl' => 'https://example.com', 'wordpress' => '7.2', 'php' => '8.4', 'plugin' => '7.1', 'tablePrefix' => 'wp_', 'dbCharset' => 'utf8mb4', 'dbCollate' => ''],
+            $this->manifestSignature()
         );
 
         return new BackupRunner($this->store(), fn (DriveRecord $drive): Storage => $this->driveStorage(), $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now);
+    }
+
+    /**
+     * Returns the manifest signature of the test site.
+     */
+    private function manifestSignature(): ManifestSignature
+    {
+        return new ManifestSignature('backup-test-salt');
     }
 
     /**

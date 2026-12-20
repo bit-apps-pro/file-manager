@@ -64,6 +64,14 @@ final class Manifest
     }
 
     /**
+     * Returns a copy that carries the signature of its own fields.
+     */
+    public function signedWith(ManifestSignature $signature): self
+    {
+        return new self(['signature' => $signature->sign($this->data)] + $this->data);
+    }
+
+    /**
      * Returns the manifest as JSON.
      */
     public function toJson(): string
@@ -132,6 +140,58 @@ final class Manifest
     }
 
     /**
+     * Returns the sum of the parts' unpacked sizes, or null when a part does not record it.
+     */
+    public function rawBytes(): ?int
+    {
+        $sizes = array_column($this->data['parts'], 'rawBytes');
+
+        return \count($sizes) === \count($this->data['parts']) ? (int) array_sum($sizes) : null;
+    }
+
+    /**
+     * Returns the hex signature, or '' for an unsigned manifest.
+     */
+    public function signature(): string
+    {
+        return (string) ($this->data['signature'] ?? '');
+    }
+
+    /**
+     * Returns the URL of the site the backup was made on.
+     */
+    public function siteUrl(): string
+    {
+        return (string) ($this->data['siteUrl'] ?? '');
+    }
+
+    /**
+     * Returns the database table prefix of the backed-up site.
+     */
+    public function tablePrefix(): string
+    {
+        return (string) ($this->data['tablePrefix'] ?? '');
+    }
+
+    /**
+     * Returns the WordPress version of the backed-up site.
+     */
+    public function wordpressVersion(): string
+    {
+        return (string) ($this->data['wordpress'] ?? '');
+    }
+
+    /**
+     * Returns the backed-up tables and views: name, type and row count each.
+     *
+     * @return array<int, array{name: string, type: string, rows: int}>
+     */
+    public function tables(): array
+    {
+        return (array) ($this->data['tables'] ?? []);
+    }
+
+    /**
      * Returns the number of warnings.
      */
     public function warningCount(): int
@@ -149,6 +209,10 @@ final class Manifest
         }
 
         BackupId::assertValid((string) ($data['id'] ?? ''));
+        if (isset($data['signature']) && (!\is_string($data['signature']) || preg_match(self::SHA256_PATTERN, $data['signature']) !== 1)) {
+            throw new InvalidArgumentException('The backup manifest has no valid signature.');
+        }
+
         if (!\is_array($data['parts'] ?? null) || !self::isList($data['parts'])) {
             throw new InvalidArgumentException('The backup manifest has no valid part list.');
         }
@@ -169,7 +233,7 @@ final class Manifest
     }
 
     /**
-     * Throws unless a part entry names a part file of this backup with a size and a SHA-256.
+     * Throws unless a part entry names a part file of this backup with a size, a SHA-256 and, when present, a valid unpacked size.
      *
      * @param mixed $part
      */
@@ -179,7 +243,8 @@ final class Manifest
             && \is_string($part['file'] ?? null) && BackupPaths::isPartName($part['file'])
             && \in_array($part['source'] ?? null, BackupPaths::SOURCES, true)
             && \is_int($part['size'] ?? null) && $part['size'] >= 0
-            && \is_string($part['sha256'] ?? null) && preg_match(self::SHA256_PATTERN, $part['sha256']) === 1;
+            && \is_string($part['sha256'] ?? null) && preg_match(self::SHA256_PATTERN, $part['sha256']) === 1
+            && (!\array_key_exists('rawBytes', $part) || (\is_int($part['rawBytes']) && $part['rawBytes'] >= 0));
         if (!$valid) {
             throw new InvalidArgumentException('The backup manifest names a part that is not valid.');
         }

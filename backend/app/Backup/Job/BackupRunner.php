@@ -395,7 +395,7 @@ final class BackupRunner
             'skip'         => $options->skipPatterns(),
             'warnings'     => $state['warnings'],
             'warningCount' => $state['warningCount'],
-        ]);
+        ])->signedWith($this->site->signature());
         $localFile = $this->workDir($state['id']) . '/' . BackupPaths::MANIFEST;
         FileOps::putPrivateFile($localFile, $manifest->toJson());
         $storage->write($this->remotePath($state['id'], BackupPaths::MANIFEST), $localFile);
@@ -436,7 +436,7 @@ final class BackupRunner
         }
 
         $result             = $builder->result();
-        $state['parts'][]   = ['file' => $result['file'], 'source' => $part['source'], 'size' => $result['size'], 'sha256' => $result['sha256']];
+        $state['parts'][]   = ['file' => $result['file'], 'source' => $part['source'], 'size' => $result['size'], 'sha256' => $result['sha256'], 'rawBytes' => $result['rawBytes']];
         $state['bytesDone'] += $builder->packedBytes();
         $state['part']      = null;
         $skipped            = $this->skippedWarnings(BackupOptions::fromArray($state['options']), $part['source'], $result['skipped']);

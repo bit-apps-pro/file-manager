@@ -114,17 +114,18 @@ final class PartBuilder
     }
 
     /**
-     * Returns the uploaded part: its file name, size, SHA-256, and the entries left out because they changed while read.
+     * Returns the uploaded part: its file name, size, SHA-256, unpacked size, and the entries left out because they changed while read.
      *
-     * @return array{file: string, size: int, sha256: string, skipped: string[]}
+     * @return array{file: string, size: int, sha256: string, rawBytes: int, skipped: string[]}
      */
     public function result(): array
     {
         return [
-            'file'    => basename($this->state['remote']),
-            'size'    => $this->state['upload']['size'],
-            'sha256'  => $this->state['upload']['sha256'],
-            'skipped' => $this->state['skipped'],
+            'file'     => basename($this->state['remote']),
+            'size'     => $this->state['upload']['size'],
+            'sha256'   => $this->state['upload']['sha256'],
+            'rawBytes' => $this->state['packed'],
+            'skipped'  => $this->state['skipped'],
         ];
     }
 
