@@ -58,13 +58,14 @@ final class RestoreController
     }
 
     /**
-     * Returns the current restore and the pending restore request.
+     * Returns the current restore, its warnings and the pending restore request.
      */
     public function get(BackupRequest $request)
     {
         return BackupResponse::of(fn (): array => [
-            'job'     => self::view($this->jobs()->status()),
-            'request' => $this->requests()->pending(),
+            'job'      => self::view($this->jobs()->status()),
+            'request'  => $this->requests()->pending(),
+            'warnings' => $this->jobs()->warnings(),
         ]);
     }
 

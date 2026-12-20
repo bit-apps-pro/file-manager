@@ -20,8 +20,14 @@ function downloadAll(driveId: number, backup: BackupSummary): Promise<void> {
   )
 }
 
-/** This site's backups on one drive, with download and delete. */
-export default function BackupList({ driveId }: { driveId: number }) {
+interface BackupListProps {
+  driveId: number
+  busy: boolean
+  onRestore: (backup: BackupSummary) => void
+}
+
+/** This site's backups on one drive, with restore (complete backups only, while no job is active), download and delete. */
+export default function BackupList({ driveId, busy, onRestore }: BackupListProps) {
   const { backups, isLoading, error } = useBackupList(driveId)
   const { deleteBackup, isDeleting } = useDeleteBackup()
 
@@ -66,6 +72,11 @@ export default function BackupList({ driveId }: { driveId: number }) {
       key: 'actions',
       render: (_value, backup) => (
         <Space>
+          {backup.status === 'complete' && (
+            <Button size="small" type="primary" disabled={busy} onClick={() => onRestore(backup)}>
+              {__('Restore')}
+            </Button>
+          )}
           <Dropdown
             trigger={['click']}
             menu={{

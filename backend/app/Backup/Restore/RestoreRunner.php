@@ -234,6 +234,19 @@ final class RestoreRunner
     }
 
     /**
+     * Returns the warnings kept for the current restore (the first Manifest::MAX_WARNINGS), or none once its work folder is gone.
+     *
+     * @return string[]
+     */
+    public function warnings(): array
+    {
+        $record = $this->store->current();
+        $state  = $record === null ? null : $this->stateOrNull($record->id());
+
+        return $state === null ? [] : array_map('strval', array_values((array) $state['warnings']));
+    }
+
+    /**
      * Records the admin's choice (KEEP or UNDO) for a restore that waits for it; undo pauses the site first, or throws BackupRefused and leaves the restore waiting.
      */
     public function decide(string $choice): RestoreJobRecord

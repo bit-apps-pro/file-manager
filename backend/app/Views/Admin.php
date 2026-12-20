@@ -107,6 +107,7 @@ class Admin
             'nonce'         => wp_create_nonce('wp_rest'),
             'apiBase'       => get_rest_url(null, '/file-manager/v1'),
             'baseURL'       => Config::get('ADMIN_URL') . 'admin.php?page=' . Config::SLUG . '#/home',
+            'loginURL'      => wp_login_url(Config::get('ADMIN_URL') . 'admin.php?page=' . Config::SLUG . '#/backups'),
             'pluginSlug'    => Config::SLUG,
             'rootURL'       => Config::get('ROOT_URI'),
             'assetsURL'     => Config::get('ASSET_URI') . '/',

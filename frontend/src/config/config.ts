@@ -29,6 +29,7 @@ const config = {
   API_BASE: getServerVariable('apiBase', '://wp-admin/admin-ajax.php'),
   ROOT_URL: getServerVariable('rootURL', '://'),
   BASE_URL: getServerVariable('baseURL', ''),
+  LOGIN_URL: getServerVariable('loginURL', ''),
   NONCE: getServerVariable('nonce', ''),
   ACTION: getServerVariable('action', ''),
   TELEMETRY: getServerVariable('telemetry', {}),

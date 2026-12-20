@@ -6,6 +6,7 @@ namespace BitApps\FM\Tests\Backup\Restore;
 
 use BitApps\FM\Backup\BackupCatalog;
 use BitApps\FM\Backup\BackupDrives;
+use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\Files\SiteSources;
 use BitApps\FM\Backup\Job\SitePause;
@@ -131,6 +132,17 @@ trait RestoreJobFixture
         }
 
         self::fail('The restore did not stop.');
+    }
+
+    /**
+     * Changes the stored manifest's signature, as a manifest made with other site keys would have.
+     */
+    private function breakSignature(): void
+    {
+        $path                        = 'bit-file-manager-backups/example.com/' . $this->backupId . '/' . BackupPaths::MANIFEST;
+        $manifest                    = json_decode($this->storage->items[$path], true);
+        $manifest['signature']       = str_repeat('0', 64);
+        $this->storage->items[$path] = (string) json_encode($manifest);
     }
 
     /**

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup\Restore;
 
-use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Restore\RestoreJobRecord;
 use BitApps\FM\Backup\Restore\RestoreRequests;
@@ -131,16 +130,5 @@ final class RestoreRequestsTest extends TestCase
     private function requests(): RestoreRequests
     {
         return new RestoreRequests($this->restoreJobs(), fn (): int => $this->now);
-    }
-
-    /**
-     * Changes the stored manifest's signature, as a manifest made with other site keys would have.
-     */
-    private function breakSignature(): void
-    {
-        $path                        = 'bit-file-manager-backups/example.com/' . $this->backupId . '/' . BackupPaths::MANIFEST;
-        $manifest                    = json_decode($this->storage->items[$path], true);
-        $manifest['signature']       = str_repeat('0', 64);
-        $this->storage->items[$path] = (string) json_encode($manifest);
     }
 }

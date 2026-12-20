@@ -34,6 +34,20 @@ vi.mock('@pages/Backups/data/useCancelBackup', () => ({
   default: () => ({ cancelBackup: vi.fn(), isCancelling: false })
 }))
 vi.mock('@pages/Backups/data/useBackupStep', () => ({ default: vi.fn() }))
+vi.mock('@pages/Backups/data/useRestoreState', () => ({
+  default: () => ({
+    isLoading: false,
+    visible: true,
+    job: null,
+    active: false,
+    request: null,
+    warnings: []
+  })
+}))
+vi.mock('@pages/Backups/data/useRestoreStep', () => ({ default: () => ({ loginLost: false }) }))
+vi.mock('@pages/Backups/data/useRestoreAction', () => ({
+  default: () => ({ runAction: vi.fn(), pendingAction: undefined })
+}))
 vi.mock('@pages/Backups/data/useSaveBackupSettings', () => ({
   default: () => ({ saveSettings: vi.fn(), isSaving: false })
 }))

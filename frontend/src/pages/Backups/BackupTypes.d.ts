@@ -53,3 +53,63 @@ export interface BackupStartPayload {
   files: boolean
   pauseSite: boolean
 }
+
+export type RestoreStatus =
+  'running' | 'waiting' | 'complete' | 'failed' | 'cancelled' | 'undone' | 'stalled'
+
+export type RestorePhase =
+  'safety' | 'fetch' | 'import' | 'apply_files' | 'swap' | 'decide' | 'keep' | 'undo' | 'done'
+
+export interface RestoreJob {
+  id: string
+  backupId: string
+  driveId: number
+  status: RestoreStatus
+  phase: RestorePhase
+  percent: number
+  warningCount: number
+  message: string
+  safetyBackupId: string
+  startedAt: number
+  updatedAt: number
+}
+
+export interface RestoreRequest {
+  driveId: number
+  backupId: string
+  createdAt: string
+  size: number
+  siteUrl: string
+  requestedBy: number
+  requestedAt: number
+}
+
+export interface RestoreState {
+  job: RestoreJob | null
+  request: RestoreRequest | null
+  warnings: string[]
+}
+
+export interface RestorePreview {
+  backup: {
+    id: string
+    createdAt: string
+    size: number
+    siteUrl: string
+    wordpressVersion: string
+    warningCount: number
+  }
+  signed: boolean
+  sameSite: boolean
+  contents: Record<string, boolean>
+  defaults: { database: boolean; sources: string[]; safetyBackup: boolean; trustUnsigned: boolean }
+  needsBytes: number
+  freeBytes: number
+  refusal: string | null
+}
+
+export interface RestoreTarget {
+  driveId: number
+  backupId: string
+  fromRequest: boolean
+}

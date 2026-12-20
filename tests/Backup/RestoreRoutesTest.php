@@ -132,6 +132,15 @@ final class RestoreRoutesTest extends TestCase
         $this->assertSame(1, $this->storage->callCount('download') + $this->storage->callCount('downloadRange'));
     }
 
+    public function testPreviewOfAnUnsignedBackupLeavesTheChoiceToTheAdmin(): void
+    {
+        $this->breakSignature();
+
+        $this->controller()->preview($this->previewRequest());
+
+        $this->assertSame([false, null], [Response::getData()['signed'], Response::getData()['refusal']]);
+    }
+
     public function testPreviewShowsTheRefusal(): void
     {
         $this->diskFree = 0.0;
@@ -182,7 +191,7 @@ final class RestoreRoutesTest extends TestCase
     public function testGetShowsTheRestoreAndTheRequest(): void
     {
         $this->controller()->get(self::request(BackupRequest::class, []));
-        $this->assertSame(['job' => null, 'request' => null], Response::getData());
+        $this->assertSame(['job' => null, 'request' => null, 'warnings' => []], Response::getData());
 
         $this->requests()->create($this->driveId, $this->backupId, 7);
         $this->controller()->start($this->startRequest());
@@ -190,6 +199,20 @@ final class RestoreRoutesTest extends TestCase
 
         $this->assertSame(RestoreJobRecord::RUNNING, Response::getData()['job']['status']);
         $this->assertSame($this->backupId, Response::getData()['request']['backupId']);
+    }
+
+    public function testGetListsTheWarningsWhileTheRestoreWaits(): void
+    {
+        $this->writeFiles(['site/wp-content/plugins/file-manager/file-manager.php' => 'live plugin']);
+        $this->backupId = $this->jobs()->start($this->backupOptions())->id();
+        $this->runToEnd();
+        $this->startRestore();
+        $this->runRestore();
+
+        $this->controller()->get(self::request(BackupRequest::class, []));
+
+        $this->assertSame(RestoreJobRecord::WAITING, Response::getData()['job']['status']);
+        $this->assertContains('Not restored (protected): wp-content/plugins/file-manager', Response::getData()['warnings']);
     }
 
     public function testStepAndCancelAnswerTheRestore(): void

@@ -61,14 +61,14 @@ describe('BackupList', () => {
   })
 
   it('tags incomplete backups', () => {
-    render(<BackupList driveId={1} />)
+    render(<BackupList driveId={1} busy={false} onRestore={vi.fn()} />)
 
     expect(within(rowOf(INCOMPLETE.id)).getByText('Incomplete')).toBeTruthy()
     expect(within(rowOf(COMPLETE.id)).queryByText('Incomplete')).toBeNull()
   })
 
   it('delete asks first', async () => {
-    render(<BackupList driveId={1} />)
+    render(<BackupList driveId={1} busy={false} onRestore={vi.fn()} />)
 
     fireEvent.click(within(rowOf(COMPLETE.id)).getByRole('button', { name: 'Delete' }))
 
@@ -80,8 +80,26 @@ describe('BackupList', () => {
     await waitFor(() => expect(deleteBackup).toHaveBeenCalledWith({ driveId: 1, backupId: COMPLETE.id }))
   })
 
+  it('offers Restore only for complete backups', () => {
+    const onRestore = vi.fn()
+    render(<BackupList driveId={1} busy={false} onRestore={onRestore} />)
+
+    expect(within(rowOf(INCOMPLETE.id)).queryByRole('button', { name: 'Restore' })).toBeNull()
+    fireEvent.click(within(rowOf(COMPLETE.id)).getByRole('button', { name: 'Restore' }))
+
+    expect(onRestore).toHaveBeenCalledWith(COMPLETE)
+  })
+
+  it('turns Restore off while a backup or restore is active', () => {
+    render(<BackupList driveId={1} busy onRestore={vi.fn()} />)
+
+    expect(
+      (within(rowOf(COMPLETE.id)).getByRole('button', { name: 'Restore' }) as HTMLButtonElement).disabled
+    ).toBe(true)
+  })
+
   it('download all opens every file once, the manifest last', async () => {
-    render(<BackupList driveId={1} />)
+    render(<BackupList driveId={1} busy={false} onRestore={vi.fn()} />)
 
     fireEvent.click(within(rowOf(COMPLETE.id)).getByRole('button', { name: 'Download all' }))
 

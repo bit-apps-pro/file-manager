@@ -96,6 +96,8 @@ final class RestoreJobs implements BackgroundJobs
 
     /**
      * Returns what the restore screen shows before a start: the backup, the checks, the default choices and the disk space; it reads only the manifest.
+     *
+     * The refusal leaves out the signature check: 'signed' reports it, and the admin may still confirm an unsigned backup by typing its ID.
      */
     public function preview(int $driveId, string $backupId): array
     {
@@ -117,7 +119,7 @@ final class RestoreJobs implements BackgroundJobs
             'defaults'   => $defaults->toArray(),
             'needsBytes' => $this->check->neededBytes($manifest, $defaults),
             'freeBytes'  => (int) min($this->check->freeBytes(), PHP_INT_MAX),
-            'refusal'    => $this->refusal($manifest, $defaults),
+            'refusal'    => $this->refusal($manifest, RestoreOptions::fromInput(['trustUnsigned' => true], $manifest), $manifest->id()),
         ];
     }
 
@@ -157,6 +159,16 @@ final class RestoreJobs implements BackgroundJobs
     }
 
     /**
+     * Returns the warnings of the current restore, for the admin to read before keep or undo.
+     *
+     * @return string[]
+     */
+    public function warnings(): array
+    {
+        return $this->runner->warnings();
+    }
+
+    /**
      * Cancels a restore that has not changed the site yet; returns the record, or null when there was none.
      */
     public function cancel(): ?RestoreJobRecord
@@ -185,12 +197,12 @@ final class RestoreJobs implements BackgroundJobs
     }
 
     /**
-     * Returns why this backup cannot be restored here with these choices, or null when it can.
+     * Returns why this backup cannot be restored here with these choices and typed ID, or null when it can.
      */
-    private function refusal(Manifest $manifest, RestoreOptions $options): ?string
+    private function refusal(Manifest $manifest, RestoreOptions $options, string $typedId): ?string
     {
         try {
-            $this->check->assertCanRestore($manifest, $options, '');
+            $this->check->assertCanRestore($manifest, $options, $typedId);
         } catch (BackupRefused $e) {
             return $e->getMessage();
         }

@@ -1,6 +1,6 @@
 import { __ } from '@common/helpers/i18nwrap'
 import config from '@config/config'
-import { type BackupFile, type BackupPhase } from '@pages/Backups/BackupTypes'
+import { type BackupFile, type BackupPhase, type RestorePhase } from '@pages/Backups/BackupTypes'
 
 const MANIFEST = 'manifest.json'
 
@@ -11,6 +11,18 @@ export const PHASE_LABELS: Record<BackupPhase, string> = {
   database: __('Saving the database'),
   files: __('Saving files'),
   manifest: __('Finishing'),
+  done: __('Finishing')
+}
+
+export const RESTORE_PHASE_LABELS: Record<RestorePhase, string> = {
+  safety: __('Safety backup'),
+  fetch: __('Downloading and checking'),
+  import: __('Preparing the database'),
+  apply_files: __('Restoring files'),
+  swap: __('Swapping the database'),
+  decide: __('Waiting for your choice'),
+  keep: __('Keeping the restored site'),
+  undo: __('Undoing the restore'),
   done: __('Finishing')
 }
 
