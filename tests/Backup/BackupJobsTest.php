@@ -98,7 +98,7 @@ final class BackupJobsTest extends TestCase
     public function testBusyLockReturnsRecordUnchanged(): void
     {
         $record = $this->jobs()->start($this->backupOptions());
-        $lock   = fopen($this->dir . '/jobs/' . $record->id() . '/job.lock', 'c');
+        $lock   = fopen($this->dir . '/jobs/backup.lock', 'c');
         flock($lock, LOCK_EX);
         $this->now += 5;
 

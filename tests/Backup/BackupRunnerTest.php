@@ -226,6 +226,24 @@ final class BackupRunnerTest extends TestCase
         $this->assertSame(['The site was not paused: WordPress cannot write the .maintenance file in the site folder.'], $manifest['warnings']);
     }
 
+    public function testRunDuringACancelLeavesTheJobToTheCancel(): void
+    {
+        $id   = $this->runner()->begin($this->backupOptions())->id();
+        $lock = fopen($this->dir . '/jobs/backup.lock', 'cb');
+        flock($lock, LOCK_EX);
+        $this->jobFolder()->delete($id);
+
+        try {
+            $record = $this->runner()->run(1.0);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+
+        $this->assertSame(BackupJobRecord::RUNNING, $record->status());
+        $this->assertSame(BackupJobRecord::RUNNING, $this->store()->current()->status());
+    }
+
     public function testRunWithoutAJobReturnsNull(): void
     {
         $this->assertNull($this->runner()->run(1.0));

@@ -35,7 +35,7 @@ final class BackupRunner
 {
     private const STATE_FILE = 'state.json';
 
-    private const LOCK_FILE = 'job.lock';
+    private const LOCK_FILE = 'backup.lock';
 
     private const LIST_FILE = 'files.jsonl';
 
@@ -137,31 +137,26 @@ final class BackupRunner
     /**
      * Works on the running job until the budget is used (at least one piece of work); returns the job record, or null when there is none.
      *
-     * When another request holds the job's lock, returns the record unchanged.
+     * When another request holds the backup lock (a step or a cancel), returns the record unchanged.
      */
     public function run(float $budgetSeconds): ?BackupJobRecord
     {
-        $record = $this->store->current();
-        if ($record === null || !$record->isRunning()) {
-            return $record;
-        }
-
-        if (!is_dir($this->workDir($record->id()))) {
-            return $this->stop($record, null, BackupJobRecord::FAILED, self::SAFE_FAILURE);
-        }
-
-        $lock = $this->lock($record->id(), LOCK_EX | LOCK_NB);
+        $lock = $this->lock(LOCK_EX | LOCK_NB);
         if ($lock === null) {
-            return $record;
+            return $this->store->current();
         }
 
         try {
-            $latest = $this->store->current();
-            if ($latest === null || $latest->id() !== $record->id() || !$latest->isRunning()) {
-                return $latest;
+            $record = $this->store->current();
+            if ($record === null || !$record->isRunning()) {
+                return $record;
             }
 
-            return $this->work($latest, hrtime(true) + (int) ($budgetSeconds * self::NANOSECONDS_PER_SECOND));
+            if (!is_dir($this->workDir($record->id()))) {
+                return $this->stop($record, null, BackupJobRecord::FAILED, self::SAFE_FAILURE);
+            }
+
+            return $this->work($record, hrtime(true) + (int) ($budgetSeconds * self::NANOSECONDS_PER_SECOND));
         } finally {
             FileOps::close($lock);
         }
@@ -170,7 +165,7 @@ final class BackupRunner
     /**
      * Cancels a running or stalled job: stops its upload, deletes its backup folder on the drive and its work folder.
      *
-     * Waits for a step in progress to end first; returns the record (unchanged when the job is not running), or null.
+     * Waits for a step in progress to end first, except for a stalled job (its step may hang); returns the record (unchanged when the job is not running), or null.
      */
     public function cancel(): ?BackupJobRecord
     {
@@ -179,11 +174,11 @@ final class BackupRunner
             return $record;
         }
 
-        if (!$record->isRunning() || !is_dir($this->workDir($record->id()))) {
+        if (!$record->isRunning()) {
             return $this->cancelled($record);
         }
 
-        $lock = $this->lock($record->id(), LOCK_EX);
+        $lock = $this->lock(LOCK_EX);
 
         try {
             $latest = $this->store->current();
@@ -557,13 +552,15 @@ final class BackupRunner
     }
 
     /**
-     * Takes the job's lock; returns null when another request holds it and the lock does not wait.
+     * Takes the backup lock in the jobs folder (one job per site, and it outlives the job's own folder); returns null when another request holds it and the lock does not wait.
      *
      * @return null|resource
      */
-    private function lock(string $id, int $operation)
+    private function lock(int $operation)
     {
-        $lock = FileOps::createPrivateFile($this->workDir($id) . '/' . self::LOCK_FILE, 'cb');
+        $folder = $this->store->folder();
+        $folder->prepare();
+        $lock = FileOps::createPrivateFile($folder->baseDir() . '/' . self::LOCK_FILE, 'cb');
         if (!flock($lock, $operation)) {
             FileOps::close($lock);
 

@@ -49,6 +49,14 @@ final class ZipJobFolder
     }
 
     /**
+     * Returns the jobs folder path.
+     */
+    public function baseDir(): string
+    {
+        return $this->baseDir;
+    }
+
+    /**
      * Free bytes reported by disk_free_space(), or false when the host disabled it or it fails.
      *
      * @return false|float
