@@ -124,6 +124,17 @@ class DriveManagerTest extends TestCase
         $this->manager()->save($saved->id(), 'D', 'gdrive', self::SETTINGS, [], self::ACCESS);
     }
 
+    public function testSavingATurnedOffDriveKeepsItOff(): void
+    {
+        $saved = $this->saveConnected();
+        $this->manager()->toggle($saved->id(), false);
+        $this->willAnswer(200);
+
+        $drive = $this->manager()->save($saved->id(), 'Renamed', 's3', self::SETTINGS, [], self::ACCESS);
+
+        $this->assertSame(DriveStatus::DISABLED, $drive->status());
+    }
+
     public function testToggleOffThenOnRetests(): void
     {
         $saved = $this->saveConnected();

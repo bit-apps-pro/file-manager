@@ -476,6 +476,10 @@ class AccessControlProvider
      */
     private function isAuthorizedForTargets(string $cmd, array $targets, PermissionsProvider $permissionProvider): bool
     {
+        if ($targets === []) {
+            return $this->isAuthorizedBySettings($cmd, [], $permissionProvider) || $this->anyDrivePermits($cmd, $permissionProvider);
+        }
+
         $localPaths  = [];
         $hasDrive    = false;
         foreach ($targets as [$volume, $path]) {
@@ -493,6 +497,19 @@ class AccessControlProvider
         }
 
         return $this->isAuthorizedBySettings($cmd, $localPaths, $permissionProvider);
+    }
+
+    /**
+     * Tells whether a drive the user may use grants the command; the per-target `*.pre` check still decides each target.
+     */
+    private function anyDrivePermits(string $cmd, PermissionsProvider $permissionProvider): bool
+    {
+        $user = $permissionProvider->currentUser();
+
+        return DriveAccess::permits(
+            Plugin::instance()->drives()->grantedCommands((int) ($user->ID ?? 0), array_values((array) ($user->roles ?? []))),
+            $cmd
+        );
     }
 
     /**

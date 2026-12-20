@@ -20,7 +20,7 @@ final class S3Client
 
     private const DEFAULT_TYPE = 'application/octet-stream';
 
-    private const DOWNLOAD_TIMEOUT = 300;
+    private const TRANSFER_TIMEOUT = 300;
 
     private const NOT_FOUND = 404;
 
@@ -103,7 +103,7 @@ final class S3Client
     public function getObjectToFile(string $key, string $file, ?string $range = null): void
     {
         $headers  = $range === null ? [] : ['range' => $range];
-        $response = $this->send(new HttpRequest('GET', $this->config->objectUrl($key), $headers, '', $file, self::DOWNLOAD_TIMEOUT));
+        $response = $this->send(new HttpRequest('GET', $this->config->objectUrl($key), $headers, '', $file, self::TRANSFER_TIMEOUT));
         if ($response->isOk()) {
             return;
         }
@@ -118,7 +118,7 @@ final class S3Client
      */
     public function putObject(string $key, string $body, string $type = self::DEFAULT_TYPE): void
     {
-        $this->call('PUT', $key, [], $body, ['content-type' => $type]);
+        $this->call('PUT', $key, [], $body, ['content-type' => $type], self::TRANSFER_TIMEOUT);
     }
 
     /**
@@ -126,7 +126,7 @@ final class S3Client
      */
     public function copyObject(string $from, string $to): void
     {
-        $this->call('PUT', $to, [], '', ['x-amz-copy-source' => '/' . $this->config->bucket() . '/' . S3Config::encodeKey($from)]);
+        $this->call('PUT', $to, [], '', ['x-amz-copy-source' => '/' . $this->config->bucket() . '/' . S3Config::encodeKey($from)], self::TRANSFER_TIMEOUT);
     }
 
     /**
@@ -169,7 +169,7 @@ final class S3Client
      */
     public function uploadPart(string $key, string $uploadId, int $number, string $body): string
     {
-        return (string) $this->call('PUT', $key, ['partNumber' => (string) $number, 'uploadId' => $uploadId], $body)->header('etag');
+        return (string) $this->call('PUT', $key, ['partNumber' => (string) $number, 'uploadId' => $uploadId], $body, [], self::TRANSFER_TIMEOUT)->header('etag');
     }
 
     /**
@@ -185,7 +185,7 @@ final class S3Client
             $body .= '<Part><PartNumber>' . (int) $number . '</PartNumber><ETag>' . self::escape($etag) . '</ETag></Part>';
         }
 
-        $this->call('POST', $key, ['uploadId' => $uploadId], $body . '</CompleteMultipartUpload>');
+        $this->call('POST', $key, ['uploadId' => $uploadId], $body . '</CompleteMultipartUpload>', [], self::TRANSFER_TIMEOUT);
     }
 
     /**
@@ -197,11 +197,11 @@ final class S3Client
     }
 
     /**
-     * Sends a signed request and returns the answer, or throws on an error status or an error body.
+     * Sends a signed request (timeout in seconds, 0 = transport default) and returns the answer, or throws on an error status or body.
      */
-    private function call(string $method, string $key, array $query = [], string $body = '', array $headers = []): HttpResponse
+    private function call(string $method, string $key, array $query = [], string $body = '', array $headers = [], int $timeout = 0): HttpResponse
     {
-        $response = $this->send(new HttpRequest($method, $this->config->objectUrl($key, $query), $headers, $body));
+        $response = $this->send(new HttpRequest($method, $this->config->objectUrl($key, $query), $headers, $body, null, $timeout));
         $this->assertOk($response, $response->body());
 
         return $response;

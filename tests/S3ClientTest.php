@@ -131,6 +131,25 @@ class S3ClientTest extends TestCase
         $this->assertGreaterThan(20, $sent->timeout());
     }
 
+    public function testLongWritesUseTheTransferTimeout(): void
+    {
+        $this->http->queue(new HttpResponse(200, [], ''));
+        $this->http->queue(new HttpResponse(200, ['ETag' => '"p1"'], ''));
+        $this->http->queue(new HttpResponse(200, [], '<CopyObjectResult ' . self::NS . '><ETag>"x"</ETag></CopyObjectResult>'));
+        $this->http->queue(new HttpResponse(200, [], '<CompleteMultipartUploadResult ' . self::NS . '/>'));
+        $client = $this->client();
+
+        $client->putObject('a.txt', 'A');
+        $client->uploadPart('big.bin', 'up1', 1, 'B');
+        $client->copyObject('a.txt', 'b.txt');
+        $client->completeMultipartUpload('big.bin', 'up1', [1 => '"p1"']);
+
+        foreach ($this->http->sent() as $sent) {
+            $this->assertGreaterThan(20, $sent->timeout());
+        }
+        $this->assertCount(4, $this->http->sent());
+    }
+
     public function testCopyErrorInsideA200AnswerIsAnError(): void
     {
         $this->http->queue(new HttpResponse(200, [], '<Error><Code>InternalError</Code></Error>'));

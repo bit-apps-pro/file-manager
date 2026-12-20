@@ -151,6 +151,21 @@ class RemoteVolumeDriverTest extends TestCase
         $this->assertContains('a.txt', array_column($result['files'], 'name'));
     }
 
+    public function testUnusableTempFolderErrorHidesTheServerPath(): void
+    {
+        $dir = '/dev/null/drivetmp';
+        set_error_handler(static fn (): bool => true);
+
+        try {
+            (new DriveTempFolder($dir))->newFile();
+            $this->fail('No exception.');
+        } catch (StorageException $e) {
+            $this->assertStringNotContainsString($dir, $e->getMessage());
+        } finally {
+            restore_error_handler();
+        }
+    }
+
     public function testDriveFactsAreReadable(): void
     {
         $volume = $this->volume();

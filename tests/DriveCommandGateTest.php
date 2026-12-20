@@ -4,13 +4,21 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests;
 
+use BitApps\FM\Drive\Access\DriveAccess;
+use BitApps\FM\Drive\DriveRecord;
+use BitApps\FM\Drive\DriveRoots;
+use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Drive\Elfinder\RemoteVolumeDriver;
 use BitApps\FM\Plugin;
 use BitApps\FM\Providers\AccessControlProvider;
 use BitApps\FM\Providers\FileManager\LocalFileSystemDriver;
 use BitApps\FM\Providers\PermissionsProvider;
 use BitApps\FM\Providers\PreferenceProvider;
+use BitApps\FM\Tests\Drive\FakeHttpTransport;
+use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use elFinder;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
@@ -20,6 +28,8 @@ use ReflectionProperty;
 use stdClass;
 use WP_Mock;
 
+require_once __DIR__ . '/Drive/FakeHttpTransport.php';
+require_once __DIR__ . '/Drive/InMemoryDriveRecords.php';
 require_once __DIR__ . '/Drive/InMemoryStorage.php';
 
 /**
@@ -63,6 +73,8 @@ class DriveCommandGateTest extends TestCase
 
         $this->pluginInstance = new ReflectionProperty(Plugin::class, '_instance');
         $this->user           = new stdClass();
+        $this->user->ID       = 5;
+        $this->user->roles    = ['editor'];
     }
 
     protected function tearDown(): void
@@ -152,6 +164,29 @@ class DriveCommandGateTest extends TestCase
         $this->assertTrue($result['preventexec'] ?? false);
     }
 
+    public function testDriveOnlyUserPassesTheBackstopForGrantedCommands(): void
+    {
+        $access = $this->seed(['driveRules' => ['roles' => ['editor' => ['upload']]]]);
+
+        $this->assertNull($access->checkPermission('upload'));
+        $this->assertNull($access->checkPermission('ls'));
+    }
+
+    public function testBackstopRefusesCommandsNoDriveGrants(): void
+    {
+        $access = $this->seed(['driveRules' => ['roles' => ['editor' => ['upload']]]]);
+
+        $this->assertTrue($access->checkPermission('rm')['preventexec'] ?? false);
+    }
+
+    public function testDriveGrantDoesNotOpenLocalTargets(): void
+    {
+        $access = $this->seed(['driveRules' => ['roles' => ['editor' => ['upload']]]]);
+        $finder = $this->finder(['upload']);
+
+        $this->assertTrue($access->checkPermission('upload', ['target' => $this->localHash($finder, '/')], $finder)['preventexec'] ?? false);
+    }
+
     private function seed(array $opts = []): AccessControlProvider
     {
         $permissions = $this->getMockBuilder(PermissionsProvider::class)
@@ -177,10 +212,22 @@ class DriveCommandGateTest extends TestCase
         $access->settings = $settings;
 
         $plugin = (new ReflectionClass(Plugin::class))->newInstanceWithoutConstructor();
-        (new ReflectionProperty(Plugin::class, '_container'))->setValue($plugin, ['permissions' => $permissions, 'access_control' => $access, 'preferences' => $settings]);
+        (new ReflectionProperty(Plugin::class, '_container'))->setValue($plugin, ['permissions' => $permissions, 'access_control' => $access, 'preferences' => $settings, 'drives' => $this->drives($opts['driveRules'] ?? [])]);
         $this->pluginInstance->setValue(null, $plugin);
 
         return $access;
+    }
+
+    private function drives(array $rules): DriveRoots
+    {
+        $records = new InMemoryDriveRecords();
+        if ($rules !== []) {
+            $records->save(new DriveRecord(null, 'Drive', 's3', DriveStatus::CONNECTED, [], '', $rules, 1));
+        }
+
+        $factory = new StorageFactory(new SecretBox('salt'), static fn (bool $insecure) => new FakeHttpTransport());
+
+        return new DriveRoots($records, $factory, new DriveAccess(self::ALL, false));
     }
 
     private function finder(array $granted): elFinder

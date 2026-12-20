@@ -54,6 +54,23 @@ final class DriveRoots
     }
 
     /**
+     * Returns every command any drive grants the user (id 0 = guest), without building storage.
+     *
+     * @param string[] $roles
+     *
+     * @return string[]
+     */
+    public function grantedCommands(int $userId, array $roles): array
+    {
+        $granted = [];
+        foreach ($this->records->all() as $drive) {
+            $granted[] = $this->access->commandsFor($drive, $userId, $roles);
+        }
+
+        return array_values(array_unique(array_merge([], ...$granted)));
+    }
+
+    /**
      * Builds the drive's storage; on unreadable secrets or broken settings saves the matching status and returns null.
      */
     private function storageOf(DriveRecord $drive): ?Storage

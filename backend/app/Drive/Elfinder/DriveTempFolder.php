@@ -5,6 +5,7 @@ namespace BitApps\FM\Drive\Elfinder;
 \defined('ABSPATH') || exit();
 
 use BitApps\FM\Config;
+use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
 use RuntimeException;
@@ -19,6 +20,8 @@ final class DriveTempFolder
     private const FILE_PREFIX = 'drv-';
 
     private const SWEEP_AGE_SECONDS = 3600;
+
+    private const UNUSABLE = 'The drive temp folder cannot be used. Ask the site admin to check the uploads folder permissions.';
 
     private const DENY_ALL = "Options -Indexes\n<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n</IfModule>\n";
 
@@ -57,11 +60,16 @@ final class DriveTempFolder
     }
 
     /**
-     * Returns the folder path, creating it owner-only with a deny-all .htaccess and an index.php.
+     * Returns the folder path, creating it owner-only with a deny-all .htaccess and an index.php; errors never show the server path.
      */
     public function path(): string
     {
-        FileOps::makePrivateDir($this->dir);
+        try {
+            FileOps::makePrivateDir($this->dir);
+        } catch (RuntimeException $e) {
+            throw new StorageException(self::UNUSABLE, 0, $e);
+        }
+
         $htaccess = $this->dir . DIRECTORY_SEPARATOR . '.htaccess';
         if (!file_exists($htaccess)) {
             file_put_contents($htaccess, self::DENY_ALL);
@@ -80,7 +88,7 @@ final class DriveTempFolder
         $file   = $this->path() . DIRECTORY_SEPARATOR . self::FILE_PREFIX . bin2hex(random_bytes(16));
         $handle = fopen($file, 'x');
         if ($handle === false) {
-            throw new RuntimeException('Could not create a temporary file.');
+            throw new StorageException(self::UNUSABLE);
         }
 
         fclose($handle);

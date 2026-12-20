@@ -84,7 +84,7 @@ final class DriveManager
         $sealed = $this->secrets->seal($secrets);
         $drive  = $saved === null
             ? new DriveRecord(null, $name, $service, DriveStatus::CONNECTED, $settings, $sealed, $access, ($this->currentUserId)())
-            : $saved->withName($name)->withSettings($settings)->withSecrets($sealed)->withAccess($access)->withStatus(DriveStatus::CONNECTED);
+            : $saved->withName($name)->withSettings($settings)->withSecrets($sealed)->withAccess($access)->withStatus(self::statusAfterSave($saved));
 
         return $this->records->save($drive);
     }
@@ -105,6 +105,14 @@ final class DriveManager
     public function remove(int $id): void
     {
         $this->records->delete($this->find($id)->id());
+    }
+
+    /**
+     * Returns the status of a drive whose connection test just passed: a turned-off drive stays off.
+     */
+    private static function statusAfterSave(DriveRecord $saved): string
+    {
+        return $saved->status() === DriveStatus::DISABLED ? DriveStatus::DISABLED : DriveStatus::CONNECTED;
     }
 
     /**
