@@ -291,6 +291,7 @@ final class RestoreRunner
      * Does pieces of work until the restore waits, ends or the deadline passes, saving the state and the record after each; a failure stops it.
      *
      * A safety backup piece runs once per call: the backup uses the budget itself, and may be waiting out a drive error.
+     * A piece that turns the site pause on or off also ends the call, so the admin's browser gets the pause key before any file moves.
      */
     private function work(RestoreJobRecord $record, int $deadline): RestoreJobRecord
     {
@@ -308,6 +309,7 @@ final class RestoreRunner
                     return $record;
                 }
 
+                $wasPaused        = $state['paused'];
                 $state            = $this->advance($state, $deadline);
                 $state['retries'] = 0;
                 $record           = $this->progressOf($record, $state, $tick);
@@ -323,7 +325,7 @@ final class RestoreRunner
                 }
 
                 $this->store->save($record);
-            } while ($state['phase'] !== RestoreJobRecord::SAFETY && hrtime(true) < $deadline);
+            } while ($state['phase'] !== RestoreJobRecord::SAFETY && $state['paused'] === $wasPaused && hrtime(true) < $deadline);
 
             return $record;
         } catch (StorageException $e) {

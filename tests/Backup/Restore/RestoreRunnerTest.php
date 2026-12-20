@@ -63,6 +63,21 @@ final class RestoreRunnerTest extends TestCase
         $this->assertSame($tables, $this->tables());
     }
 
+    public function testTheRunThatPausesTheSiteEndsBeforeAnyFileMoves(): void
+    {
+        $tree = $this->siteTree();
+        $this->startRestore(['safetyBackup' => false]);
+        $this->runRestore(0.0, static fn (RestoreJobRecord $record): bool => $record->phase() === RestoreJobRecord::APPLY_FILES);
+
+        $record = $this->restoreRunner()->run(30.0);
+        $paused = $this->siteTree();
+        unset($paused['.maintenance']);
+
+        $this->assertSame([RestoreJobRecord::RUNNING, RestoreJobRecord::APPLY_FILES], [$record->status(), $record->phase()]);
+        $this->assertFileExists($this->dir . '/site/.maintenance');
+        $this->assertSame($tree, $paused);
+    }
+
     public function testSafetyBackupRunsFirstAndIsComplete(): void
     {
         $this->startRestore();
