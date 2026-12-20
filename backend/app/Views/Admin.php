@@ -7,6 +7,7 @@ if (! \defined('ABSPATH')) {
 }
 
 use BitApps\FM\Config;
+use BitApps\FM\Drive\Access\DriveAccess;
 
 use function BitApps\FM\Functions\view;
 
@@ -343,6 +344,14 @@ class Admin
                 ),
                 'capability' => Hooks::applyFilter('bitapps_fm_can_change_permissions', 'install_plugins'),
                 'slug'       => Config::SLUG . '#/permissions',
+            ],
+            'Drives'             => [
+                'parent'     => Config::SLUG,
+                'type'       => 'submenu',
+                'name'       => __('Drives', 'file-manager'),
+                'title'      => __('Drives - Connect cloud storage | Bit File Manager', 'file-manager'),
+                'capability' => Hooks::applyFilter(DriveAccess::MANAGE_CAPABILITY, DriveAccess::MANAGE_DEFAULT),
+                'slug'       => Config::SLUG . '#/drives',
             ],
             'Support' => [
                 'parent'     => Config::SLUG,

@@ -31,7 +31,9 @@ const columns: TableColumnsType<LogType> = [
     render: (details, _record, index) => (
       <Space>
         <Row>
-          <Col>{details?.driver && `${__('Storage')}: ${storageLabel(details.driver)}`}</Col>
+          <Col>
+            {details?.driver && `${__('Storage')}: ${storageLabel(details.driver, details.service)}`}
+          </Col>
         </Row>
         <hr />
         <Row>

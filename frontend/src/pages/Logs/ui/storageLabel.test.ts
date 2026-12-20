@@ -19,6 +19,14 @@ describe('storageLabel', () => {
     expect(storageLabel('Vendor\\Storage\\FtpDriver')).toBe('FtpDriver')
   })
 
+  it('labels an S3 drive by its service', () => {
+    expect(storageLabel('BitApps\\FM\\Drive\\Elfinder\\RemoteVolumeDriver', 's3')).toBe('S3-compatible')
+  })
+
+  it('shows the service id of an unknown drive service', () => {
+    expect(storageLabel('BitApps\\FM\\Drive\\Elfinder\\RemoteVolumeDriver', 'ftp')).toBe('ftp')
+  })
+
   it('returns an empty string when no driver is saved', () => {
     expect(storageLabel('')).toBe('')
     expect(storageLabel(undefined)).toBe('')
