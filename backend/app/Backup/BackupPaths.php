@@ -22,7 +22,9 @@ final class BackupPaths
 
     public const SOURCES = [self::DATABASE, 'wp-content', 'uploads'];
 
-    public const PART_PATTERN = '/^(database|wp-content|uploads)-\d{3,5}\.zip\z/';
+    public const PART_PATTERN = '/^(database|wp-content|uploads)-\d{3,5}\.zip(\.enc)?\z/';
+
+    public const ENCRYPTED_SUFFIX = '.enc';
 
     private const SITE_PATTERN = '/^[a-z0-9._-]{1,200}\z/';
 
@@ -44,11 +46,11 @@ final class BackupPaths
     }
 
     /**
-     * Returns the part file name for a source and number, e.g. wp-content-001.zip.
+     * Returns the part file name for a source and number, e.g. wp-content-001.zip, or wp-content-001.zip.enc when encrypted.
      */
-    public static function partName(string $sourceId, int $number): string
+    public static function partName(string $sourceId, int $number, bool $encrypted = false): string
     {
-        $name = \sprintf('%s-%03d.zip', $sourceId, $number);
+        $name = \sprintf('%s-%03d.zip', $sourceId, $number) . ($encrypted ? self::ENCRYPTED_SUFFIX : '');
         if (!self::isPartName($name)) {
             throw new InvalidArgumentException('There is no backup part for this source.');
         }
@@ -62,6 +64,14 @@ final class BackupPaths
     public static function isPartName(string $name): bool
     {
         return preg_match(self::PART_PATTERN, $name) === 1;
+    }
+
+    /**
+     * Tells whether a name is an encrypted part file name.
+     */
+    public static function isEncryptedPart(string $name): bool
+    {
+        return self::isPartName($name) && substr($name, -\strlen(self::ENCRYPTED_SUFFIX)) === self::ENCRYPTED_SUFFIX;
     }
 
     /**

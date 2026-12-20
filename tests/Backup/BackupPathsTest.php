@@ -148,4 +148,14 @@ final class BackupPathsTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         BackupPaths::remotePath($site, '20261220-153000-a1b2c3');
     }
+
+    public function testEncryptedPartName(): void
+    {
+        $this->assertSame('database-001.zip.enc', BackupPaths::partName('database', 1, true));
+        $this->assertTrue(BackupPaths::isBackupFile('database-001.zip.enc'));
+        $this->assertTrue(BackupPaths::isEncryptedPart('wp-content-002.zip.enc'));
+        $this->assertFalse(BackupPaths::isEncryptedPart('wp-content-002.zip'));
+        $this->assertFalse(BackupPaths::isBackupFile('database-001.enc'));
+        $this->assertFalse(BackupPaths::isBackupFile('database-001.zip.enc.zip'));
+    }
 }

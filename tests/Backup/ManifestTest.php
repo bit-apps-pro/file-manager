@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup;
 
+use BitApps\FM\Backup\Encryption\KeyParams;
 use BitApps\FM\Backup\Manifest;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -109,6 +110,66 @@ final class ManifestTest extends TestCase
         $this->assertSame(260, $manifest->warningCount());
     }
 
+    public function testEncryptedManifestHasFormat2AndItsBlock(): void
+    {
+        $fields = self::encryptedFields();
+        $read   = Manifest::fromJson(Manifest::build($fields)->toJson());
+
+        $this->assertSame(Manifest::FORMAT_ENCRYPTED, $read->format());
+        $this->assertTrue($read->isEncrypted());
+        $this->assertSame($fields['encryption'], $read->keyParams()->toArray());
+    }
+
+    public function testPlainManifestStaysFormat1(): void
+    {
+        $manifest = Manifest::build(self::fields());
+
+        $this->assertSame(1, $manifest->format());
+        $this->assertFalse($manifest->isEncrypted());
+        $this->assertNull($manifest->keyParams());
+        $this->assertArrayNotHasKey('encryption', $manifest->toArray());
+    }
+
+    public function testRefusesEncryptedManifestWithPlainPartName(): void
+    {
+        $fields                     = self::encryptedFields();
+        $fields['parts'][0]['file'] = 'database-001.zip';
+
+        $this->expectException(InvalidArgumentException::class);
+
+        Manifest::fromJson(Manifest::build($fields)->toJson());
+    }
+
+    public function testRefusesPlainManifestWithEncryptedPartName(): void
+    {
+        $fields                     = self::fields();
+        $fields['parts'][0]['file'] = 'database-001.zip.enc';
+
+        $this->expectException(InvalidArgumentException::class);
+
+        Manifest::build($fields);
+    }
+
+    public function testRefusesEncryptedFlagWithoutBlock(): void
+    {
+        $data              = Manifest::build(self::encryptedFields())->toArray();
+        unset($data['encryption']);
+
+        $this->expectException(InvalidArgumentException::class);
+
+        Manifest::fromJson((string) json_encode($data));
+    }
+
+    public function testRefusesBlockOnAPlainManifest(): void
+    {
+        $data               = Manifest::build(self::fields())->toArray();
+        $data['encryption'] = self::encryptedFields()['encryption'];
+
+        $this->expectException(InvalidArgumentException::class);
+
+        Manifest::fromJson((string) json_encode($data));
+    }
+
     public function testSignatureMustBeHex(): void
     {
         $this->expectException(InvalidArgumentException::class);
@@ -146,6 +207,20 @@ final class ManifestTest extends TestCase
     public function testNewerFormatStillLists(): void
     {
         $this->assertSame(7, Manifest::fromJson(json_encode(['format' => 7] + self::fields()))->format());
+    }
+
+    /**
+     * Returns the test fields of an encrypted backup: .enc parts and a valid encryption block.
+     */
+    private static function encryptedFields(): array
+    {
+        $fields               = self::fields();
+        $fields['encryption'] = KeyParams::create()->withKeyCheck(str_repeat('k', 32))->toArray();
+        foreach ($fields['parts'] as $index => $part) {
+            $fields['parts'][$index]['file'] = $part['file'] . '.enc';
+        }
+
+        return $fields;
     }
 
     private static function fields(): array

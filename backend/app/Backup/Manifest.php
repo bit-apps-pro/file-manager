@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup;
 
+use BitApps\FM\Backup\Encryption\KeyParams;
 use InvalidArgumentException;
 use JsonException;
 
@@ -15,6 +16,8 @@ use JsonException;
 final class Manifest
 {
     public const FORMAT = 1;
+
+    public const FORMAT_ENCRYPTED = 2;
 
     public const MAX_WARNINGS = 200;
 
@@ -38,7 +41,8 @@ final class Manifest
     public static function build(array $fields): self
     {
         $warnings             = \array_slice(array_values($fields['warnings'] ?? []), 0, self::MAX_WARNINGS);
-        $data                 = ['format' => self::FORMAT, 'encrypted' => false] + $fields;
+        $encrypted            = isset($fields['encryption']);
+        $data                 = ['format' => $encrypted ? self::FORMAT_ENCRYPTED : self::FORMAT, 'encrypted' => $encrypted] + $fields;
         $data['warnings']     = $warnings;
         $data['warningCount'] = max((int) ($fields['warningCount'] ?? 0), \count($warnings));
 
@@ -85,6 +89,22 @@ final class Manifest
     public function toArray(): array
     {
         return $this->data;
+    }
+
+    /**
+     * Tells whether the backup parts are encrypted.
+     */
+    public function isEncrypted(): bool
+    {
+        return $this->data['encrypted'] ?? false;
+    }
+
+    /**
+     * Returns the key settings of an encrypted backup, or null for a plain one.
+     */
+    public function keyParams(): ?KeyParams
+    {
+        return $this->isEncrypted() ? KeyParams::fromArray($this->data['encryption']) : null;
     }
 
     /**
@@ -221,6 +241,8 @@ final class Manifest
             self::checkPart($part);
         }
 
+        self::checkEncryption($data);
+
         return $data;
     }
 
@@ -230,6 +252,27 @@ final class Manifest
     private static function isList(array $value): bool
     {
         return $value === [] || array_keys($value) === range(0, \count($value) - 1);
+    }
+
+    /**
+     * Throws InvalidArgumentException unless the encrypted flag, the encryption block and the part names agree.
+     */
+    private static function checkEncryption(array $data): void
+    {
+        $encrypted = $data['encrypted'] ?? false;
+        if (!\is_bool($encrypted) || $encrypted !== \array_key_exists('encryption', $data)) {
+            throw new InvalidArgumentException('The backup manifest is damaged.');
+        }
+
+        if ($encrypted) {
+            KeyParams::fromArray(\is_array($data['encryption']) ? $data['encryption'] : []);
+        }
+
+        foreach ($data['parts'] as $part) {
+            if (BackupPaths::isEncryptedPart($part['file']) !== $encrypted) {
+                throw new InvalidArgumentException('The backup manifest is damaged.');
+            }
+        }
     }
 
     /**
