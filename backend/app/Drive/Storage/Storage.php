@@ -55,9 +55,14 @@ interface Storage
     public function delete(string $path): void;
 
     /**
-     * Deletes a folder and everything inside it.
+     * Deletes a folder and everything inside it, for good.
      */
     public function deleteFolder(string $path): void;
+
+    /**
+     * Moves a file or folder to the service's trash; a service without a trash deletes it for good.
+     */
+    public function trash(string $path): void;
 
     /**
      * Moves or renames a file or folder.
@@ -70,9 +75,9 @@ interface Storage
     public function copy(string $from, string $to): StorageItem;
 
     /**
-     * Starts an upload in parts.
+     * Starts an upload in parts of a file of $size bytes (cloud services need the size; S3 ignores it).
      */
-    public function startUpload(string $path): UploadSession;
+    public function startUpload(string $path, int $size = 0): UploadSession;
 
     /**
      * Uploads the next part and returns the updated session.

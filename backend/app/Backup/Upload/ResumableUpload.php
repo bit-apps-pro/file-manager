@@ -41,12 +41,13 @@ final class ResumableUpload
     public static function start(Storage $storage, string $localFile, string $remotePath): self
     {
         clearstatcache(true, $localFile);
+        $size = (int) filesize($localFile);
 
         return new self($storage, [
             'file'     => $localFile,
-            'size'     => (int) filesize($localFile),
+            'size'     => $size,
             'mtime'    => (int) filemtime($localFile),
-            'session'  => $storage->startUpload($remotePath)->toArray(),
+            'session'  => $storage->startUpload($remotePath, $size)->toArray(),
             'hash'     => HashState::export(hash_init(self::HASH_ALGORITHM)),
             'finished' => false,
             'sha256'   => '',

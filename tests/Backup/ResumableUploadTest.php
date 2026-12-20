@@ -52,6 +52,7 @@ class ResumableUploadTest extends TestCase
         $this->assertSame(['AAAA', 'BBBB', 'CC'], $this->storage->partsSent);
         $this->assertSame(1, $this->storage->callCount('finishUpload'));
         $this->assertSame('AAAABBBBCC', $this->storage->items['b/part.zip']);
+        $this->assertSame([10], $this->storage->startedSizes);
     }
 
     public function testResumesFromSavedStateWithoutResending(): void

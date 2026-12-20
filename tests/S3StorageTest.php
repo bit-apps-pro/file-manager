@@ -260,6 +260,29 @@ class S3StorageTest extends TestCase
         $this->assertStringContainsString('<Key>docs/img/b.png</Key>', $body);
     }
 
+    public function testTrashOfAFileDeletesTheObject(): void
+    {
+        $this->http->queue(new HttpResponse(200, ['Content-Length' => '5'], ''));
+        $this->http->queue(new HttpResponse(204, [], ''));
+
+        $this->storage()->trash('docs/a.txt');
+
+        $this->assertSame('DELETE', $this->http->sent()[1]->method());
+        $this->assertStringEndsWith('/docs/a.txt', (string) parse_url($this->http->sent()[1]->url(), PHP_URL_PATH));
+    }
+
+    public function testTrashOfAFolderDeletesEveryKeyUnderIt(): void
+    {
+        $this->http->queue(new HttpResponse(404, [], ''));
+        $this->http->queue(self::listing(['docs/a.txt' => 1]));
+        $this->http->queue(self::listing(['docs/' => 0, 'docs/a.txt' => 1]));
+        $this->http->queue(new HttpResponse(200, [], '<DeleteResult/>'));
+
+        $this->storage()->trash('docs');
+
+        $this->assertStringContainsString('<Key>docs/a.txt</Key>', $this->http->sent()[3]->body());
+    }
+
     public function testDriveRootCannotBeDeleted(): void
     {
         $this->expectException(InvalidArgumentException::class);

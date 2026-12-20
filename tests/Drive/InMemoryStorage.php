@@ -55,6 +55,16 @@ final class InMemoryStorage implements Storage
     public int $statSizeShift = 0;
 
     /**
+     * @var string[] paths listed as locked (no read, no write)
+     */
+    public array $locked = [];
+
+    /**
+     * @var int[] the sizes startUpload() was given
+     */
+    public array $startedSizes = [];
+
+    /**
      * @var array<string, string> upload id => bytes received so far
      */
     private array $uploads = [];
@@ -190,6 +200,19 @@ final class InMemoryStorage implements Storage
     }
 
     /**
+     * Moves a file or folder to the trash, which here removes it.
+     */
+    public function trash(string $path): void
+    {
+        $this->count('trash');
+        foreach (array_keys($this->items) as $key) {
+            if ($key === $path || strpos($key, $path . '/') === 0) {
+                unset($this->items[$key]);
+            }
+        }
+    }
+
+    /**
      * Moves a file or folder.
      */
     public function move(string $from, string $to): StorageItem
@@ -215,9 +238,10 @@ final class InMemoryStorage implements Storage
     /**
      * Starts an upload in parts kept in memory.
      */
-    public function startUpload(string $path): UploadSession
+    public function startUpload(string $path, int $size = 0): UploadSession
     {
         $this->count('startUpload');
+        $this->startedSizes[] = $size;
         if ($this->startUploadError !== null) {
             throw $this->startUploadError;
         }
@@ -225,7 +249,7 @@ final class InMemoryStorage implements Storage
         $id                 = 'mem-' . \count($this->uploads);
         $this->uploads[$id] = '';
 
-        return new UploadSession($path, $id, $this->uploadPartSize);
+        return new UploadSession($path, $id, $this->uploadPartSize, [], 0, $size);
     }
 
     /**
@@ -311,7 +335,7 @@ final class InMemoryStorage implements Storage
     {
         $content = $this->items[$path];
 
-        return new StorageItem($path, $content === null, $content === null ? 0 : \strlen($content), 1797760800);
+        return new StorageItem($path, $content === null, $content === null ? 0 : \strlen($content), 1797760800, '', \in_array($path, $this->locked, true));
     }
 
     private function parent(string $path): string

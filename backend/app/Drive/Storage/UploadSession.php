@@ -22,11 +22,14 @@ final class UploadSession
 
     private int $sent;
 
+    private int $total;
+
     /**
-     * Keeps the upload state.
+     * Keeps the upload state; $total is the file size in bytes (0 when the storage does not need it).
      */
-    public function __construct(string $path, string $uploadId, int $partSize, array $parts = [], int $sent = 0)
+    public function __construct(string $path, string $uploadId, int $partSize, array $parts = [], int $sent = 0, int $total = 0)
     {
+        $this->total    = $total;
         $this->path     = $path;
         $this->uploadId = $uploadId;
         $this->partSize = $partSize;
@@ -44,7 +47,7 @@ final class UploadSession
             $parts[(int) $number] = (string) $etag;
         }
 
-        return new self((string) $data['path'], (string) $data['uploadId'], (int) $data['partSize'], $parts, (int) ($data['sent'] ?? 0));
+        return new self((string) $data['path'], (string) $data['uploadId'], (int) $data['partSize'], $parts, (int) ($data['sent'] ?? 0), (int) ($data['total'] ?? 0));
     }
 
     /**
@@ -52,7 +55,7 @@ final class UploadSession
      */
     public function toArray(): array
     {
-        return ['path' => $this->path, 'uploadId' => $this->uploadId, 'partSize' => $this->partSize, 'parts' => $this->parts, 'sent' => $this->sent];
+        return ['path' => $this->path, 'uploadId' => $this->uploadId, 'partSize' => $this->partSize, 'parts' => $this->parts, 'sent' => $this->sent, 'total' => $this->total];
     }
 
     /**
@@ -107,6 +110,14 @@ final class UploadSession
     public function sent(): int
     {
         return $this->sent;
+    }
+
+    /**
+     * Returns the file size in bytes, or 0 when the storage does not need it.
+     */
+    public function total(): int
+    {
+        return $this->total;
     }
 
     /**

@@ -396,23 +396,23 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
     }
 
     /**
-     * Deletes a file.
+     * Moves a file to the drive's trash (a drive without a trash deletes it for good).
      *
      * @param mixed $path
      */
     protected function _unlink($path)
     {
-        return $this->changed($this->_dirname($path), fn () => $this->storage->delete(self::storagePath($path)));
+        return $this->changed($this->_dirname($path), fn () => $this->storage->trash(self::storagePath($path)));
     }
 
     /**
-     * Deletes a folder and its content.
+     * Moves a folder and its content to the drive's trash (a drive without a trash deletes it for good).
      *
      * @param mixed $path
      */
     protected function _rmdir($path)
     {
-        return $this->changed($this->_dirname($path), fn () => $this->storage->deleteFolder(self::storagePath($path)));
+        return $this->changed($this->_dirname($path), fn () => $this->storage->trash(self::storagePath($path)));
     }
 
     /**
@@ -630,11 +630,13 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
             return ['mime' => self::DIRECTORY_MIME, 'ts' => $item->modified(), 'size' => 0];
         }
 
-        return [
+        $stat = [
             'mime' => $item->mime() !== '' ? $item->mime() : $this->mimetype($item->name(), true),
             'ts'   => $item->modified(),
             'size' => $item->size(),
         ];
+
+        return $item->locked() ? $stat + ['read' => false, 'write' => false] : $stat;
     }
 
     /**

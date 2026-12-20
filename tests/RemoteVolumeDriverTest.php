@@ -12,6 +12,7 @@ use BitApps\FM\Tests\Drive\InMemoryStorage;
 use elFinder;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
+use WP_Mock;
 
 require_once __DIR__ . '/Drive/InMemoryStorage.php';
 
@@ -87,6 +88,26 @@ class RemoteVolumeDriverTest extends TestCase
 
         $this->finder->exec('rm', ['targets' => [$renamed['added'][0]['hash'], $dir['added'][0]['hash']]]);
         $this->assertArrayNotHasKey('new', $this->storage->items);
+    }
+
+    public function testDeleteGoesToTrash(): void
+    {
+        $this->finder->exec('rm', ['targets' => [$this->volume()->getHash('/a.txt'), $this->volume()->getHash('/docs')]]);
+
+        $this->assertSame(3, $this->storage->callCount('trash'));
+        $this->assertSame(0, $this->storage->callCount('delete') + $this->storage->callCount('deleteFolder'));
+        $this->assertSame([], array_keys($this->storage->items));
+    }
+
+    public function testLockedItemCannotBeRead(): void
+    {
+        $this->storage->locked = ['a.txt'];
+
+        $files = array_column($this->finder->exec('open', ['target' => '', 'init' => 1])['files'], null, 'name');
+
+        $this->assertSame(0, $files['a.txt']['read']);
+        $this->assertSame(0, $files['a.txt']['write']);
+        $this->assertSame(1, $files['docs']['read']);
     }
 
     public function testUploadSavesThroughStorageAndLeavesNoTempFile(): void
@@ -220,17 +241,17 @@ class RemoteVolumeDriverTest extends TestCase
         $this->assertFileExists($new);
         $this->assertFileExists($this->tempDir . '/.htaccess');
         $this->assertStringContainsString('Require all denied', (string) file_get_contents($this->tempDir . '/.htaccess'));
-        $this->assertSame('0700', substr(sprintf('%o', fileperms($this->tempDir)), -4));
+        $this->assertSame('0700', substr(\sprintf('%o', fileperms($this->tempDir)), -4));
     }
 
     public function testSweepRunsOnTheDailyCleanupHook(): void
     {
-        \WP_Mock::setUp();
-        \WP_Mock::expectActionAdded(ZipJobCleanupSchedule::CRON_HOOK, [DriveTempFolder::class, 'sweepSite']);
+        WP_Mock::setUp();
+        WP_Mock::expectActionAdded(ZipJobCleanupSchedule::CRON_HOOK, [DriveTempFolder::class, 'sweepSite']);
 
         DriveTempFolder::registerSweep();
 
-        \WP_Mock::tearDown();
+        WP_Mock::tearDown();
         $this->addToAssertionCount(1);
     }
 

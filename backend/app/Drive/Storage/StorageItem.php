@@ -19,11 +19,14 @@ final class StorageItem
 
     private string $mime;
 
+    private bool $locked;
+
     /**
-     * Keeps the item values; $modified is a Unix time.
+     * Keeps the item values; $modified is a Unix time; a locked item cannot be read or written (such as a Google Doc).
      */
-    public function __construct(string $path, bool $isFolder, int $size = 0, int $modified = 0, string $mime = '')
+    public function __construct(string $path, bool $isFolder, int $size = 0, int $modified = 0, string $mime = '', bool $locked = false)
     {
+        $this->locked   = $locked;
         $this->path     = $path;
         $this->isFolder = $isFolder;
         $this->size     = $size;
@@ -79,5 +82,13 @@ final class StorageItem
     public function mime(): string
     {
         return $this->mime;
+    }
+
+    /**
+     * Tells whether the item can be neither read nor written.
+     */
+    public function locked(): bool
+    {
+        return $this->locked;
     }
 }

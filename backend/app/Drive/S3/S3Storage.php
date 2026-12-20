@@ -174,6 +174,21 @@ final class S3Storage implements Storage
     }
 
     /**
+     * Deletes a file or folder for good; S3 has no trash.
+     */
+    public function trash(string $path): void
+    {
+        $item = $this->stat($path);
+        if ($item !== null && $item->isFolder()) {
+            $this->deleteFolder($path);
+
+            return;
+        }
+
+        $this->delete($path);
+    }
+
+    /**
      * Deletes every object under the folder, the marker included; the drive root cannot be deleted.
      */
     public function deleteFolder(string $path): void
@@ -234,9 +249,9 @@ final class S3Storage implements Storage
     }
 
     /**
-     * Starts an upload in parts.
+     * Starts an upload in parts; S3 does not need the size.
      */
-    public function startUpload(string $path): UploadSession
+    public function startUpload(string $path, int $size = 0): UploadSession
     {
         return new UploadSession($path, $this->client->createMultipartUpload($this->key($path)), $this->partSize);
     }
