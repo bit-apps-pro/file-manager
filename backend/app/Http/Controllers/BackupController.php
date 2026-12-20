@@ -12,6 +12,8 @@ use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\BackupPaths;
 use BitApps\FM\Backup\BackupSettings;
 use BitApps\FM\Backup\BackupSummary;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
+use BitApps\FM\Backup\Encryption\EncryptionSettings;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobs;
@@ -42,15 +44,18 @@ final class BackupController
 
     private BackupSettings $settings;
 
+    private ?BackupPassphrase $passphrase;
+
     /**
-     * Uses the given services; the site's jobs, drives and runner are built on first use, so each route builds only what it needs.
+     * Uses the given services; the site's jobs, drives, runner and passphrase are built on first use, so each route builds only what it needs.
      */
-    public function __construct(?BackupJobs $jobs = null, ?BackupDrives $drives = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null)
+    public function __construct(?BackupJobs $jobs = null, ?BackupDrives $drives = null, ?BackupBackgroundRunner $background = null, ?BackupSettings $settings = null, ?BackupPassphrase $passphrase = null)
     {
         $this->jobs       = $jobs;
         $this->drives     = $drives;
         $this->background = $background;
         $this->settings   = $settings ?? new BackupSettings();
+        $this->passphrase = $passphrase;
     }
 
     /**
@@ -60,20 +65,25 @@ final class BackupController
     {
         return BackupResponse::of(fn (): array => [
             'drives'   => array_map(static fn (DriveRecord $drive): array => ['id' => $drive->id(), 'name' => $drive->name(), 'status' => $drive->status()], $this->drives()->all()),
-            'settings' => $this->settings->get(),
+            'settings' => $this->encryptionSettings()->view(),
             'job'      => self::jobView($this->jobs()->status()),
         ]);
     }
 
     /**
-     * Saves the part size and skip patterns.
+     * Saves the part size, skip patterns, encryption and a passphrase change; the passphrase is used exactly as typed.
      */
     public function settings(BackupSettingsRequest $request)
     {
-        return BackupResponse::of(fn (): array => $this->settings->save([
-            'partSizeMb'   => $request->input('partSizeMb'),
-            'skipPatterns' => (array) $request->input('skipPatterns', []),
-        ]));
+        return BackupResponse::of(fn (): array => $this->encryptionSettings()->save(
+            [
+                'partSizeMb'   => $request->input('partSizeMb'),
+                'skipPatterns' => (array) $request->input('skipPatterns', []),
+                'encrypt'      => $request->input('encrypt', false),
+            ],
+            (string) ($request->input('passphrase') ?? ''),
+            filter_var($request->input('removePassphrase', false), FILTER_VALIDATE_BOOLEAN)
+        ));
     }
 
     /**
@@ -200,5 +210,13 @@ final class BackupController
     private function background(): BackupBackgroundRunner
     {
         return $this->background ??= new BackupBackgroundRunner();
+    }
+
+    /**
+     * Returns the settings with the site's passphrase.
+     */
+    private function encryptionSettings(): EncryptionSettings
+    {
+        return new EncryptionSettings($this->settings, $this->passphrase ??= BackupPassphrase::forSite());
     }
 }

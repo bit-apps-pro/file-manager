@@ -1,7 +1,15 @@
-import { type BackupState } from '@pages/Backups/BackupTypes'
+import { type BackupSettingsValue, type BackupState } from '@pages/Backups/BackupTypes'
 
 import { BACKUP_STATE_KEY } from './backupKeys'
 import useJobStateQuery from './useJobStateQuery'
+
+const LOADING_SETTINGS: BackupSettingsValue = {
+  partSizeMb: 500,
+  skipPatterns: [],
+  encrypt: false,
+  passphraseStatus: 'none',
+  encryptionAvailable: true
+}
 
 /** Loads the drives, the backup settings and the current job; polls every 10 s while a job runs in a hidden tab. */
 export default function useBackupState() {
@@ -14,7 +22,7 @@ export default function useBackupState() {
     isLoading,
     visible,
     drives: state?.drives ?? [],
-    settings: state?.settings ?? { partSizeMb: 500, skipPatterns: [] },
+    settings: state?.settings ?? LOADING_SETTINGS,
     job: state?.job ?? null,
     loginLost
   }

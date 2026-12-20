@@ -3,10 +3,16 @@ import { resolveNotification } from '@common/notificationInstance'
 import { type BackupSummary } from '@pages/Backups/BackupTypes'
 import useBackupList from '@pages/Backups/data/useBackupList'
 import useDeleteBackup from '@pages/Backups/data/useDeleteBackup'
-import { Alert, Button, Dropdown, Popconfirm, Space, Table, Tag } from 'antd'
+import { Alert, Button, Dropdown, Popconfirm, Space, Table, Tag, Typography } from 'antd'
 import { type ColumnsType } from 'antd/es/table'
 
-import { backupFileUrl, contentsLabel, formatSize, inDownloadOrder } from './backupFormat'
+import {
+  backupFileUrl,
+  contentsLabel,
+  decryptToolUrl,
+  formatSize,
+  inDownloadOrder
+} from './backupFormat'
 import { openDownload, pause } from './browserDownload'
 
 /** Opens every file of a backup one after the other, with a pause between them, the manifest last. */
@@ -17,6 +23,18 @@ function downloadAll(driveId: number, backup: BackupSummary): Promise<void> {
         .then(() => (index > 0 ? pause() : undefined))
         .then(() => openDownload(backupFileUrl(driveId, backup.id, file.name))),
     Promise.resolve()
+  )
+}
+
+/** Offers the command-line tool that opens encrypted backups without this plugin. */
+function DecryptToolNote() {
+  return (
+    <Typography.Paragraph type="secondary">
+      {__(
+        'Encrypted backups can be opened without this plugin with the decrypt tool (needs PHP with sodium).'
+      )}{' '}
+      <Typography.Link href={decryptToolUrl()}>{__('Decrypt tool')}</Typography.Link>
+    </Typography.Paragraph>
   )
 }
 
@@ -60,12 +78,16 @@ export default function BackupList({ driveId, busy, onRestore }: BackupListProps
       title: __('Status'),
       dataIndex: 'status',
       key: 'status',
-      render: (status: BackupSummary['status']) =>
-        status === 'complete' ? (
-          <Tag color="green">{__('Complete')}</Tag>
-        ) : (
-          <Tag color="orange">{__('Incomplete')}</Tag>
-        )
+      render: (status: BackupSummary['status'], backup) => (
+        <>
+          {status === 'complete' ? (
+            <Tag color="green">{__('Complete')}</Tag>
+          ) : (
+            <Tag color="orange">{__('Incomplete')}</Tag>
+          )}
+          {backup.encrypted && <Tag color="blue">{__('Encrypted')}</Tag>}
+        </>
+      )
     },
     {
       title: __('Actions'),
@@ -111,6 +133,7 @@ export default function BackupList({ driveId, busy, onRestore }: BackupListProps
   return (
     <>
       {error !== undefined && <Alert type="error" showIcon title={error} style={{ marginBottom: 16 }} />}
+      {backups.some(backup => backup.encrypted) && <DecryptToolNote />}
       <Table rowKey="id" loading={isLoading} dataSource={backups} columns={columns} pagination={false} />
     </>
   )

@@ -20,9 +20,23 @@ export interface BackupDrive {
   status: string
 }
 
+export type PassphraseStatus = 'none' | 'set' | 'unreadable'
+
 export interface BackupSettingsValue {
   partSizeMb: number
   skipPatterns: string[]
+  encrypt: boolean
+  passphraseStatus: PassphraseStatus
+  encryptionAvailable: boolean
+}
+
+/** What the settings form sends: a passphrase only when a new one was typed, exactly as typed. */
+export interface BackupSettingsPayload {
+  partSizeMb: number
+  skipPatterns: string[]
+  encrypt: boolean
+  passphrase?: string
+  removePassphrase?: boolean
 }
 
 export interface BackupState {
@@ -45,6 +59,7 @@ export interface BackupSummary {
   warningCount: number
   files: BackupFile[]
   format: number | null
+  encrypted: boolean
 }
 
 export interface BackupStartPayload {
@@ -106,6 +121,8 @@ export interface RestorePreview {
   }
   signed: boolean
   sameSite: boolean
+  encrypted: boolean
+  passphraseFits: boolean | null
   contents: Record<string, boolean>
   defaults: { database: boolean; sources: string[]; safetyBackup: boolean; trustUnsigned: boolean }
   needsBytes: number

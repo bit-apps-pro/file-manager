@@ -48,10 +48,22 @@ final class BackupSettings
      */
     public function save(array $input): array
     {
-        $settings = self::clean($input);
+        $settings = $this->validated($input);
         update_option(self::OPTION, $settings, false);
 
         return $settings;
+    }
+
+    /**
+     * Returns the clean values without saving them.
+     *
+     * @throws InvalidArgumentException with a message for the admin
+     *
+     * @return array{partSizeMb: int, skipPatterns: string[], encrypt: bool}
+     */
+    public function validated(array $input): array
+    {
+        return self::clean($input);
     }
 
     /**

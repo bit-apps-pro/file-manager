@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { type BackupSummary } from '../BackupTypes'
 import BackupList from './BackupList'
@@ -31,8 +31,22 @@ const COMPLETE: BackupSummary = {
     { name: 'database-001.zip', size: 1024 },
     { name: 'uploads-001.zip', size: 2048 }
   ],
-  format: 1
+  format: 1,
+  encrypted: false
 }
+
+const ENCRYPTED: BackupSummary = {
+  ...COMPLETE,
+  id: '20261221-090000-0e0e0e',
+  files: [
+    { name: 'manifest.json', size: 900 },
+    { name: 'database-001.zip.enc', size: 1100 }
+  ],
+  format: 2,
+  encrypted: true
+}
+
+let listed: BackupSummary[] = []
 
 const INCOMPLETE: BackupSummary = {
   ...COMPLETE,
@@ -44,7 +58,7 @@ const INCOMPLETE: BackupSummary = {
 }
 
 vi.mock('@pages/Backups/data/useBackupList', () => ({
-  default: () => ({ backups: [COMPLETE, INCOMPLETE], isLoading: false })
+  default: () => ({ backups: listed, isLoading: false })
 }))
 vi.mock('@pages/Backups/data/useDeleteBackup', () => ({
   default: () => ({ deleteBackup, isDeleting: false })
@@ -54,6 +68,10 @@ const rowOf = (backupId: string) =>
   screen.getAllByRole('row').find(row => row.getAttribute('data-row-key') === backupId) as HTMLElement
 
 describe('BackupList', () => {
+  beforeEach(() => {
+    listed = [COMPLETE, INCOMPLETE]
+  })
+
   afterEach(() => {
     cleanup()
     deleteBackup.mockClear()
@@ -65,6 +83,25 @@ describe('BackupList', () => {
 
     expect(within(rowOf(INCOMPLETE.id)).getByText('Incomplete')).toBeTruthy()
     expect(within(rowOf(COMPLETE.id)).queryByText('Incomplete')).toBeNull()
+  })
+
+  it('marks encrypted backups and links the decrypt tool', () => {
+    render(<BackupList driveId={1} busy={false} onRestore={vi.fn()} />)
+    expect(screen.queryByText('Encrypted')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Decrypt tool' })).toBeNull()
+    cleanup()
+
+    listed = [ENCRYPTED, COMPLETE]
+    render(<BackupList driveId={1} busy={false} onRestore={vi.fn()} />)
+
+    expect(within(rowOf(ENCRYPTED.id)).getByText('Encrypted')).toBeTruthy()
+    expect(within(rowOf(COMPLETE.id)).queryByText('Encrypted')).toBeNull()
+    const link = new URL(
+      screen.getByRole('link', { name: 'Decrypt tool' }).getAttribute('href') ?? '',
+      'https://example.com'
+    )
+    expect(link.searchParams.get('action')).toBe('bitapps_fm_backups/decrypt-tool')
+    expect(link.searchParams.has('nonce')).toBe(true)
   })
 
   it('delete asks first', async () => {

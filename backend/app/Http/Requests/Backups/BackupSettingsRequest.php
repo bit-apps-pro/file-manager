@@ -7,7 +7,7 @@ if (! \defined('ABSPATH')) {
 }
 
 /**
- * A request to save the backup settings: part size and skip patterns.
+ * A request to save the backup settings: part size, skip patterns, encryption and a passphrase change.
  */
 class BackupSettingsRequest extends BackupRequest
 {
@@ -17,8 +17,11 @@ class BackupSettingsRequest extends BackupRequest
     public function rules()
     {
         return [
-            'partSizeMb'   => ['required', 'integer'],
-            'skipPatterns' => ['nullable', 'array'],
+            'partSizeMb'       => ['required', 'integer'],
+            'skipPatterns'     => ['nullable', 'array'],
+            'encrypt'          => ['nullable', 'boolean'],
+            'passphrase'       => ['nullable', 'string', 'max:4096'],
+            'removePassphrase' => ['nullable', 'boolean'],
         ];
     }
 }

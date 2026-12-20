@@ -7,6 +7,8 @@ namespace BitApps\FM\Tests\Backup;
 use BitApps\FM\Backup\BackupCatalog;
 use BitApps\FM\Backup\BackupDrives;
 use BitApps\FM\Backup\BackupSettings;
+use BitApps\FM\Backup\Encryption\BackupEncryption;
+use BitApps\FM\Backup\Encryption\BackupPassphrase;
 use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
@@ -119,7 +121,7 @@ final class BackupRoutesTest extends TestCase
         $this->assertSame(200, Response::getHttpStatusCode());
         $this->assertSame([
             'drives'   => [['id' => $this->driveId, 'name' => 'Backups', 'status' => 'connected']],
-            'settings' => ['partSizeMb' => 500, 'skipPatterns' => [], 'encrypt' => false],
+            'settings' => ['partSizeMb' => 500, 'skipPatterns' => [], 'encrypt' => false, 'passphraseStatus' => 'none', 'encryptionAvailable' => true],
             'job'      => null,
         ], Response::getData());
     }
@@ -168,11 +170,74 @@ final class BackupRoutesTest extends TestCase
     public function testSettingsAreSavedAndBadOnesAre422(): void
     {
         $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'skipPatterns' => ['*.log']]));
-        $this->assertSame(['partSizeMb' => 200, 'skipPatterns' => ['*.log'], 'encrypt' => false], Response::getData());
+        $this->assertSame(['partSizeMb' => 200, 'skipPatterns' => ['*.log'], 'encrypt' => false, 'passphraseStatus' => 'none', 'encryptionAvailable' => true], Response::getData());
         $this->assertSame(['partSizeMb' => 200, 'skipPatterns' => ['*.log'], 'encrypt' => false], $this->options[BackupSettings::OPTION]);
 
         $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 5]));
         $this->assertSame(422, Response::getHttpStatusCode());
+    }
+
+    public function testSettingsRefuseEncryptWithoutPassphrase(): void
+    {
+        $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'encrypt' => true]));
+
+        $this->assertSame(422, Response::getHttpStatusCode());
+        $this->assertSame(BackupEncryption::NOT_SET, Response::getMessage());
+        $this->assertArrayNotHasKey(BackupSettings::OPTION, $this->options);
+    }
+
+    public function testShortPassphraseIsRefusedAndNothingIsSaved(): void
+    {
+        $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'encrypt' => true, 'passphrase' => 'too short']));
+
+        $this->assertSame(422, Response::getHttpStatusCode());
+        $this->assertSame(BackupEncryption::TOO_SHORT, Response::getMessage());
+        $this->assertArrayNotHasKey(BackupSettings::OPTION, $this->options);
+        $this->assertArrayNotHasKey(BackupPassphrase::OPTION, $this->options);
+    }
+
+    public function testSettingsSaveThePassphraseSealedAndNeverEchoIt(): void
+    {
+        $passphrase = '  a long passphrase 1 ';
+
+        $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'encrypt' => true, 'passphrase' => $passphrase]));
+
+        $this->assertSame(200, Response::getHttpStatusCode());
+        $this->assertSame([true, 'set'], [Response::getData()['encrypt'], Response::getData()['passphraseStatus']]);
+        $this->assertStringNotContainsString(trim($passphrase), (string) json_encode(Response::getData()));
+        $this->assertStringNotContainsString(trim($passphrase), (string) $this->options[BackupPassphrase::OPTION]);
+        $this->assertSame($passphrase, $this->sitePassphrase()->read());
+    }
+
+    public function testEmptyPassphraseKeepsTheSavedOne(): void
+    {
+        $this->sitePassphrase()->set('the saved passphrase');
+
+        $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'encrypt' => true, 'passphrase' => '']));
+
+        $this->assertSame(200, Response::getHttpStatusCode());
+        $this->assertSame('the saved passphrase', $this->sitePassphrase()->read());
+    }
+
+    public function testRemovePassphraseTurnsEncryptionOff(): void
+    {
+        $this->sitePassphrase()->set('the saved passphrase');
+
+        $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'encrypt' => true, 'removePassphrase' => true]));
+
+        $this->assertSame(200, Response::getHttpStatusCode());
+        $this->assertSame([false, 'none'], [Response::getData()['encrypt'], Response::getData()['passphraseStatus']]);
+        $this->assertArrayNotHasKey(BackupPassphrase::OPTION, $this->options);
+    }
+
+    public function testGetShowsPassphraseStatusOnly(): void
+    {
+        $this->sitePassphrase()->set('the saved passphrase');
+
+        $this->controller()->get(self::request(BackupRequest::class, []));
+
+        $this->assertSame(['set', true], [Response::getData()['settings']['passphraseStatus'], Response::getData()['settings']['encryptionAvailable']]);
+        $this->assertStringNotContainsString('the saved passphrase', (string) json_encode(Response::getData()));
     }
 
     public function testListAndDelete(): void
@@ -304,7 +369,7 @@ final class BackupRoutesTest extends TestCase
      */
     private function controller(): BackupController
     {
-        return new BackupController($this->jobs(), new BackupDrives($this->drives, $this->catalogFor ?? fn (DriveRecord $drive): BackupCatalog => $this->catalog()), new BackupBackgroundRunner(fn () => $this->jobs()), new BackupSettings());
+        return new BackupController($this->jobs(), new BackupDrives($this->drives, $this->catalogFor ?? fn (DriveRecord $drive): BackupCatalog => $this->catalog()), new BackupBackgroundRunner(fn () => $this->jobs()), new BackupSettings(), $this->sitePassphrase());
     }
 
     /**

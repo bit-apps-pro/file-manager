@@ -63,15 +63,23 @@ export function inDownloadOrder(files: BackupFile[]): BackupFile[] {
   ]
 }
 
-/** Builds the admin-ajax URL that sends one backup file. */
-export function backupFileUrl(driveId: number, backupId: string, file: string): string {
+/** Builds an admin-ajax URL for a backup download route, with the nonce and these query fields. */
+function adminDownloadUrl(route: string, fields: Record<string, string> = {}): string {
   const params = new URLSearchParams({
-    action: `${config.ROUTE_PREFIX}backups/download`,
+    action: `${config.ROUTE_PREFIX}${route}`,
     nonce: config.NONCE,
-    driveId: String(driveId),
-    backupId,
-    file
+    ...fields
   })
 
   return `${config.AJAX_URL.replace(/^https?:/, window.location.protocol)}?${params.toString()}`
+}
+
+/** Builds the admin-ajax URL that sends one backup file. */
+export function backupFileUrl(driveId: number, backupId: string, file: string): string {
+  return adminDownloadUrl('backups/download', { driveId: String(driveId), backupId, file })
+}
+
+/** Builds the admin-ajax URL that sends the command-line decrypt tool. */
+export function decryptToolUrl(): string {
+  return adminDownloadUrl('backups/decrypt-tool')
 }

@@ -63,7 +63,13 @@ describe('BackupProgress', () => {
       if (action === 'backups/get') {
         return success({
           drives: [],
-          settings: { partSizeMb: 500, skipPatterns: [] },
+          settings: {
+            partSizeMb: 500,
+            skipPatterns: [],
+            encrypt: false,
+            passphraseStatus: 'none',
+            encryptionAvailable: true
+          },
           job: job('running', 10, 'database')
         })
       }

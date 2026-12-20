@@ -34,6 +34,8 @@ const preview = (changes: Partial<RestorePreview> = {}): RestorePreview => ({
   },
   signed: true,
   sameSite: true,
+  encrypted: false,
+  passphraseFits: null,
   contents: { database: true, files: true },
   defaults: { database: true, sources: ['wp-content'], safetyBackup: true, trustUnsigned: false },
   needsBytes: 1024,
@@ -43,6 +45,10 @@ const preview = (changes: Partial<RestorePreview> = {}): RestorePreview => ({
 })
 
 const success = <T,>(data: T) => ({ code: 'SUCCESS', status: 'success', data, message: undefined })
+
+const failure = (message: string) => ({ code: 'ERROR', status: 'error', data: [], message })
+
+const WRONG = 'The passphrase is wrong.'
 
 const wrapper = ({ children }: { children: ReactNode }) => (
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -149,6 +155,64 @@ describe('RestoreDialog', () => {
     await waitFor(() => expect(calls('restore/request/approve')).toHaveLength(1))
     expect(calls('restore/request/approve')[0][0].data).toEqual({ driveId: 1, backupId: ID })
     expect(calls('restore/start')).toHaveLength(0)
+  })
+
+  it('asks for the passphrase when the saved one does not fit', async () => {
+    answer = preview({ encrypted: true, passphraseFits: false })
+
+    render(<RestoreDialog target={target()} onClose={vi.fn()} />, { wrapper })
+
+    const field = await screen.findByLabelText('Passphrase')
+    expect(restoreButton().disabled).toBe(true)
+    fireEvent.change(field, { target: { value: '  my pass phrase  ' } })
+    expect(restoreButton().disabled).toBe(false)
+    fireEvent.click(restoreButton())
+
+    await waitFor(() => expect(calls('restore/start')).toHaveLength(1))
+    expect(calls('restore/start')[0][0].data.passphrase).toBe('  my pass phrase  ')
+  })
+
+  it('shows a wrong passphrase under the field and keeps the dialog open', async () => {
+    answer = preview({ encrypted: true, passphraseFits: false })
+    const onClose = vi.fn()
+    request.mockImplementation(async ({ action }: { action: string }) =>
+      action === 'restore/preview' ? success(answer) : failure(WRONG)
+    )
+
+    render(<RestoreDialog target={target()} onClose={onClose} />, { wrapper })
+
+    fireEvent.change(await screen.findByLabelText('Passphrase'), { target: { value: 'not it at all' } })
+    fireEvent.click(restoreButton())
+
+    expect(await screen.findByText(WRONG)).toBeTruthy()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('sends no passphrase field when the saved one fits', async () => {
+    answer = preview({ encrypted: true, passphraseFits: true })
+
+    render(<RestoreDialog target={target()} onClose={vi.fn()} />, { wrapper })
+
+    await screen.findByRole('checkbox', { name: 'Database' })
+    expect(screen.queryByLabelText('Passphrase')).toBeNull()
+    fireEvent.click(restoreButton())
+
+    await waitFor(() => expect(calls('restore/start')).toHaveLength(1))
+    expect(calls('restore/start')[0][0].data).not.toHaveProperty('passphrase')
+  })
+
+  it('a request for an encrypted backup whose passphrase does not fit cannot be approved', async () => {
+    answer = preview({ encrypted: true, passphraseFits: false })
+
+    render(<RestoreDialog target={target(true)} onClose={vi.fn()} />, { wrapper })
+
+    expect(
+      await screen.findByText(
+        'This backup needs its passphrase. Start the restore from the Backups screen.'
+      )
+    ).toBeTruthy()
+    expect(screen.queryByLabelText('Passphrase')).toBeNull()
+    expect(restoreButton().disabled).toBe(true)
   })
 
   it('an unsigned backup from a request cannot be approved', async () => {

@@ -19,7 +19,13 @@ vi.mock('@pages/Backups/data/useBackupState', () => ({
   default: () => ({
     isLoading: false,
     drives,
-    settings: { partSizeMb: 500, skipPatterns: [] },
+    settings: {
+      partSizeMb: 500,
+      skipPatterns: [],
+      encrypt: false,
+      passphraseStatus: 'none',
+      encryptionAvailable: true
+    },
     job: null,
     loginLost
   })
