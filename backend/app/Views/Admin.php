@@ -277,6 +277,27 @@ class Admin
     }
 
     /**
+     * Returns the Backups menu item for admins; empty on multisite, where backups are not offered.
+     */
+    private function backupMenus(): array
+    {
+        if (is_multisite()) {
+            return [];
+        }
+
+        return [
+            'Backups' => [
+                'parent'     => Config::SLUG,
+                'type'       => 'submenu',
+                'name'       => __('Backups', 'file-manager'),
+                'title'      => __('Backups - Back up the site to a drive | Bit File Manager', 'file-manager'),
+                'capability' => 'manage_options',
+                'slug'       => Config::SLUG . '#/backups',
+            ],
+        ];
+    }
+
+    /**
      * Provides menus for wordpress admin sidebar.
      * should return an array of menus with the following structure:
      * [
@@ -353,6 +374,7 @@ class Admin
                 'capability' => Hooks::applyFilter(DriveAccess::MANAGE_CAPABILITY, DriveAccess::MANAGE_DEFAULT),
                 'slug'       => Config::SLUG . '#/drives',
             ],
+        ] + $this->backupMenus() + [
             'Support' => [
                 'parent'     => Config::SLUG,
                 'type'       => 'submenu',

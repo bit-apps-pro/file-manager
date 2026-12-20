@@ -1,0 +1,98 @@
+/**
+ * @vitest-environment jsdom
+ */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { type BackupSummary } from '../BackupTypes'
+import BackupList from './BackupList'
+
+const deleteBackup = vi.fn(() => Promise.resolve({ code: 'SUCCESS', data: {} }))
+const openDownload = vi.fn()
+
+vi.mock('@config/serverVariables', () => ({
+  getServerVariable: (_key: string, fallback: unknown) => fallback,
+  getOptionVariable: (_key: string, fallback: unknown) => fallback
+}))
+vi.mock('./browserDownload', () => ({
+  openDownload: (url: string) => openDownload(url),
+  pause: () => Promise.resolve()
+}))
+
+const COMPLETE: BackupSummary = {
+  id: '20261220-153000-a1b2c3',
+  createdAt: '2026-12-20T15:30:00Z',
+  status: 'complete',
+  size: 3072,
+  contents: { database: true, files: true, core: false, wpConfig: false },
+  warningCount: 0,
+  files: [
+    { name: 'manifest.json', size: 900 },
+    { name: 'database-001.zip', size: 1024 },
+    { name: 'uploads-001.zip', size: 2048 }
+  ],
+  format: 1
+}
+
+const INCOMPLETE: BackupSummary = {
+  ...COMPLETE,
+  id: '20261219-100000-ffffff',
+  status: 'incomplete',
+  contents: null,
+  files: [{ name: 'database-001.zip', size: 10 }],
+  format: null
+}
+
+vi.mock('@pages/Backups/data/useBackupList', () => ({
+  default: () => ({ backups: [COMPLETE, INCOMPLETE], isLoading: false })
+}))
+vi.mock('@pages/Backups/data/useDeleteBackup', () => ({
+  default: () => ({ deleteBackup, isDeleting: false })
+}))
+
+const rowOf = (backupId: string) =>
+  screen.getAllByRole('row').find(row => row.getAttribute('data-row-key') === backupId) as HTMLElement
+
+describe('BackupList', () => {
+  afterEach(() => {
+    cleanup()
+    deleteBackup.mockClear()
+    openDownload.mockClear()
+  })
+
+  it('tags incomplete backups', () => {
+    render(<BackupList driveId={1} />)
+
+    expect(within(rowOf(INCOMPLETE.id)).getByText('Incomplete')).toBeTruthy()
+    expect(within(rowOf(COMPLETE.id)).queryByText('Incomplete')).toBeNull()
+  })
+
+  it('delete asks first', async () => {
+    render(<BackupList driveId={1} />)
+
+    fireEvent.click(within(rowOf(COMPLETE.id)).getByRole('button', { name: 'Delete' }))
+
+    expect(await screen.findByText('This deletes the backup from the drive for good.')).toBeTruthy()
+    expect(deleteBackup).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, delete' }))
+
+    await waitFor(() => expect(deleteBackup).toHaveBeenCalledWith({ driveId: 1, backupId: COMPLETE.id }))
+  })
+
+  it('download all opens every file once, the manifest last', async () => {
+    render(<BackupList driveId={1} />)
+
+    fireEvent.click(within(rowOf(COMPLETE.id)).getByRole('button', { name: 'Download all' }))
+
+    await waitFor(() => expect(openDownload).toHaveBeenCalledTimes(3))
+    const files = openDownload.mock.calls.map(([url]) =>
+      new URL(url, 'https://example.com').searchParams.get('file')
+    )
+    expect(files).toEqual(['database-001.zip', 'uploads-001.zip', 'manifest.json'])
+    const first = new URL(openDownload.mock.calls[0][0], 'https://example.com').searchParams
+    expect(first.get('action')).toBe('bitapps_fm_backups/download')
+    expect(first.get('driveId')).toBe('1')
+    expect(first.get('backupId')).toBe(COMPLETE.id)
+  })
+})
