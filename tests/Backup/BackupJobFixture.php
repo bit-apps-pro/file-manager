@@ -12,6 +12,7 @@ use BitApps\FM\Backup\Job\BackupJobs;
 use BitApps\FM\Backup\Job\BackupJobStore;
 use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Job\BackupSite;
+use BitApps\FM\Backup\Job\SitePause;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
@@ -123,6 +124,7 @@ trait BackupJobFixture
             new SiteSources($this->dir . '/site', $this->dir . '/site/wp-content', $this->dir . '/site/wp-content/uploads', null),
             'example.com',
             [],
+            new SitePause($this->dir . '/site', fn (): int => $this->now),
             ['siteUrl' => 'https://example.com', 'wordpress' => '7.2', 'php' => '8.4', 'plugin' => '7.1', 'tablePrefix' => 'wp_', 'dbCharset' => 'utf8mb4', 'dbCollate' => '']
         );
 

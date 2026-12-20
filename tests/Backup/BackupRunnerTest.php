@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Backup;
 
+use BitApps\FM\Backup\BackupOptions;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
@@ -173,9 +174,53 @@ final class BackupRunnerTest extends TestCase
         $this->assertSame(['Skipped (changed while reading): wp-content/plugins/a/a.php'], $manifest['warnings']);
     }
 
+    public function testPauseLastsOnlyForTheDatabasePhase(): void
+    {
+        $this->runner()->begin($this->pausingOptions());
+        $seen = [];
+
+        $this->runToEnd(0.0, function (BackupJobRecord $record) use (&$seen): void {
+            $seen[$record->phase()][] = file_exists($this->dir . '/site/.maintenance');
+        });
+
+        $this->assertContains(true, $seen[BackupJobRecord::DATABASE]);
+        $this->assertNotContains(true, array_merge($seen[BackupJobRecord::SCAN], $seen[BackupJobRecord::FILES], $seen[BackupJobRecord::DONE]));
+    }
+
+    public function testFailureEndsThePause(): void
+    {
+        $this->runner()->begin($this->pausingOptions());
+        $this->storage->uploadPartError = new RuntimeException('down');
+
+        $record = $this->runToEnd(0.0);
+
+        $this->assertSame(BackupJobRecord::FAILED, $record->status());
+        $this->assertFileDoesNotExist($this->dir . '/site/.maintenance');
+    }
+
+    public function testForeignMaintenanceIsAWarning(): void
+    {
+        file_put_contents($this->dir . '/site/.maintenance', '<?php $upgrading = 1;');
+        $id = $this->runner()->begin($this->pausingOptions())->id();
+
+        $this->runToEnd();
+
+        $this->assertFileExists($this->dir . '/site/.maintenance');
+        $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'))->toArray();
+        $this->assertSame(['The site was not paused: another maintenance is running.'], $manifest['warnings']);
+    }
+
     public function testRunWithoutAJobReturnsNull(): void
     {
         $this->assertNull($this->runner()->run(1.0));
+    }
+
+    /**
+     * Returns options for a full backup that pauses the site.
+     */
+    private function pausingOptions(): BackupOptions
+    {
+        return new BackupOptions($this->driveId, true, true, false, false, true, [], 1024);
     }
 
     /**

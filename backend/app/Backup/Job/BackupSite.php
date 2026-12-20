@@ -24,6 +24,8 @@ final class BackupSite
      */
     private array $alwaysSkipped;
 
+    private SitePause $pause;
+
     private array $facts;
 
     /**
@@ -32,11 +34,12 @@ final class BackupSite
      * @param string[] $alwaysSkipped site-relative folders to leave out (this plugin's private folders and filter additions)
      * @param array    $facts         siteUrl, wordpress, php, plugin, tablePrefix, dbCharset, dbCollate
      */
-    public function __construct(SiteSources $sources, string $siteFolder, array $alwaysSkipped, array $facts)
+    public function __construct(SiteSources $sources, string $siteFolder, array $alwaysSkipped, SitePause $pause, array $facts)
     {
         $this->sources       = $sources;
         $this->siteFolder    = $siteFolder;
         $this->alwaysSkipped = $alwaysSkipped;
+        $this->pause         = $pause;
         $this->facts         = $facts;
     }
 
@@ -58,7 +61,7 @@ final class BackupSite
             $skipped[] = \is_string($path) ? trim($path, '/') : null;
         }
 
-        return new self($sources, BackupPaths::siteFolder(home_url()), array_values(array_filter($skipped)), [
+        return new self($sources, BackupPaths::siteFolder(home_url()), array_values(array_filter($skipped)), new SitePause(ABSPATH, 'time'), [
             'siteUrl'     => home_url(),
             'wordpress'   => get_bloginfo('version'),
             'php'         => PHP_VERSION,
@@ -93,6 +96,14 @@ final class BackupSite
     public function skipRules(array $adminPatterns): SkipRules
     {
         return new SkipRules($adminPatterns, $this->alwaysSkipped, $this->sources->uploadsPrefix());
+    }
+
+    /**
+     * Returns the site pause used during the database export.
+     */
+    public function pause(): SitePause
+    {
+        return $this->pause;
     }
 
     /**

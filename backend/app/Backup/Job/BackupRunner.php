@@ -51,6 +51,8 @@ final class BackupRunner
 
     private const SKIPPED_WHILE_READING = 'Skipped (changed while reading): ';
 
+    private const NOT_PAUSED = 'The site was not paused: another maintenance is running.';
+
     private const DATABASE_SOURCE = 'database';
 
     private const ISO_TIME = 'Y-m-d\TH:i:s\Z';
@@ -114,6 +116,7 @@ final class BackupRunner
             'fileBytes'    => 0,
             'sql'          => null,
             'sqlDone'      => false,
+            'paused'       => null,
             'tables'       => [],
             'listOffset'   => 0,
             'part'         => null,
@@ -272,7 +275,9 @@ final class BackupRunner
      */
     private function database(array $state, Storage $storage, int $deadline): array
     {
+        $options  = BackupOptions::fromArray($state['options']);
         $batchDir = $this->workDir($state['id']) . '/' . self::DB_BATCH_DIR;
+        $state    = $this->keepPaused($state, $options);
         if ($state['part'] !== null) {
             $state = $this->stepPart($state, $storage, $deadline);
             if ($state['part'] === null && is_dir($batchDir)) {
@@ -282,7 +287,6 @@ final class BackupRunner
             return $state;
         }
 
-        $options = BackupOptions::fromArray($state['options']);
         if (!$options->database() || $state['sqlDone']) {
             $state['phase'] = BackupJobRecord::FILES;
 
@@ -297,6 +301,7 @@ final class BackupRunner
         }
 
         if ($result === SqlExporter::FINISHED) {
+            $this->site->pause()->end();
             $state['sqlDone'] = true;
             $state['tables']  = array_map(static fn (TableStats $table): array => $table->toArray(), $exporter->tables());
             $state            = self::withWarnings($state, $exporter->warnings(), $exporter->warningCount());
@@ -305,6 +310,26 @@ final class BackupRunner
         $entries = self::batchEntries($batchDir);
 
         return $entries === [] ? $state : $this->startPart($state, self::DATABASE_SOURCE, $batchDir, $entries, false, $storage, null);
+    }
+
+    /**
+     * While the database export runs with "pause the site" on: pauses the site at the start, then renews the pause on every step.
+     */
+    private function keepPaused(array $state, BackupOptions $options): array
+    {
+        if (!$options->database() || !$options->pauseSite() || $state['sqlDone'] || $state['paused'] === false) {
+            return $state;
+        }
+
+        if ($state['paused'] === true) {
+            $this->site->pause()->refresh();
+
+            return $state;
+        }
+
+        $state['paused'] = $this->site->pause()->begin();
+
+        return $state['paused'] ? $state : self::withWarnings($state, [self::NOT_PAUSED], 1);
     }
 
     /**
@@ -468,6 +493,7 @@ final class BackupRunner
         });
         self::quietly(fn () => $this->storage($record->driveId())->deleteFolder($this->remotePath($record->id())));
         self::quietly(fn () => $this->store->folder()->delete($record->id()));
+        self::quietly(fn () => $this->site->pause()->end());
     }
 
     /**
