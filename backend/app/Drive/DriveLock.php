@@ -17,6 +17,11 @@ final class DriveLock
 
     private const POLL_MICROSECONDS = 200000;
 
+    /**
+     * @var array<string, true> lock files this request holds, so a nested run for the same drive does not wait on itself
+     */
+    private static array $held = [];
+
     private ?DriveTempFolder $folder;
 
     private int $waitSeconds;
@@ -31,7 +36,7 @@ final class DriveLock
     }
 
     /**
-     * Runs $work while holding the drive's lock and returns its result; throws StorageException when the lock stays busy.
+     * Runs $work while holding the drive's lock (taken again freely within the same request); throws StorageException when it stays busy.
      *
      * @template T
      *
@@ -42,13 +47,20 @@ final class DriveLock
     public function run(int $driveId, callable $work)
     {
         $this->folder ??= DriveTempFolder::forSite();
-        $handle = FileOps::createPrivateFile($this->folder->path() . DIRECTORY_SEPARATOR . 'drive-' . $driveId . '.lock', 'cb');
+        $path = $this->folder->path() . DIRECTORY_SEPARATOR . 'drive-' . $driveId . '.lock';
+        if (isset(self::$held[$path])) {
+            return $work();
+        }
+
+        $handle = FileOps::createPrivateFile($path, 'cb');
 
         try {
             $this->acquire($handle);
+            self::$held[$path] = true;
 
             return $work();
         } finally {
+            unset(self::$held[$path]);
             FileOps::close($handle);
         }
     }

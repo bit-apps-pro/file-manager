@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Drive;
 
+use BitApps\FM\Drive\OAuth\OAuthDefinition;
 use BitApps\FM\Drive\Service\DriveContext;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use BitApps\FM\Drive\Service\ServiceField;
@@ -24,6 +25,8 @@ final class FakeOAuthService extends ServiceDefinition
      * @var null|callable(DriveContext): void
      */
     public $onStorage;
+
+    public bool $pkce = false;
 
     /**
      * @inheritDoc
@@ -75,6 +78,22 @@ final class FakeOAuthService extends ServiceDefinition
     public function signInKeys(): array
     {
         return ['clientId', 'clientSecret', 'tenant'];
+    }
+
+    /**
+     * @inheritDoc
+     */
+    public function oauth(): OAuthDefinition
+    {
+        return new OAuthDefinition(
+            'https://auth.example.com/{tenant}/authorize',
+            'https://auth.example.com/{tenant}/token',
+            'https://auth.example.com/revoke',
+            ['files', 'offline'],
+            ' ',
+            $this->pkce,
+            ['prompt' => 'consent']
+        );
     }
 
     /**

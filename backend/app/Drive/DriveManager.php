@@ -4,10 +4,8 @@ namespace BitApps\FM\Drive;
 
 \defined('ABSPATH') || exit();
 
-use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
 use BitApps\FM\Drive\Secret\SecretBox;
-use BitApps\FM\Drive\Secret\SecretUnreadable;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use InvalidArgumentException;
 
@@ -69,7 +67,7 @@ final class DriveManager
     {
         $saved = $id === null ? null : $this->find($id);
         $this->assertSameService($saved, $service);
-        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $this->factory->services()->get($service), $secrets))->test();
+        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $this->factory->services()->get($service), $secrets), $id)->test();
     }
 
     /**
@@ -107,7 +105,7 @@ final class DriveManager
     {
         $drive = $this->find($id);
 
-        return $this->records->save($drive->withStatus($enabled ? $this->testedStatus($drive) : DriveStatus::DISABLED));
+        return $this->records->save($drive->withStatus($enabled ? $this->factory->statusAfterTest($drive) : DriveStatus::DISABLED));
     }
 
     /**
@@ -127,7 +125,7 @@ final class DriveManager
         $keepTokens = !self::signInChanged($definition, $saved->settings() + $stored, $settings + $secrets);
         $tokens     = $keepTokens ? OAuthTokens::fromSecrets($stored) : null;
         if ($tokens !== null) {
-            $this->factory->forSettings($definition->key(), $settings, $secrets + $tokens->toSecrets())->test();
+            $this->factory->forSettings($definition->key(), $settings, $secrets + $tokens->toSecrets(), $saved->id())->test();
         }
 
         return $this->tokens->update($saved->id(), static function (DriveRecord $current, array $currentSecrets) use ($keepTokens, $name, $settings, $secrets, $access): array {
@@ -173,22 +171,6 @@ final class DriveManager
         }
 
         return $drive;
-    }
-
-    /**
-     * Returns the status a drive gets from a fresh connection test.
-     */
-    private function testedStatus(DriveRecord $drive): string
-    {
-        try {
-            $this->factory->forDrive($drive)->test();
-
-            return DriveStatus::CONNECTED;
-        } catch (SecretUnreadable $e) {
-            return DriveStatus::NEEDS_RECONNECT;
-        } catch (StorageException|InvalidArgumentException $e) {
-            return DriveStatus::ERROR;
-        }
     }
 
     /**

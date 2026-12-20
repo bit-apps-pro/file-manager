@@ -45,12 +45,35 @@ final class DriveLockTest extends TestCase
 
     public function testLockTimesOutWithBusyMessage(): void
     {
-        $lock = new DriveLock(new DriveTempFolder($this->dir), 0);
+        $lock  = new DriveLock(new DriveTempFolder($this->dir), 0);
+        $other = fopen($this->dir . '/drive-7.lock', 'c');
+        flock($other, LOCK_EX);
 
         $this->expectException(StorageException::class);
         $this->expectExceptionMessage('The drive is busy. Try again in a moment.');
 
-        $lock->run(7, static fn () => $lock->run(7, static fn (): int => 1));
+        try {
+            $lock->run(7, static fn (): int => 1);
+        } finally {
+            fclose($other);
+        }
+    }
+
+    public function testTheSameRequestCanTakeTheLockAgain(): void
+    {
+        $lock = new DriveLock(new DriveTempFolder($this->dir), 0);
+        $next = new DriveLock(new DriveTempFolder($this->dir), 0);
+
+        $this->assertSame(3, $lock->run(7, static fn () => $next->run(7, static fn (): int => 3)));
+    }
+
+    public function testTheLockIsFreeAfterTheWork(): void
+    {
+        (new DriveLock(new DriveTempFolder($this->dir), 0))->run(7, static fn (): int => 1);
+        $other = fopen($this->dir . '/drive-7.lock', 'c');
+
+        $this->assertTrue(flock($other, LOCK_EX | LOCK_NB));
+        fclose($other);
     }
 
     public function testOtherDrivesAreNotBlocked(): void

@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Drive\Service;
 
+use BitApps\FM\Drive\OAuth\OAuthDefinition;
 use BitApps\FM\Drive\Storage\Storage;
 use InvalidArgumentException;
 
@@ -66,6 +67,14 @@ abstract class ServiceDefinition
      * @throws InvalidArgumentException when a required secret is missing or not valid
      */
     abstract public function storage(DriveContext $context): Storage;
+
+    /**
+     * Returns how the service signs in, or null for a service that uses keys.
+     */
+    public function oauth(): ?OAuthDefinition
+    {
+        return null;
+    }
 
     /**
      * Returns what the service can take within short requests.

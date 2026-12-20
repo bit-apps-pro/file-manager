@@ -11,6 +11,8 @@ final class OAuthTokens
 {
     public const SECRET_KEYS = ['accessToken', 'expiresAt', 'refreshToken'];
 
+    private const DEFAULT_LIFETIME_SECONDS = 3600;
+
     private string $accessToken;
 
     private int $expiresAt;
@@ -38,6 +40,18 @@ final class OAuthTokens
         }
 
         return new self((string) ($secrets['accessToken'] ?? ''), (int) ($secrets['expiresAt'] ?? 0), $refreshToken);
+    }
+
+    /**
+     * Reads a token answer (access_token, expires_in, refresh_token); the refresh token of $previous stays when the answer has none.
+     */
+    public static function fromAnswer(array $answer, int $now, ?self $previous = null): self
+    {
+        $refreshToken = \is_string($answer['refresh_token'] ?? null) && $answer['refresh_token'] !== ''
+            ? $answer['refresh_token']
+            : ($previous === null ? '' : $previous->refreshToken);
+
+        return new self((string) $answer['access_token'], $now + (int) ($answer['expires_in'] ?? self::DEFAULT_LIFETIME_SECONDS), $refreshToken);
     }
 
     /**
@@ -70,13 +84,5 @@ final class OAuthTokens
     public function expiresWithin(int $seconds, int $now): bool
     {
         return $this->expiresAt - $now <= $seconds;
-    }
-
-    /**
-     * Returns the tokens after a refresh; the old refresh token stays when the service sent no new one.
-     */
-    public function withRefreshed(string $accessToken, int $expiresAt, ?string $newRefreshToken): self
-    {
-        return new self($accessToken, $expiresAt, $newRefreshToken ?? $this->refreshToken);
     }
 }

@@ -41,7 +41,42 @@ final class DriveTokenStore
      */
     public function tokens(int $id): ?OAuthTokens
     {
-        return OAuthTokens::fromSecrets($this->secrets->open($this->find($id)->secrets()));
+        return OAuthTokens::fromSecrets($this->open($this->find($id)));
+    }
+
+    /**
+     * Returns the drive with this id, or throws DriveNotFound.
+     */
+    public function find(int $id): DriveRecord
+    {
+        $drive = $this->records->find($id);
+        if ($drive === null) {
+            throw new DriveNotFound();
+        }
+
+        return $drive;
+    }
+
+    /**
+     * Returns the drive's plain secrets.
+     */
+    public function open(DriveRecord $drive): array
+    {
+        return $this->secrets->open($drive->secrets());
+    }
+
+    /**
+     * Runs $work while holding the drive's lock and returns its result.
+     *
+     * @template T
+     *
+     * @param callable(): T $work
+     *
+     * @return T
+     */
+    public function withLock(int $id, callable $work)
+    {
+        return $this->lock->run($id, $work);
     }
 
     /**
@@ -73,9 +108,9 @@ final class DriveTokenStore
      */
     public function update(int $id, callable $change): DriveRecord
     {
-        return $this->lock->run($id, function () use ($id, $change): DriveRecord {
-            $drive              = $this->find($id);
-            [$drive, $secrets]  = $change($drive, $this->secrets->open($drive->secrets()));
+        return $this->withLock($id, function () use ($id, $change): DriveRecord {
+            $drive             = $this->find($id);
+            [$drive, $secrets] = $change($drive, $this->open($drive));
 
             return $this->records->save($drive->withSecrets($this->secrets->seal($secrets)));
         });
@@ -87,18 +122,5 @@ final class DriveTokenStore
     public static function withoutTokens(array $secrets): array
     {
         return array_diff_key($secrets, array_flip(OAuthTokens::SECRET_KEYS));
-    }
-
-    /**
-     * Returns the drive with this id, or throws DriveNotFound.
-     */
-    private function find(int $id): DriveRecord
-    {
-        $drive = $this->records->find($id);
-        if ($drive === null) {
-            throw new DriveNotFound();
-        }
-
-        return $drive;
     }
 }

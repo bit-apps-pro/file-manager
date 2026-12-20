@@ -45,12 +45,13 @@ final class OAuthTokensTest extends TestCase
         $this->assertFalse($tokens->expiresWithin(120, 800));
     }
 
-    public function testRefreshedKeepsTheOldRefreshTokenWhenNoneIsGiven(): void
+    public function testAnswerWithoutRefreshTokenKeepsTheOldOne(): void
     {
-        $tokens = (new OAuthTokens('AT', 1000, 'RT'))->withRefreshed('AT-2', 5000, null);
+        $old = new OAuthTokens('AT', 1000, 'RT');
 
-        $this->assertSame(['accessToken' => 'AT-2', 'expiresAt' => 5000, 'refreshToken' => 'RT'], $tokens->toSecrets());
-        $this->assertSame('RT-2', (new OAuthTokens('AT', 1000, 'RT'))->withRefreshed('AT-2', 5000, 'RT-2')->refreshToken());
+        $this->assertEquals(new OAuthTokens('AT-2', 4600, 'RT'), OAuthTokens::fromAnswer(['access_token' => 'AT-2', 'expires_in' => 3600], 1000, $old));
+        $this->assertEquals(new OAuthTokens('AT-2', 4600, 'RT-2'), OAuthTokens::fromAnswer(['access_token' => 'AT-2', 'expires_in' => 3600, 'refresh_token' => 'RT-2'], 1000, $old));
+        $this->assertEquals(new OAuthTokens('AT-2', 4600, 'RT'), OAuthTokens::fromAnswer(['access_token' => 'AT-2', 'refresh_token' => ''], 1000, $old));
     }
 
     public function testKeyNamesAreTheTokenSecrets(): void
