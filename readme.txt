@@ -351,6 +351,9 @@ This plugin sends data to external services for certain features. Below is a sum
 
 == Changelog ==
 
+= Unreleased =
+- New: S3-compatible cloud drives (AWS S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi, MinIO and others). Add a drive on File Manager > Drives, test it, and choose which roles, users and guests may use it and what they may do. Keys are stored encrypted.
+
 = 7.1 =
 - New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
 - New: Settings has a "Max zip download size" option for folder zip downloads.

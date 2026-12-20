@@ -1,6 +1,6 @@
 # Bit File Manager developer hooks
 
-Five filters let a site owner change who can use the file manager, which folders they see and what they may do there, from a small PHP snippet (theme `functions.php`, a must-use plugin or a code snippets plugin). No plugin settings change is needed.
+Six filters let a site owner change who can use the file manager, which folders they see and what they may do there, from a small PHP snippet (theme `functions.php`, a must-use plugin or a code snippets plugin). No plugin settings change is needed.
 
 | Filter | Decides |
 | --- | --- |
@@ -9,6 +9,7 @@ Five filters let a site owner change who can use the file manager, which folders
 | [`bitapps_fm_can_run_command`](#bitapps_fm_can_run_command) | Whether a command (upload, download, delete, ...) may run |
 | [`bitapps_fm_file_access`](#bitapps_fm_file_access) | Per-file `read` / `write` / `locked` / `hidden` attributes |
 | [`bitapps_fm_toolbar_commands`](#bitapps_fm_toolbar_commands) | Which toolbar and context-menu buttons are shown |
+| [`bitapps_fm_can_manage_drives`](#bitapps_fm_can_manage_drives) | Who may manage cloud drives and use all of them in the admin File Manager |
 
 Every filter can both grant and deny, and every filter receives the request context as its last argument.
 
@@ -185,6 +186,42 @@ apply_filters( 'bitapps_fm_toolbar_commands', string[] $commands, WP_User $user,
 Return the commands whose buttons should show; every other managed command is hidden from the toolbar and context menu. Non-string entries are dropped and a non-array return hides them all; both trigger a `_doing_it_wrong` notice. When the list is not empty, the shortcode adds `sort`, `fullscreen`, `view` and `search`.
 
 This only changes buttons. A hidden command can still be sent to the server, so block it with `bitapps_fm_can_run_command`; likewise, a shown button only works if that filter allows the command.
+
+## Cloud drives
+
+A drive is a cloud storage connection (for now, S3-compatible services) added on File Manager > Drives. It shows up as one more volume next to the local folders, in the admin File Manager and in the shortcode.
+
+### bitapps_fm_can_manage_drives
+
+```php
+apply_filters( 'bitapps_fm_can_manage_drives', string $capability ): string
+```
+
+Returns the capability a user needs to manage drives. The default is `manage_options`. A user who has it (or the capability `bitapps_fm_can_manage_drives` itself):
+
+- sees the Drives screen and may add, test, edit, turn off and remove drives;
+- may use every drive with every command in the admin File Manager, whatever the drive's access rules say.
+
+Everyone else, and everyone on the shortcode page, administrators too, gets only what the drive's access rules allow.
+
+```php
+// Let editors manage drives.
+add_filter( 'bitapps_fm_can_manage_drives', function () {
+    return 'edit_pages';
+} );
+```
+
+### Drive items in the other filters
+
+| Filter | What changes for a drive |
+| --- | --- |
+| `bitapps_fm_file_roots` | Drive volumes are in the list. Remove one to hide that drive from the user. |
+| `bitapps_fm_can_run_command` | `$paths` holds drive items as `bitfm-drive://{id}/{path}`, for example `bitfm-drive://3/reports/q1.pdf`. `$authorized` is the verdict from the drive's access rules. |
+| `bitapps_fm_file_access` | `$path` is in the same `bitfm-drive://{id}/{path}` form. `$relPath` is the path inside the drive. |
+
+`{id}` is the drive's number from the Drives screen. Check for the `bitfm-drive://` prefix before you treat a path as a local file: it is not a real file path, so `file_exists()` and similar calls do not work on it.
+
+The `bit-file-manager-backups` folder at the top of every drive is always hidden and locked. No filter runs for it, and no filter can show it.
 
 ## Complete example: a board-only archive
 
