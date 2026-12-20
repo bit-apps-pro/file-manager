@@ -150,14 +150,14 @@ final class BackupAbilities
     }
 
     /**
-     * Deletes one backup; confirm must be true and the ID is checked before the drive is touched.
+     * Deletes one backup; confirm must be true (also "true" from a query string, before WordPress 7.2 casts input) and the ID is checked before the drive is touched.
      *
      * @return array|WP_Error
      */
     public function deleteBackup(array $input)
     {
         return self::run(function () use ($input): array {
-            if (($input['confirm'] ?? null) !== true) {
+            if (filter_var($input['confirm'] ?? false, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) !== true) {
                 throw new BackupRefused(self::CONFIRM_DELETE);
             }
 

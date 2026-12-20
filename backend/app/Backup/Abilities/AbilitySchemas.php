@@ -15,11 +15,11 @@ final class AbilitySchemas
     private const BACKUP_ID_PATTERN = '^[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$';
 
     /**
-     * Returns the input of an ability that takes nothing.
+     * Returns the input of an ability that takes nothing; the default lets WordPress accept a call with no input at all.
      */
     public static function noInput(): array
     {
-        return ['type' => 'object', 'additionalProperties' => false];
+        return ['type' => 'object', 'additionalProperties' => false, 'default' => []];
     }
 
     /**

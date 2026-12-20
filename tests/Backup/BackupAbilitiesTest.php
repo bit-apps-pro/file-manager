@@ -121,6 +121,15 @@ final class BackupAbilitiesTest extends TestCase
         }
     }
 
+    public function testAbilitiesWithoutInputAcceptNoInput(): void
+    {
+        $this->register();
+
+        foreach (['bit-file-manager/list-drives', 'bit-file-manager/get-backup-status'] as $name) {
+            $this->assertSame([], $this->registered[$name]['input_schema']['default'], $name);
+        }
+    }
+
     public function testPermissionNeedsManageOptions(): void
     {
         $this->register();
@@ -149,6 +158,14 @@ final class BackupAbilitiesTest extends TestCase
 
         $this->assertError('backup_refused', 422, $result);
         $this->assertSame([], $this->storage->calls);
+    }
+
+    public function testDeleteTakesConfirmFromAQueryString(): void
+    {
+        $this->storage->add('bit-file-manager-backups/example.com/' . self::ID . '/database-001.zip', 'db');
+
+        $this->assertError('backup_refused', 422, $this->abilities()->deleteBackup(['driveId' => (string) $this->driveId, 'backupId' => self::ID, 'confirm' => 'false']));
+        $this->assertSame(['deleted' => self::ID], $this->abilities()->deleteBackup(['driveId' => (string) $this->driveId, 'backupId' => self::ID, 'confirm' => 'true']));
     }
 
     public function testListDrivesShowsOnlySafeFields(): void
