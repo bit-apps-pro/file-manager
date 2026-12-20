@@ -5,7 +5,7 @@ namespace BitApps\FM\Providers;
 use BitApps\FM\Config;
 use BitApps\FM\Exception\PreCommandException;
 use BitApps\FM\Plugin;
-
+use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use elFinder;
 use Exception;
 
@@ -29,16 +29,21 @@ class AccessControlProvider
     public const CONNECTOR_UNCHECKED_COMMANDS = ['file'];
 
     /**
-     * Plugin-owned folders under Config::uploadBaseDir() (elFinder temp, thumbnails) that no user may see or touch.
+     * elFinder's temp folder; its sub-folders are the extract quarantine, the only private items that keep a `write` answer.
      */
-    public const PRIVATE_DIR_NAMES = ['.tmp', '.tmb'];
+    public const EXTRACT_DIR_NAME = '.tmp';
+
+    /**
+     * Plugin-owned folders under Config::uploadBaseDir() (elFinder temp, thumbnails, zip jobs) that no user may see or touch.
+     */
+    public const PRIVATE_DIR_NAMES = [self::EXTRACT_DIR_NAME, '.tmb', ZipJobFolder::DIR_NAME];
 
     public $settings;
 
     /**
-     * Canonical private folder paths, each ending in a separator; built on first use.
+     * Canonical private folder paths by folder name, each ending in a separator; built on first use.
      *
-     * @var null|string[]
+     * @var null|array<string, string>
      */
     private $privateDirs;
 
@@ -70,9 +75,9 @@ class AccessControlProvider
      */
     public function control($attr, $path, $data, $volume, $isDir, $relPath)
     {
-        $privateRelPath = $this->pluginPrivateRelPath($path);
+        $privateItem = $this->pluginPrivateItem($path);
         // Checked before settings and the filter: elFinder lets this callback override its own hidden list.
-        if ($privateRelPath !== null && !($attr === 'write' && $this->isExtractWorkItem($privateRelPath))) {
+        if ($privateItem !== null && !($attr === 'write' && $this->isExtractWorkItem(...$privateItem))) {
             return $attr === 'hidden' || $attr === 'locked';
         }
 
@@ -301,15 +306,17 @@ class AccessControlProvider
     }
 
     /**
-     * Canonical path below the plugin-private folder that holds it ('' for the folder itself), or null when outside them.
+     * The plugin-private folder name holding the item and the canonical path below it ('' for the folder itself), or null.
+     *
+     * @return null|array{0: string, 1: string}
      */
-    private function pluginPrivateRelPath(string $path): ?string
+    private function pluginPrivateItem(string $path): ?array
     {
         $candidate = $this->canonicalPath($path) . DIRECTORY_SEPARATOR;
 
-        foreach ($this->privateDirs() as $privateDir) {
+        foreach ($this->privateDirs() as $name => $privateDir) {
             if (strpos($candidate, $privateDir) === 0) {
-                return rtrim(substr($candidate, \strlen($privateDir)), DIRECTORY_SEPARATOR);
+                return [$name, rtrim(substr($candidate, \strlen($privateDir)), DIRECTORY_SEPARATOR)];
             }
         }
 
@@ -317,26 +324,24 @@ class AccessControlProvider
     }
 
     /**
-     * Whether a private item sits in a sub-folder: elFinder's extract quarantine, whose `write` answer filters archive entries.
+     * Whether a private item sits in a sub-folder of the temp folder: elFinder's extract quarantine, whose `write` answer filters archive entries.
      */
-    private function isExtractWorkItem(string $privateRelPath): bool
+    private function isExtractWorkItem(string $privateDirName, string $privateRelPath): bool
     {
-        return strpos($privateRelPath, DIRECTORY_SEPARATOR) !== false;
+        return $privateDirName === self::EXTRACT_DIR_NAME && strpos($privateRelPath, DIRECTORY_SEPARATOR) !== false;
     }
 
     /**
-     * Canonical paths of the plugin-private folders, computed once per request.
+     * Canonical paths of the plugin-private folders by folder name, computed once per request.
      */
     private function privateDirs(): array
     {
         if ($this->privateDirs === null) {
             $baseDir           = Config::uploadBaseDir();
-            $this->privateDirs = array_map(
-                function ($name) use ($baseDir) {
-                    return $this->canonicalPath($baseDir . DIRECTORY_SEPARATOR . $name) . DIRECTORY_SEPARATOR;
-                },
-                self::PRIVATE_DIR_NAMES
-            );
+            $this->privateDirs = [];
+            foreach (self::PRIVATE_DIR_NAMES as $name) {
+                $this->privateDirs[$name] = $this->canonicalPath($baseDir . DIRECTORY_SEPARATOR . $name) . DIRECTORY_SEPARATOR;
+            }
         }
 
         return $this->privateDirs;

@@ -1,0 +1,182 @@
+<?php
+
+namespace BitApps\FM\Providers\FileManager\Zip;
+
+use BitApps\FM\Config;
+use FilesystemIterator;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
+use UnexpectedValueException;
+
+\defined('ABSPATH') || exit();
+
+/**
+ * The private folder that holds one sub-folder per zip job; every delete stays inside it and never follows a link.
+ */
+final class ZipJobFolder
+{
+    public const DIR_NAME = '.zipjobs';
+
+    private string $baseDir;
+
+    /**
+     * @var callable(string): (false|float)
+     */
+    private $diskFreeSpace;
+
+    /**
+     * @param null|callable(string): (false|float) $diskFreeSpace free bytes on the disk of a folder; defaults to disk_free_space()
+     */
+    public function __construct(string $baseDir, ?callable $diskFreeSpace = null)
+    {
+        $this->baseDir       = rtrim($baseDir, '/\\');
+        $this->diskFreeSpace = $diskFreeSpace ?? [self::class, 'systemDiskFreeSpace'];
+    }
+
+    /**
+     * Returns the jobs folder of the current site, below the plugin upload folder.
+     */
+    public static function forSite(): self
+    {
+        return new self(Config::uploadBaseDir() . DIRECTORY_SEPARATOR . self::DIR_NAME);
+    }
+
+    /**
+     * Free bytes reported by disk_free_space(), or false when the host disabled it or it fails.
+     *
+     * @return false|float
+     */
+    public static function systemDiskFreeSpace(string $dir)
+    {
+        // open_basedir or a missing mount makes it warn; false already means "unknown" here.
+        return \function_exists('disk_free_space') ? @disk_free_space($dir) : false;
+    }
+
+    /**
+     * Creates the jobs folder (owner-only) with the plugin's index.php and deny .htaccess.
+     */
+    public function prepare(): void
+    {
+        $this->assertBaseIsNotLink();
+        FileOps::makePrivateDir($this->baseDir);
+        bitapps_fm_harden_dir($this->baseDir);
+    }
+
+    /**
+     * Returns the folder of a job; refuses an ID that is not in job ID form.
+     */
+    public function jobDir(string $id): string
+    {
+        return $this->baseDir . DIRECTORY_SEPARATOR . ZipJobId::assertValid($id);
+    }
+
+    /**
+     * Returns the IDs of the job folders present (real folders with a valid ID name only).
+     *
+     * @return string[]
+     */
+    public function ids(): array
+    {
+        $names = is_dir($this->baseDir) ? scandir($this->baseDir) : [];
+
+        return array_values(array_filter(
+            $names === false ? [] : $names,
+            fn ($name) => ZipJobId::isValid($name) && is_dir($this->jobDir($name)) && !is_link($this->jobDir($name))
+        ));
+    }
+
+    /**
+     * Returns when a job folder last changed (Unix time), or null when it is gone.
+     */
+    public function modifiedAt(string $id): ?int
+    {
+        $dir  = $this->jobDir($id);
+        $time = is_dir($dir) ? filemtime($dir) : false;
+
+        return $time === false ? null : $time;
+    }
+
+    /**
+     * Deletes a job folder and its content; a missing folder is fine, a link or a path outside the jobs folder is refused.
+     */
+    public function delete(string $id): void
+    {
+        $dir = $this->jobDir($id);
+        if (!file_exists($dir) && !is_link($dir)) {
+            return;
+        }
+
+        $this->assertInsideBase($dir);
+        self::removeTree($dir);
+    }
+
+    /**
+     * Deletes the whole jobs folder, hardening files included.
+     */
+    public function deleteAll(): void
+    {
+        $this->assertBaseIsNotLink();
+        if (is_dir($this->baseDir)) {
+            self::removeTree($this->baseDir);
+        }
+    }
+
+    /**
+     * Returns the free bytes on the jobs folder's disk, or null when the host does not tell.
+     */
+    public function freeBytes(): ?int
+    {
+        $free = ($this->diskFreeSpace)(is_dir($this->baseDir) ? $this->baseDir : \dirname($this->baseDir));
+
+        return \is_float($free) || \is_int($free) ? (int) $free : null;
+    }
+
+    /**
+     * Throws unless the path is a real folder (no link) directly inside the real jobs folder.
+     */
+    private function assertInsideBase(string $dir): void
+    {
+        $this->assertBaseIsNotLink();
+        $base = realpath($this->baseDir);
+        if ($base === false || is_link($dir) || !is_dir($dir) || realpath($dir) !== $base . DIRECTORY_SEPARATOR . basename($dir)) {
+            throw new UnexpectedValueException('Refused to delete a zip job path outside the jobs folder: ' . $dir);
+        }
+    }
+
+    /**
+     * Throws when the jobs folder itself is a link, so no delete can reach its target.
+     */
+    private function assertBaseIsNotLink(): void
+    {
+        if (is_link($this->baseDir)) {
+            throw new UnexpectedValueException('The zip jobs folder is a link: ' . $this->baseDir);
+        }
+    }
+
+    /**
+     * Deletes a folder bottom-up; links inside are removed as links, never followed.
+     */
+    private static function removeTree(string $dir): void
+    {
+        $items = new RecursiveIteratorIterator(
+            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
+            RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($items as $item) {
+            $path = $item->getPathname();
+            self::removeItem($path, $item->isDir() && !$item->isLink());
+        }
+
+        self::removeItem($dir, true);
+    }
+
+    /**
+     * Deletes one folder or file; throws when it stays.
+     */
+    private static function removeItem(string $path, bool $isFolder): void
+    {
+        if (!($isFolder ? rmdir($path) : unlink($path))) {
+            throw new UnexpectedValueException('Could not delete the zip job path ' . $path);
+        }
+    }
+}

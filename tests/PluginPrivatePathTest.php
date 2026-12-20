@@ -19,9 +19,9 @@ use ReflectionProperty;
 use WP_Mock;
 
 /**
- * S4: the plugin temp (`.tmp`) and thumbnail (`.tmb`) folders are always unreadable, unwritable,
- * hidden and locked, whatever the hidden-file settings or the file_access filter say. Only items in
- * a sub-folder (elFinder's extract quarantine) keep the normal `write` answer, which extract relies on.
+ * S4: the plugin temp (`.tmp`), thumbnail (`.tmb`) and zip job (`.zipjobs`) folders are always unreadable,
+ * unwritable, hidden and locked, whatever the hidden-file settings or the file_access filter say. Only items
+ * in a sub-folder of `.tmp` (elFinder's extract quarantine) keep the normal `write` answer, which extract relies on.
  *
  * @internal
  *
@@ -31,6 +31,8 @@ use WP_Mock;
 final class PluginPrivatePathTest extends TestCase
 {
     private const ATTRIBUTES = ['read' => false, 'write' => false, 'hidden' => true, 'locked' => true];
+
+    private const JOB_ID = '0123456789abcdef0123456789abcdef';
 
     private ReflectionProperty $pluginInstance;
 
@@ -44,12 +46,13 @@ final class PluginPrivatePathTest extends TestCase
 
         $this->uploads = sys_get_temp_dir() . '/fm-private-' . uniqid('', true);
         $this->base    = $this->uploads . '/file-manager';
-        foreach (['.tmp/job', '.tmb', '.tmpx', '.tmp2', 'docs'] as $dir) {
+        foreach (['.tmp/job', '.tmb/sub', '.zipjobs/' . self::JOB_ID, '.zipjobsx', '.tmpx', '.tmp2', 'docs'] as $dir) {
             mkdir($this->base . '/' . $dir, 0777, true);
         }
         touch($this->base . '/.tmp/other-user.zip');
         touch($this->base . '/.tmp/job/entry.txt');
         touch($this->base . '/.tmpfoo');
+        touch($this->base . '/.zipjobs/' . self::JOB_ID . '/archive.zip');
         symlink($this->base . '/.tmp', $this->base . '/docs/link');
 
         WP_Mock::userFunction('wp_upload_dir', ['return' => ['basedir' => $this->uploads]]);
@@ -79,6 +82,10 @@ final class PluginPrivatePathTest extends TestCase
             'symlink to temp'           => ['/docs/link'],
             'file via symlink'          => ['/docs/link/other-user.zip'],
             'thumbnail folder'          => ['/.tmb'],
+            'zip jobs folder'           => ['/.zipjobs'],
+            'zip job folder'            => ['/.zipjobs/' . self::JOB_ID],
+            'zip in a job folder'       => ['/.zipjobs/' . self::JOB_ID . '/archive.zip'],
+            'new file in a job folder'  => ['/.zipjobs/' . self::JOB_ID . '/state.json'],
         ];
     }
 
@@ -91,6 +98,7 @@ final class PluginPrivatePathTest extends TestCase
             'sibling .tmpx folder' => ['/.tmpx'],
             'sibling .tmp2 folder' => ['/.tmp2'],
             'sibling .tmpfoo file' => ['/.tmpfoo'],
+            'sibling .zipjobsx'    => ['/.zipjobsx'],
             'normal folder'        => ['/docs'],
             'plugin base itself'   => [''],
         ];
@@ -147,6 +155,28 @@ final class PluginPrivatePathTest extends TestCase
 
         $dotEntry = $access->control('write', $this->base . '/.tmp/job/.htaccess', '', null, false, '/.tmp/job/.htaccess');
         $this->assertSame($createHidden, $dotEntry);
+    }
+
+    /**
+     * Items in sub-folders of the other private folders.
+     */
+    public static function lockedSubFolderItems(): array
+    {
+        return [
+            'zip job file'     => ['/.zipjobs/' . self::JOB_ID . '/archive.zip'],
+            'zip job new file' => ['/.zipjobs/' . self::JOB_ID . '/.htaccess'],
+            'thumbnail file'   => ['/.tmb/sub/thumb.png'],
+        ];
+    }
+
+    #[DataProvider('lockedSubFolderItems')]
+    public function testOnlyTempSubFoldersKeepTheWriteAnswer(string $relative): void
+    {
+        foreach (self::settingCombinations() as [$showHidden, $createHidden]) {
+            $access = $this->accessControl($showHidden, $createHidden, true);
+
+            $this->assertSame(self::ATTRIBUTES, $this->attributes($access, $this->base . $relative));
+        }
     }
 
     public function testFileAccessFilterCannotReopenPrivatePath(): void
