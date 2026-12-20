@@ -1,0 +1,183 @@
+<?php
+
+namespace BitApps\FM\Drive;
+
+\defined('ABSPATH') || exit();
+
+use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\Secret\SecretUnreadable;
+use InvalidArgumentException;
+
+/**
+ * Creates, changes, turns on and off, and removes drives; a drive is saved only after its connection test passes.
+ */
+final class DriveManager
+{
+    private const SECRET_KEYS = ['accessKey', 'secretKey'];
+
+    private const MAX_NAME_LENGTH = 100;
+
+    private DriveRecords $records;
+
+    private SecretBox $secrets;
+
+    private StorageFactory $factory;
+
+    /**
+     * @var callable(): int
+     */
+    private $currentUserId;
+
+    /**
+     * Uses the drive records, the secret box, the storage factory and a function that returns the current user id.
+     */
+    public function __construct(DriveRecords $records, SecretBox $secrets, StorageFactory $factory, callable $currentUserId)
+    {
+        $this->records       = $records;
+        $this->secrets       = $secrets;
+        $this->factory       = $factory;
+        $this->currentUserId = $currentUserId;
+    }
+
+    /**
+     * Returns the manager for this site.
+     */
+    public static function forSite(): self
+    {
+        return new self(new WpDriveRecords(), SecretBox::forSite(), StorageFactory::forSite(), 'get_current_user_id');
+    }
+
+    /**
+     * Returns every drive, oldest first.
+     *
+     * @return DriveRecord[]
+     */
+    public function all(): array
+    {
+        return $this->records->all();
+    }
+
+    /**
+     * Tests a connection; for a saved drive ($id), empty secret fields use its saved secrets. Throws StorageException on failure.
+     */
+    public function test(?int $id, string $service, array $settings, array $secrets): void
+    {
+        $saved = $id === null ? null : $this->find($id);
+        $this->assertSameService($saved, $service);
+        $this->factory->forSettings($service, $settings, $this->secretsFor($saved, $secrets))->test();
+    }
+
+    /**
+     * Tests the connection, then creates the drive or changes the saved one ($id); nothing is saved when the test fails.
+     */
+    public function save(?int $id, string $name, string $service, array $settings, array $secrets, array $access): DriveRecord
+    {
+        $saved    = $id === null ? null : $this->find($id);
+        $name     = self::validName($name);
+        $settings = $this->factory->cleanSettings($service, $settings);
+        $this->assertSameService($saved, $service);
+
+        $secrets = $this->secretsFor($saved, $secrets);
+        $this->factory->forSettings($service, $settings, $secrets)->test();
+
+        $sealed = $this->secrets->seal($secrets);
+        $drive  = $saved === null
+            ? new DriveRecord(null, $name, $service, DriveStatus::CONNECTED, $settings, $sealed, $access, ($this->currentUserId)())
+            : $saved->withName($name)->withSettings($settings)->withSecrets($sealed)->withAccess($access)->withStatus(DriveStatus::CONNECTED);
+
+        return $this->records->save($drive);
+    }
+
+    /**
+     * Turns a drive off, or on after a new connection test (connected, error, or needs_reconnect when its secrets cannot be read).
+     */
+    public function toggle(int $id, bool $enabled): DriveRecord
+    {
+        $drive = $this->find($id);
+
+        return $this->records->save($drive->withStatus($enabled ? $this->testedStatus($drive) : DriveStatus::DISABLED));
+    }
+
+    /**
+     * Removes the drive record only; files in the cloud are never touched.
+     */
+    public function remove(int $id): void
+    {
+        $this->records->delete($this->find($id)->id());
+    }
+
+    /**
+     * Returns the drive with this id, or throws DriveNotFound.
+     */
+    private function find(int $id): DriveRecord
+    {
+        $drive = $this->records->find($id);
+        if ($drive === null) {
+            throw new DriveNotFound();
+        }
+
+        return $drive;
+    }
+
+    /**
+     * Returns the status a drive gets from a fresh connection test.
+     */
+    private function testedStatus(DriveRecord $drive): string
+    {
+        try {
+            $this->factory->forDrive($drive)->test();
+
+            return DriveStatus::CONNECTED;
+        } catch (SecretUnreadable $e) {
+            return DriveStatus::NEEDS_RECONNECT;
+        } catch (StorageException|InvalidArgumentException $e) {
+            return DriveStatus::ERROR;
+        }
+    }
+
+    /**
+     * Returns the secrets to use: the given ones, with empty fields filled from the saved drive.
+     */
+    private function secretsFor(?DriveRecord $saved, array $input): array
+    {
+        $secrets = [];
+        foreach (self::SECRET_KEYS as $key) {
+            $secrets[$key] = trim((string) ($input[$key] ?? ''));
+        }
+
+        if ($saved === null || !\in_array('', $secrets, true)) {
+            return $secrets;
+        }
+
+        $stored = $this->secrets->open($saved->secrets());
+        foreach ($secrets as $key => $value) {
+            $secrets[$key] = $value !== '' ? $value : (string) ($stored[$key] ?? '');
+        }
+
+        return $secrets;
+    }
+
+    /**
+     * Refuses a service change on a saved drive; its saved secrets belong to the old service.
+     */
+    private function assertSameService(?DriveRecord $saved, string $service): void
+    {
+        if ($saved !== null && $saved->service() !== $service) {
+            throw new InvalidArgumentException('The service of a saved drive cannot change.');
+        }
+    }
+
+    /**
+     * Returns the trimmed name, or throws when it is empty or too long.
+     */
+    private static function validName(string $name): string
+    {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > self::MAX_NAME_LENGTH) {
+            throw new InvalidArgumentException('Please enter a drive name of 1 to 100 characters.');
+        }
+
+        return $name;
+    }
+}

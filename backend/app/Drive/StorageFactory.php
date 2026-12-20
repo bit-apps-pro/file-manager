@@ -20,6 +20,8 @@ use InvalidArgumentException;
  */
 final class StorageFactory
 {
+    public const MAX_SECRET_LENGTH = 256;
+
     private SecretBox $secrets;
 
     /**
@@ -59,19 +61,39 @@ final class StorageFactory
      */
     public function forSettings(string $service, array $settings, array $secrets): Storage
     {
-        if ($service !== DriveService::S3) {
-            throw new InvalidArgumentException('This drive service is not supported.');
-        }
-
+        $config    = self::s3Config($service, $settings);
         $accessKey = (string) ($secrets['accessKey'] ?? '');
         $secretKey = (string) ($secrets['secretKey'] ?? '');
         if ($accessKey === '' || $secretKey === '') {
             throw new InvalidArgumentException('The access key and the secret key are required.');
         }
 
-        $config = S3Config::fromSettings($settings);
+        if (\strlen($accessKey) > self::MAX_SECRET_LENGTH || \strlen($secretKey) > self::MAX_SECRET_LENGTH) {
+            throw new InvalidArgumentException('The access key and the secret key must be at most 256 characters.');
+        }
+
         $client = new S3Client($config, new SigV4Signer($accessKey, $secretKey, $config->region()), ($this->transportFor)($config->allowInsecure()));
 
         return new S3Storage($client, $config);
+    }
+
+    /**
+     * Returns the settings of a service in their clean form (known keys only); throws InvalidArgumentException on bad input.
+     */
+    public function cleanSettings(string $service, array $settings): array
+    {
+        return self::s3Config($service, $settings)->toSettings();
+    }
+
+    /**
+     * Returns the S3 config for the settings; only the S3 service is supported for now.
+     */
+    private static function s3Config(string $service, array $settings): S3Config
+    {
+        if ($service !== DriveService::S3) {
+            throw new InvalidArgumentException('This drive service is not supported.');
+        }
+
+        return S3Config::fromSettings($settings);
     }
 }

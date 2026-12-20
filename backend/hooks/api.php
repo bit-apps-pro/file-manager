@@ -4,6 +4,7 @@ if (!\defined('ABSPATH')) {
     exit;
 }
 
+use BitApps\FM\Http\Controllers\DriveController;
 use BitApps\FM\Http\Controllers\LogController;
 use BitApps\FM\Http\Controllers\PermissionsController;
 use BitApps\FM\Http\Controllers\SettingsController;
@@ -29,6 +30,12 @@ Route::group(
         Route::get('permissions/user/get', [PermissionsController::class, 'searchUser']);
         Route::post('permissions/user/add', [PermissionsController::class, 'addPermissionByUser']);
         Route::post('permissions/user/delete', [PermissionsController::class, 'deletePermissionByUser']);
+
+        Route::get('drives/get', [DriveController::class, 'get']);
+        Route::post('drives/test', [DriveController::class, 'test']);
+        Route::post('drives/save', [DriveController::class, 'save']);
+        Route::post('drives/toggle', [DriveController::class, 'toggle']);
+        Route::post('drives/delete', [DriveController::class, 'delete']);
 
         Route::post('telemetry/tryplugin', [TelemetryPopupController::class, 'tryPlugin']);
         Route::post('telemetry_permission_handle', [TelemetryPopupController::class, 'handleTelemetryPermission'])->middleware('cap:can_access_fm_home');

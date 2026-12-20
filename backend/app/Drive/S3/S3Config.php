@@ -56,6 +56,21 @@ final class S3Config
     }
 
     /**
+     * Returns the config as drive settings, in the clean form that fromSettings() accepts.
+     */
+    public function toSettings(): array
+    {
+        return [
+            'endpoint'      => $this->endpoint,
+            'region'        => $this->region,
+            'bucket'        => $this->bucket,
+            'pathStyle'     => $this->pathStyle,
+            'prefix'        => $this->prefix,
+            'allowInsecure' => $this->allowInsecure,
+        ];
+    }
+
+    /**
      * Returns the endpoint as scheme://host[:port].
      */
     public function endpoint(): string
