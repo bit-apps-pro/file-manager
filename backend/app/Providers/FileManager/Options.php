@@ -205,7 +205,7 @@ class Options
     }
 
     /**
-     * Sets the archive size limit in bytes (0 = no limit) for zipdl, archive and extract on every volume.
+     * Sets the archive size limit in bytes for zipdl, archive and extract on every volume; 0 keeps elFinder's default.
      */
     public function setMaxArcFilesSize(int $bytes): self
     {
@@ -311,12 +311,11 @@ class Options
     }
 
     /**
-     * Adds the archive size limit to one volume's options when it is set.
+     * Adds the archive size limit to one volume's options; 0 keeps the 2G default so the extract zip-bomb guard stays on.
      */
     private function withArchiveLimit(array $rootOptions): array
     {
-        // Per volume: elFinder's main option is ignored when 0, so it could not lift the volume default of 2G.
-        if (isset($this->_maxArcFilesSize)) {
+        if (!empty($this->_maxArcFilesSize)) {
             $rootOptions['maxArcFilesSize'] = $this->_maxArcFilesSize;
         }
 

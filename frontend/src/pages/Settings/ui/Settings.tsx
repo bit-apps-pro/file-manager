@@ -210,7 +210,7 @@ export default function Settings() {
             label={__('Max zip download size')}
             name="zip_size_limit_mb"
             extra={__(
-              'Largest total size of files in one zip download. 0 means no limit. Large zips need free disk space on the server.'
+              'Largest total size of files in one zip download. 0 means no limit. Create archive, Extract and guest downloads then keep a 2 GB limit. Large zips need free disk space on the server.'
             )}
             rules={[{ required: true, message: __('Max zip download size is required') }]}
           >

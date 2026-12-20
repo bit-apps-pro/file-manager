@@ -161,11 +161,18 @@ final class ZipSizeLimitSettingTest extends TestCase
         $this->assertSame([104857600, 104857600], array_column($options->getRoots(), 'maxArcFilesSize'));
     }
 
-    public function testNoLimitReachesEveryVolumeAsZero(): void
+    public function testNoLimitKeepsElFinderDefaultOnVolumes(): void
     {
-        $options = (new Options())->setRoot(new FileRoot('/a', ''))->setMaxArcFilesSize(ZipSizeLimit::NO_LIMIT);
+        $roots = (new Options())->setRoot(new FileRoot('/a', ''))->setMaxArcFilesSize(ZipSizeLimit::NO_LIMIT)->getRoots();
 
-        $this->assertSame([0], array_column($options->getRoots(), 'maxArcFilesSize'));
+        $this->assertArrayNotHasKey('maxArcFilesSize', $roots[0]);
+    }
+
+    public function testNoLimitStaysZeroForTheZipJob(): void
+    {
+        $this->usePreferences(['zip_size_limit_mb' => 0]);
+
+        $this->assertSame(ZipSizeLimit::NO_LIMIT, ZipDownloadJobs::maxZipBytes());
     }
 
     public function testVolumesKeepElFinderDefaultWhenNoLimitIsSet(): void
