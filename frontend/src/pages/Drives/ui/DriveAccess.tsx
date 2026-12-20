@@ -102,7 +102,9 @@ export default function DriveAccess({ drive, roles, commands, onClose }: DriveAc
         <Alert
           type="info"
           showIcon
-          title={__('Administrators can always use every drive. Add rules for everyone else.')}
+          title={__(
+            'Administrators can use every drive in the admin File Manager. On your site pages, the rules below apply to everyone, administrators too.'
+          )}
         />
         <Card size="small" title={__('Roles')}>
           {roles.map(role => (

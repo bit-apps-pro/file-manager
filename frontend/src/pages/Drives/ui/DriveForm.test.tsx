@@ -87,4 +87,25 @@ describe('DriveForm', () => {
     expect(await screen.findByText('Access Denied')).toBeTruthy()
     expect(testDrive.mock.calls[0][0]).toMatchObject({ id: 7, service: 's3', settings: SAVED.settings })
   })
+
+  it('accepts a private-network endpoint with a one-word host', async () => {
+    testDrive.mockResolvedValue({ code: 'SUCCESS', data: [] })
+    render(<DriveForm drive={SAVED} services={SERVICES} onDone={vi.fn()} />)
+
+    fireEvent.change(inputOf('Endpoint'), { target: { value: 'http://minio:9000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+
+    await waitFor(() => expect(testDrive).toHaveBeenCalledTimes(1))
+    expect(testDrive.mock.calls[0][0].settings.endpoint).toBe('http://minio:9000')
+  })
+
+  it('rejects an endpoint that is not an http or https address', async () => {
+    render(<DriveForm drive={SAVED} services={SERVICES} onDone={vi.fn()} />)
+
+    fireEvent.change(inputOf('Endpoint'), { target: { value: 'ftp://files.example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }))
+
+    expect(await screen.findByText('Type a full address, like https://s3.example.com.')).toBeTruthy()
+    expect(testDrive).not.toHaveBeenCalled()
+  })
 })

@@ -3,6 +3,7 @@
 namespace BitApps\FM\Providers;
 
 use BitApps\FM\Config;
+use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Exception\PreCommandException;
 
 use function BitApps\FM\Functions\fileSystemAdapter;
@@ -441,6 +442,15 @@ class PermissionsProvider
     public function isDashboardRequest(): bool
     {
         return $this->isRequestForAdminArea() && $this->isDisabledForAdmin();
+    }
+
+    /**
+     * Whether this is an admin File Manager request from a user who may manage drives, so every drive is open in full.
+     */
+    public function isDriveManagerRequest(): bool
+    {
+        return $this->isRequestForAdminArea()
+            && Capabilities::filter(DriveAccess::MANAGE_CAPABILITY, DriveAccess::MANAGE_DEFAULT);
     }
 
     public function getFolderOption()

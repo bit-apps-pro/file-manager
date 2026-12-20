@@ -37,7 +37,6 @@ use BitApps\FM\Providers\VersionMigrationProvider;
 use BitApps\FM\Vendor\BitApps\WPKit\Hooks\Hooks;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\RequestType;
 use BitApps\FM\Vendor\BitApps\WPKit\Migration\MigrationHelper;
-use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
 use BitApps\FM\Vendor\BitApps\WPTelemetry\Telemetry\Report\Report;
 
 use BitApps\FM\Vendor\BitApps\WPTelemetry\Telemetry\Telemetry;
@@ -235,13 +234,11 @@ final class Plugin
     {
         if (!isset($this->_container['drives'])) {
             $permissions = $this->permissions();
-            $managerMode = $permissions->isDashboardRequest()
-                && Capabilities::filter(DriveAccess::MANAGE_CAPABILITY, DriveAccess::MANAGE_DEFAULT);
 
             $this->_container['drives'] = new DriveRoots(
                 new WpDriveRecords(),
                 StorageFactory::forSite(),
-                new DriveAccess($permissions->allCommands(), $managerMode)
+                new DriveAccess($permissions->allCommands(), $permissions->isDriveManagerRequest())
             );
         }
 
