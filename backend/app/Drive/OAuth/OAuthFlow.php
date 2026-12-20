@@ -76,8 +76,9 @@ final class OAuthFlow
     /**
      * Returns the sign-in URL of a saved drive for this admin, with a new state and, when the service uses it, a PKCE challenge.
      */
-    public function start(DriveRecord $drive, int $userId): string
+    public function start(int $driveId, int $userId): string
     {
+        $drive    = $this->store->find($driveId);
         $oauth    = $this->definition($drive)->oauth() ?? throw new InvalidArgumentException('This drive does not use a sign-in.');
         $verifier = $oauth->pkce() ? Base64Url::random(self::VERIFIER_BYTES) : null;
         $params   = [
@@ -109,8 +110,7 @@ final class OAuthFlow
             throw new OAuthError(OAuthError::DENIED, \sprintf('%s did not give access. Sign in again and allow access.', $definition->label()));
         }
 
-        $client = new OAuthClient($oauth, $this->http, $definition->label());
-        $answer = $client->exchange($drive->settings(), $this->store->open($drive), (string) ($query['code'] ?? ''), $this->redirectUrl, $taken['verifier'], $query);
+        $answer = (new OAuthClient($oauth, $this->http, $definition->label()))->exchange($drive->settings(), $this->store->open($drive), (string) ($query['code'] ?? ''), $this->redirectUrl, $taken['verifier'], $query);
         $this->saveSignIn($drive->id(), OAuthTokens::fromAnswer($answer, ($this->clock)()), $oauth->apiSettings($answer, $query));
 
         $status = $this->factory->statusAfterTest($this->store->find($drive->id()));

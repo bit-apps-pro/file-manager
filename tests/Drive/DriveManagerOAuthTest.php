@@ -10,6 +10,7 @@ use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\DriveTokenStore;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Service\DriveContext;
@@ -49,6 +50,8 @@ final class DriveManagerOAuthTest extends TestCase
 
     private DriveTokenStore $tokens;
 
+    private FakeHttpTransport $http;
+
     protected function setUp(): void
     {
         if (!\defined('ABSPATH')) {
@@ -59,6 +62,7 @@ final class DriveManagerOAuthTest extends TestCase
         $this->records = new InMemoryDriveRecords();
         $this->box     = new SecretBox('salt');
         $this->service = new FakeOAuthService();
+        $this->http    = new FakeHttpTransport();
         $this->tokens  = new DriveTokenStore($this->records, $this->box, new DriveLock(new DriveTempFolder($this->dir), 0));
     }
 
@@ -167,6 +171,43 @@ final class DriveManagerOAuthTest extends TestCase
         $this->assertSame([], (new S3Service())->signInKeys());
     }
 
+    public function testRemoveRevokesTheRefreshToken(): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT', 2000, 'RT'));
+        $this->http->queue(new HttpResponse(200, [], ''));
+
+        $this->manager()->remove($id);
+
+        $sent = $this->http->sent();
+        $this->assertCount(1, $sent);
+        $this->assertSame('POST', $sent[0]->method());
+        $this->assertSame('https://auth.example.com/revoke', $sent[0]->url());
+        $this->assertSame('token=RT', $sent[0]->body());
+        $this->assertNull($this->records->find($id));
+    }
+
+    public function testFailedRevokeStillRemoves(): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT', 2000, 'RT'));
+        $this->http->queue(new HttpResponse(500, [], 'RT is bad'));
+
+        $this->manager()->remove($id);
+
+        $this->assertNull($this->records->find($id));
+    }
+
+    public function testRemoveWithoutTokensSendsNothing(): void
+    {
+        $id = $this->createDrive()->id();
+
+        $this->manager()->remove($id);
+
+        $this->assertSame([], $this->http->sent());
+        $this->assertNull($this->records->find($id));
+    }
+
     private function createDrive(): DriveRecord
     {
         return $this->manager()->save(null, 'G', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => 'CS'], self::ACCESS);
@@ -174,7 +215,7 @@ final class DriveManagerOAuthTest extends TestCase
 
     private function manager(): DriveManager
     {
-        $http     = new FakeHttpTransport();
+        $http     = $this->http;
         $registry = new ServiceRegistry([new S3Service(), $this->service]);
         $factory  = new StorageFactory($this->box, static fn (bool $insecure) => $http, $registry);
 

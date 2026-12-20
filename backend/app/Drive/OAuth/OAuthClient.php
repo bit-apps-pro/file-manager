@@ -33,14 +33,6 @@ final class OAuthClient
     }
 
     /**
-     * Returns the sign-in definition.
-     */
-    public function oauth(): OAuthDefinition
-    {
-        return $this->oauth;
-    }
-
-    /**
      * Exchanges a callback's code for tokens; throws OAuthError when the service refuses or sends no refresh token.
      */
     public function exchange(array $settings, array $secrets, string $code, string $redirectUrl, ?string $verifier, array $callback): array
@@ -76,6 +68,21 @@ final class OAuthClient
 
         return self::tokenAnswer($response)
             ?? throw new StorageException(\sprintf('%s did not answer the token refresh. Try again in a moment.', $this->label));
+    }
+
+    /**
+     * Revokes a refresh token where the service has a revoke URL; throws StorageException when the service refuses.
+     */
+    public function revoke(array $settings, string $refreshToken): void
+    {
+        $url = $this->oauth->revokeUrl($settings);
+        if ($url === null) {
+            return;
+        }
+
+        if (!$this->post($url, ['token' => $refreshToken])->isOk()) {
+            throw new StorageException(\sprintf('%s did not end the sign-in.', $this->label));
+        }
     }
 
     /**

@@ -11,6 +11,7 @@ use BitApps\FM\Backup\Job\BackupBackgroundRunner;
 use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Drive\DriveRoots;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\OAuth\OAuthCallback;
 use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Drive\WpDriveRecords;
 
@@ -131,6 +132,7 @@ final class Plugin
         (new ZipJobCleanupSchedule())->register();
         (new BackupBackgroundRunner())->register();
         DriveTempFolder::registerSweep();
+        OAuthCallback::register();
     }
 
     /**

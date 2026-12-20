@@ -4,8 +4,10 @@ namespace BitApps\FM\Drive;
 
 \defined('ABSPATH') || exit();
 
+use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
 use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\Secret\SecretUnreadable;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use InvalidArgumentException;
 
@@ -109,11 +111,33 @@ final class DriveManager
     }
 
     /**
-     * Removes the drive record only; files in the cloud are never touched.
+     * Removes the drive record, after ending its sign-in where the service allows it; files in the cloud are never touched.
      */
     public function remove(int $id): void
     {
-        $this->records->delete($this->find($id)->id());
+        $drive = $this->find($id);
+        $this->revokeSignIn($drive);
+        $this->records->delete($drive->id());
+    }
+
+    /**
+     * Revokes a sign-in drive's refresh token, best effort: a failing service or unreadable secrets never block the removal.
+     */
+    private function revokeSignIn(DriveRecord $drive): void
+    {
+        $client = $this->factory->oauthClient($drive->service());
+        if ($client === null) {
+            return;
+        }
+
+        try {
+            $tokens = OAuthTokens::fromSecrets($this->secrets->open($drive->secrets()));
+            if ($tokens !== null) {
+                $client->revoke($drive->settings(), $tokens->refreshToken());
+            }
+        } catch (StorageException|SecretUnreadable $e) {
+            return;
+        }
     }
 
     /**

@@ -118,17 +118,27 @@ final class StorageFactory
     }
 
     /**
+     * Returns the token client of a sign-in service, or null for a service that uses keys.
+     */
+    public function oauthClient(string $service): ?OAuthClient
+    {
+        $definition = $this->services->get($service);
+        $oauth      = $definition->oauth();
+
+        return $oauth === null ? null : new OAuthClient($oauth, ($this->transportFor)(false), $definition->label());
+    }
+
+    /**
      * Returns the token source of a saved sign-in drive, or null.
      */
     private function tokenSource(ServiceDefinition $definition, ?int $driveId): ?TokenSource
     {
-        $oauth = $definition->oauth();
-        if ($oauth === null || $driveId === null) {
+        $client = $driveId === null ? null : $this->oauthClient($definition->key());
+        if ($client === null) {
             return null;
         }
 
         $this->tokens ??= new DriveTokenStore(new WpDriveRecords(), $this->secrets, new DriveLock());
-        $client = new OAuthClient($oauth, ($this->transportFor)(false), $definition->label());
 
         return new DriveTokenSource($driveId, $this->tokens, $client, $this->clock);
     }

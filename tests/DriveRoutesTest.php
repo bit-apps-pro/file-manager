@@ -10,6 +10,7 @@ use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Http\Controllers\DriveController;
+use BitApps\FM\Http\Requests\Drives\DriveConnectRequest;
 use BitApps\FM\Http\Requests\Drives\DriveDeleteRequest;
 use BitApps\FM\Http\Requests\Drives\DriveListRequest;
 use BitApps\FM\Http\Requests\Drives\DriveSaveRequest;
@@ -79,12 +80,13 @@ class DriveRoutesTest extends TestCase
     public static function requests(): array
     {
         return [
-            'get'    => [DriveListRequest::class],
-            'test'   => [DriveTestRequest::class],
-            'save'   => [DriveSaveRequest::class],
-            'toggle' => [DriveToggleRequest::class],
-            'delete' => [DriveDeleteRequest::class],
-            'users'  => [DriveUsersRequest::class],
+            'get'     => [DriveListRequest::class],
+            'test'    => [DriveTestRequest::class],
+            'save'    => [DriveSaveRequest::class],
+            'toggle'  => [DriveToggleRequest::class],
+            'delete'  => [DriveDeleteRequest::class],
+            'users'   => [DriveUsersRequest::class],
+            'connect' => [DriveConnectRequest::class],
         ];
     }
 

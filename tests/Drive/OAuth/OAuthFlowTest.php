@@ -31,7 +31,7 @@ final class OAuthFlowTest extends OAuthTestCase
     {
         $this->service->pkce = true;
 
-        $url = $this->flow()->start($this->drive(), 9);
+        $url = $this->flow()->start($this->drive()->id(), 9);
 
         [$base, $query] = explode('?', $url, 2);
         parse_str($query, $params);
@@ -50,7 +50,7 @@ final class OAuthFlowTest extends OAuthTestCase
 
     public function testStartWithoutPkceSendsNoChallenge(): void
     {
-        parse_str((string) parse_url($this->flow()->start($this->drive(), 9), PHP_URL_QUERY), $params);
+        parse_str((string) parse_url($this->flow()->start($this->drive()->id(), 9), PHP_URL_QUERY), $params);
 
         $this->assertArrayNotHasKey('code_challenge', $params);
     }
@@ -58,7 +58,7 @@ final class OAuthFlowTest extends OAuthTestCase
     public function testFinishExchangesTheCodeAndSavesTokens(): void
     {
         $drive = $this->drive();
-        $state = $this->stateOf($this->flow()->start($drive, 9));
+        $state = $this->stateOf($this->flow()->start($drive->id(), 9));
         $this->answer(200, self::TOKEN_ANSWER);
 
         $id = $this->flow()->finish(['state' => $state, 'code' => 'C0DE'], 9);
@@ -79,7 +79,7 @@ final class OAuthFlowTest extends OAuthTestCase
     public function testFinishSendsTheVerifierWhenPkceIsOn(): void
     {
         $this->service->pkce = true;
-        $state               = $this->stateOf($this->flow()->start($this->drive(), 9));
+        $state               = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
         $this->answer(200, self::TOKEN_ANSWER);
 
         $this->flow()->finish(['state' => $state, 'code' => 'C0DE'], 9);
@@ -91,7 +91,7 @@ final class OAuthFlowTest extends OAuthTestCase
     {
         $drive = $this->drive(['refreshToken' => 'RT-OLD']);
         $this->store->markNeedsReconnect($drive->id(), 'Cloud ended the sign-in. Sign in again.');
-        $state = $this->stateOf($this->flow()->start($this->records->find($drive->id()), 9));
+        $state = $this->stateOf($this->flow()->start($drive->id(), 9));
         $this->answer(200, self::TOKEN_ANSWER);
 
         $this->flow()->finish(['state' => $state, 'code' => 'C0DE'], 9);
@@ -101,7 +101,7 @@ final class OAuthFlowTest extends OAuthTestCase
 
     public function testFailingTestAfterSignInSetsError(): void
     {
-        $state                    = $this->stateOf($this->flow()->start($this->drive(), 9));
+        $state                    = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
         $this->service->onStorage = static function (): void {
             throw new StorageException('The drive did not answer.');
         };
@@ -115,7 +115,7 @@ final class OAuthFlowTest extends OAuthTestCase
     public function testBadStateSavesNothing(): void
     {
         $drive = $this->drive();
-        $this->flow()->start($drive, 9);
+        $this->flow()->start($drive->id(), 9);
 
         $error = $this->finishFails(['state' => 'bfm1.' . str_repeat('A', 43), 'code' => 'C0DE']);
 
@@ -126,7 +126,7 @@ final class OAuthFlowTest extends OAuthTestCase
 
     public function testStateOfAnotherUserIsRefused(): void
     {
-        $state = $this->stateOf($this->flow()->start($this->drive(), 9));
+        $state = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
 
         $this->assertSame(OAuthError::BAD_STATE, $this->finishFails(['state' => $state, 'code' => 'C0DE'], 8)->reason());
     }
@@ -134,7 +134,7 @@ final class OAuthFlowTest extends OAuthTestCase
     public function testStateOfADeletedDriveIsRefused(): void
     {
         $drive = $this->drive();
-        $state = $this->stateOf($this->flow()->start($drive, 9));
+        $state = $this->stateOf($this->flow()->start($drive->id(), 9));
         $this->records->delete($drive->id());
 
         $this->assertSame(OAuthError::BAD_STATE, $this->finishFails(['state' => $state, 'code' => 'C0DE'])->reason());
@@ -143,7 +143,7 @@ final class OAuthFlowTest extends OAuthTestCase
 
     public function testDeniedSignInIsReported(): void
     {
-        $state = $this->stateOf($this->flow()->start($this->drive(), 9));
+        $state = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
 
         $error = $this->finishFails(['state' => $state, 'error' => 'access_denied']);
 
@@ -154,7 +154,7 @@ final class OAuthFlowTest extends OAuthTestCase
     public function testFailedExchangeHidesTheAnswer(): void
     {
         $drive = $this->drive();
-        $state = $this->stateOf($this->flow()->start($drive, 9));
+        $state = $this->stateOf($this->flow()->start($drive->id(), 9));
         $this->answer(400, ['error' => 'invalid_client', 'error_description' => 'secret CS leaked RT-LEAK']);
 
         $error = $this->finishFails(['state' => $state, 'code' => 'C0DE']);
@@ -167,7 +167,7 @@ final class OAuthFlowTest extends OAuthTestCase
 
     public function testAnswerWithoutRefreshTokenFails(): void
     {
-        $state = $this->stateOf($this->flow()->start($this->drive(), 9));
+        $state = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
         $this->answer(200, ['access_token' => 'AT', 'expires_in' => 3600]);
 
         $this->assertSame(OAuthError::EXCHANGE_FAILED, $this->finishFails(['state' => $state, 'code' => 'C0DE'])->reason());

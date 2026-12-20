@@ -11,9 +11,11 @@ use BitApps\FM\Drive\DriveManager;
 use BitApps\FM\Drive\DriveNotFound;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\OAuth\OAuthFlow;
 use BitApps\FM\Drive\Secret\SecretUnreadable;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use BitApps\FM\Drive\Service\ServiceRegistry;
+use BitApps\FM\Http\Requests\Drives\DriveConnectRequest;
 use BitApps\FM\Http\Requests\Drives\DriveDeleteRequest;
 use BitApps\FM\Http\Requests\Drives\DriveListRequest;
 use BitApps\FM\Http\Requests\Drives\DriveSaveRequest;
@@ -42,12 +44,15 @@ final class DriveController
 
     private DriveManager $drives;
 
+    private ?OAuthFlow $signIn;
+
     /**
-     * Uses the given drive manager, or the one for this site.
+     * Uses the given drive manager and sign-in flow, or the ones for this site (the flow is built on first use).
      */
-    public function __construct(?DriveManager $drives = null)
+    public function __construct(?DriveManager $drives = null, ?OAuthFlow $signIn = null)
     {
         $this->drives = $drives ?? DriveManager::forSite();
+        $this->signIn = $signIn;
     }
 
     /**
@@ -117,6 +122,18 @@ final class DriveController
         $enabled = filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN);
 
         return $this->respond(fn (): array => $this->drives->toggle((int) self::id($request), $enabled)->toPublicArray());
+    }
+
+    /**
+     * Starts a sign-in for a saved drive and returns the service's sign-in URL for the browser.
+     */
+    public function connect(DriveConnectRequest $request)
+    {
+        return $this->respond(function () use ($request): array {
+            $this->signIn ??= OAuthFlow::forSite();
+
+            return ['url' => $this->signIn->start((int) self::id($request), get_current_user_id())];
+        });
     }
 
     /**
