@@ -144,7 +144,7 @@ final class ZohoServiceTest extends TestCase
         $http = new FakeHttpTransport();
         $http->queue(new HttpResponse(200, [], '{"status":"success"}'));
 
-        (new OAuthClient((new ZohoService())->oauth(), $http, 'Zoho WorkDrive'))->revoke(self::SIGNED_IN, 'RT 1');
+        (new OAuthClient((new ZohoService())->oauth(), $http, 'Zoho WorkDrive'))->revoke(self::SIGNED_IN, ['refreshToken' => 'RT 1']);
 
         $this->assertSame('https://accounts.zoho.eu/oauth/v2/token/revoke?token=RT%201', $http->sent()[0]->url());
         $this->assertSame('', $http->sent()[0]->body());

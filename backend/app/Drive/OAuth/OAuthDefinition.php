@@ -59,7 +59,7 @@ class OAuthDefinition
     }
 
     /**
-     * Returns the URL that revokes a refresh token, or null when the service has none.
+     * Returns the URL that ends a sign-in, or null when the service has none.
      */
     public function revokeUrl(array $settings): ?string
     {
@@ -70,6 +70,14 @@ class OAuthDefinition
      * Tells whether the revoke URL takes the token in its query instead of a form body.
      */
     public function revokesInQuery(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Tells whether the revoke URL ends the sign-in of the access token that authorizes the call, instead of taking the refresh token.
+     */
+    public function revokesAccessToken(): bool
     {
         return false;
     }

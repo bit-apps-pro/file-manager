@@ -10,7 +10,7 @@ use BitApps\FM\Drive\Http\HttpTransport;
 use BitApps\FM\Drive\Http\StorageException;
 
 /**
- * Talks to a service's token URL: code exchange and refresh. Errors never carry the answer body, which may hold tokens.
+ * Talks to a service's sign-in URLs: code exchange, refresh and revoke. Errors never carry the answer body, which may hold tokens.
  */
 final class OAuthClient
 {
@@ -71,21 +71,41 @@ final class OAuthClient
     }
 
     /**
-     * Revokes a refresh token where the service has a revoke URL; throws StorageException when the service refuses.
+     * Ends the sign-in where the service has a revoke URL; throws SignInRequired when it has ended already, StorageException when the service refuses.
      */
-    public function revoke(array $settings, string $refreshToken): void
+    public function revoke(array $settings, array $secrets): void
     {
         $url = $this->oauth->revokeUrl($settings);
         if ($url === null) {
             return;
         }
 
-        $response = $this->oauth->revokesInQuery()
-            ? $this->post($url . '?' . http_build_query(['token' => $refreshToken], '', '&', PHP_QUERY_RFC3986), [])
-            : $this->post($url, ['token' => $refreshToken]);
+        $response = $this->oauth->revokesAccessToken()
+            ? $this->revokeAccessToken($url, (string) $this->refresh($settings, $secrets)['access_token'])
+            : $this->revokeRefreshToken($url, (string) ($secrets['refreshToken'] ?? ''));
         if (!$response->isOk()) {
             throw new StorageException(\sprintf('%s did not end the sign-in.', $this->label));
         }
+    }
+
+    /**
+     * Sends the refresh token to the revoke URL, in the query or in a form body.
+     */
+    private function revokeRefreshToken(string $url, string $refreshToken): HttpResponse
+    {
+        return $this->oauth->revokesInQuery()
+            ? $this->post($url . '?' . http_build_query(['token' => $refreshToken], '', '&', PHP_QUERY_RFC3986), [])
+            : $this->post($url, ['token' => $refreshToken]);
+    }
+
+    /**
+     * Calls the revoke URL with the access token as authorization and an empty JSON argument.
+     */
+    private function revokeAccessToken(string $url, string $accessToken): HttpResponse
+    {
+        $headers = ['Authorization' => 'Bearer ' . $accessToken, 'Content-Type' => 'application/json'];
+
+        return $this->http->send(new HttpRequest('POST', $url, $headers, 'null', null, self::TIMEOUT_SECONDS));
     }
 
     /**

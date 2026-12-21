@@ -178,7 +178,7 @@ final class DriveManager
     }
 
     /**
-     * Revokes a sign-in drive's refresh token, best effort: a failing service or unreadable secrets never block the removal.
+     * Ends a sign-in drive's sign-in, best effort: a failing service or unreadable secrets never block the removal.
      */
     private function revokeSignIn(DriveRecord $drive): void
     {
@@ -188,9 +188,9 @@ final class DriveManager
         }
 
         try {
-            $tokens = OAuthTokens::fromSecrets($this->secrets->open($drive->secrets()));
-            if ($tokens !== null) {
-                $client->revoke($drive->settings(), $tokens->refreshToken());
+            $secrets = $this->secrets->open($drive->secrets());
+            if (OAuthTokens::fromSecrets($secrets) !== null) {
+                $client->revoke($drive->settings(), $secrets);
             }
         } catch (StorageException|SecretUnreadable $e) {
             return;

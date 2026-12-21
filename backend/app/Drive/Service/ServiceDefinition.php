@@ -17,7 +17,7 @@ abstract class ServiceDefinition
 
     public const OAUTH = 'oauth';
 
-    private const CLOUD_ID = '/^[A-Za-z0-9!._-]{1,256}$/';
+    private const CLOUD_ID = '/^[A-Za-z0-9!:._-]{1,256}$/';
 
     private const MAX_NAME_LENGTH = 255;
 

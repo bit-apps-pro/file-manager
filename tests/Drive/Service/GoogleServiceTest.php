@@ -94,6 +94,13 @@ final class GoogleServiceTest extends TestCase
         (new GoogleService())->cleanSettings(['clientId' => ' ']);
     }
 
+    public function testStartFolderIdMayHoldAColon(): void
+    {
+        $folder = ['id' => 'id:a4ayc_80_OEAAAAAAAAAXw', 'name' => 'n'];
+
+        $this->assertSame($folder, (new GoogleService())->cleanSettings(['clientId' => 'c', 'startFolder' => $folder])['startFolder']);
+    }
+
     public function testBadStartFolderIdIsRefused(): void
     {
         $this->expectException(InvalidArgumentException::class);
