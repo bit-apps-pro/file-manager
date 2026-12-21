@@ -33,7 +33,7 @@ final class ServiceRegistry
      */
     public static function forSite(): self
     {
-        return new self([new S3Service(), new GoogleService(), new OneDriveService(), new ZohoService()]);
+        return new self([new S3Service(), new GoogleService(), new OneDriveService(), new DropboxService(), new ZohoService()]);
     }
 
     /**

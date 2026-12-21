@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests\Drive\Service;
 
+use BitApps\FM\Drive\Service\ServiceDefinition;
 use BitApps\FM\Drive\Service\ServiceField;
 use BitApps\FM\Drive\Service\ServiceRegistry;
 use InvalidArgumentException;
@@ -45,6 +46,13 @@ final class ServiceRegistryTest extends TestCase
         $this->assertSame(['endpoint', 'region', 'bucket', 'pathStyle', 'prefix', 'allowInsecure', 'accessKey', 'secretKey'], $names);
         $this->assertSame([], $s3->guide());
         $this->assertSame(['accessKey', 'secretKey'], $s3->secretKeys());
+    }
+
+    public function testRegistryListsTheServicesInTheOrderOfTheForm(): void
+    {
+        $keys = array_map(static fn (ServiceDefinition $service): string => $service->key(), ServiceRegistry::forSite()->all());
+
+        $this->assertSame(['s3', 'google', 'onedrive', 'dropbox', 'zoho'], $keys);
     }
 
     public function testUnknownServiceIsRefused(): void
