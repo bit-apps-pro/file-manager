@@ -5,6 +5,7 @@ namespace BitApps\FM\Drive\Elfinder;
 \defined('ABSPATH') || exit();
 
 use BitApps\FM\Config;
+use BitApps\FM\Drive\Cloud\CloudStorage;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Drive\Storage\StorageItem;
@@ -129,6 +130,9 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
         $this->temp                   = $this->options['bitfmTemp'] ?? DriveTempFolder::forSite();
         $this->options['disabled']    = array_values(array_unique(array_merge((array) ($this->options['disabled'] ?? []), self::ALWAYS_DISABLED)));
         $this->options['separator']   = self::SEPARATOR;
+        if (!empty($this->ARGS['reload']) && $this->storage instanceof CloudStorage) {
+            $this->storage->refresh();
+        }
 
         return true;
     }

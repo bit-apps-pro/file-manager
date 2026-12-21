@@ -72,7 +72,7 @@ final class ZohoStorage extends CloudStorage
      */
     protected function rootId(): string
     {
-        return $this->rootId ??= $this->team()['myFolders'];
+        return $this->rootId ??= $this->cachedId('my-folders', fn (): string => $this->team()['myFolders']);
     }
 
     /**

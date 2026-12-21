@@ -5,7 +5,7 @@ namespace BitApps\FM\Drive\Cloud;
 \defined('ABSPATH') || exit();
 
 /**
- * Turns drive paths into service IDs by walking from the root folder, listing each folder once per request.
+ * Turns drive paths into service IDs by walking from the root folder, listing each folder at most once per request.
  *
  * Two items with the same name in one folder: the oldest keeps the name, each other gets "name (id:<first 6 of its ID>)"
  * before the extension, so a name never changes when a sibling is renamed or removed.
@@ -29,10 +29,18 @@ final class PathResolver
     private array $listed = [];
 
     /**
-     * Uses the service's folder listing (folder ID to child items) and the ID of the drive's root folder.
+     * @var array<string, true> IDs of the folders whose listing came from the service in this request
      */
-    public function __construct(callable $listChildren, string $rootId)
+    private array $fresh = [];
+
+    private ?CloudCache $cache;
+
+    /**
+     * Uses the service's folder listing (folder ID to child items), the ID of the drive's root folder and the cache between requests.
+     */
+    public function __construct(callable $listChildren, string $rootId, ?CloudCache $cache = null)
     {
+        $this->cache        = $cache;
         $this->listChildren = $listChildren;
         $this->rootId       = $rootId;
     }
@@ -81,7 +89,21 @@ final class PathResolver
      */
     public function children(string $folderId): array
     {
-        return $this->listed[$folderId] ??= self::shownNames(($this->listChildren)($folderId));
+        return $this->listed[$folderId] ??= self::shownNames($this->cache?->listing($folderId) ?? $this->read($folderId));
+    }
+
+    /**
+     * Returns the items of a folder as the service lists them in this request; changes must not trust an older listing.
+     *
+     * @return array<string, CloudItem>
+     */
+    public function freshChildren(string $folderId): array
+    {
+        if (!isset($this->fresh[$folderId])) {
+            $this->listed[$folderId] = self::shownNames($this->read($folderId));
+        }
+
+        return $this->listed[$folderId];
     }
 
     /**
@@ -91,12 +113,38 @@ final class PathResolver
     {
         $item = $folderPath === '' ? null : $this->cachedItemOf($folderPath);
         if ($folderPath !== '' && $item === null) {
-            $this->listed = [];
+            $this->clear();
 
             return;
         }
 
-        unset($this->listed[$item === null ? $this->rootId : $item->id()]);
+        $folderId = $item === null ? $this->rootId : $item->id();
+        unset($this->listed[$folderId], $this->fresh[$folderId]);
+        $this->cache?->forgetListing($folderId);
+    }
+
+    /**
+     * Drops every cached listing.
+     */
+    public function clear(): void
+    {
+        $this->listed = [];
+        $this->fresh  = [];
+        $this->cache?->clear();
+    }
+
+    /**
+     * Reads a folder from the service and keeps the answer for the next requests.
+     *
+     * @return CloudItem[]
+     */
+    private function read(string $folderId): array
+    {
+        $items                  = ($this->listChildren)($folderId);
+        $this->fresh[$folderId] = true;
+        $this->cache?->keepListing($folderId, $items);
+
+        return $items;
     }
 
     /**

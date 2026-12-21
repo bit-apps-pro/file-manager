@@ -7,7 +7,9 @@ namespace BitApps\FM\Tests;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Drive\Elfinder\RemoteVolumeDriver;
 use BitApps\FM\Drive\Http\StorageException;
+use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
+use BitApps\FM\Tests\Drive\Cloud\FakeCloudStorage;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use elFinder;
 use PHPUnit\Framework\TestCase;
@@ -15,6 +17,7 @@ use ReflectionProperty;
 use WP_Mock;
 
 require_once __DIR__ . '/Drive/InMemoryStorage.php';
+require_once __DIR__ . '/Drive/Cloud/FakeCloudStorage.php';
 
 /**
  * The generic elFinder driver on top of a Storage: listing, file commands, temp files and errors.
@@ -255,7 +258,34 @@ class RemoteVolumeDriverTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
-    private function mount(InMemoryStorage $storage, array $options = []): elFinder
+    public function testReloadAsksTheCloudServiceAgain(): void
+    {
+        $cloud = new FakeCloudStorage();
+        $cloud->list('');
+        $cloud->add('root', 'late.txt', 'x');
+
+        $this->assertNotContains('late.txt', $this->namesInRoot($this->mount($cloud)));
+
+        $_GET['reload'] = '1';
+        $names          = $this->namesInRoot($this->mount($cloud));
+        unset($_GET['reload']);
+
+        $this->assertContains('late.txt', $names);
+    }
+
+    /**
+     * Returns the names elFinder shows in the root folder.
+     *
+     * @return string[]
+     */
+    private function namesInRoot(elFinder $finder): array
+    {
+        $root = $finder->exec('open', ['target' => '', 'init' => true, 'tree' => false]);
+
+        return array_column($root['files'], 'name');
+    }
+
+    private function mount(Storage $storage, array $options = []): elFinder
     {
         RemoteVolumeDriver::register();
 

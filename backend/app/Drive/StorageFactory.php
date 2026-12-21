@@ -4,6 +4,8 @@ namespace BitApps\FM\Drive;
 
 \defined('ABSPATH') || exit();
 
+use BitApps\FM\Drive\Cloud\CloudCache;
+use BitApps\FM\Drive\Cloud\CloudStorage;
 use BitApps\FM\Drive\Http\EndpointGuard;
 use BitApps\FM\Drive\Http\HttpTransport;
 use BitApps\FM\Drive\Http\StorageException;
@@ -82,7 +84,12 @@ final class StorageFactory
         $settings   = $definition->cleanSettings($settings) + $definition->signInSettings($settings);
         $transport  = ($this->transportFor)(!empty($settings['allowInsecure']));
 
-        return $definition->storage(new DriveContext($settings, $secrets, $transport, $this->tokenSource($definition, $driveId), $this->secrets));
+        $storage    = $definition->storage(new DriveContext($settings, $secrets, $transport, $this->tokenSource($definition, $driveId), $this->secrets));
+        if ($driveId !== null && $storage instanceof CloudStorage) {
+            $storage->useCache(new CloudCache($driveId . '|' . $service . '|' . json_encode($settings)));
+        }
+
+        return $storage;
     }
 
     /**

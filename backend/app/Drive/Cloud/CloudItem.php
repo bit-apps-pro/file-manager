@@ -103,4 +103,20 @@ final class CloudItem
     {
         return $this->created;
     }
+
+    /**
+     * Returns the item as plain values, for the cache between requests.
+     */
+    public function toArray(): array
+    {
+        return [$this->id, $this->name, $this->isFolder, $this->size, $this->modified, $this->mime, $this->locked, $this->created];
+    }
+
+    /**
+     * Returns the item kept with toArray().
+     */
+    public static function fromArray(array $values): self
+    {
+        return new self(...$values);
+    }
 }

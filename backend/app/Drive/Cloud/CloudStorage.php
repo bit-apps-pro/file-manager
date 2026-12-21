@@ -32,12 +32,31 @@ abstract class CloudStorage implements Storage
 
     private ?SecretBox $sessionBox;
 
+    private ?CloudCache $cache = null;
+
     /**
      * Seals upload session IDs with the box when one is given: some services' session IDs are URLs that work without a token.
      */
     public function __construct(?SecretBox $sessionBox = null)
     {
         $this->sessionBox = $sessionBox;
+    }
+
+    /**
+     * Shares folder listings between requests through the cache.
+     */
+    public function useCache(CloudCache $cache): void
+    {
+        $this->cache = $cache;
+        $this->paths = null;
+    }
+
+    /**
+     * Forgets every listing, so the next answer comes from the service.
+     */
+    public function refresh(): void
+    {
+        $this->paths()->clear();
     }
 
     /**
@@ -148,7 +167,12 @@ abstract class CloudStorage implements Storage
      */
     public function delete(string $path): void
     {
-        $this->deleteItem($this->fileId($path));
+        $item = $this->freshItemAt($path);
+        if ($item->isFolder()) {
+            throw self::notFound();
+        }
+
+        $this->deleteItem($item->id());
         $this->forgetParentOf($path);
     }
 
@@ -161,7 +185,12 @@ abstract class CloudStorage implements Storage
             throw new InvalidArgumentException('The drive root cannot be deleted.');
         }
 
-        $this->deleteItem($this->folderId($path));
+        $item = $this->freshItemAt($path);
+        if (!$item->isFolder()) {
+            throw self::notFound();
+        }
+
+        $this->deleteItem($item->id());
         $this->forgetParentOf($path);
     }
 
@@ -170,7 +199,7 @@ abstract class CloudStorage implements Storage
      */
     public function trash(string $path): void
     {
-        $this->trashItem($this->itemAt($path)->id());
+        $this->trashItem($this->freshItemAt($path)->id());
         $this->forgetParentOf($path);
     }
 
@@ -179,7 +208,7 @@ abstract class CloudStorage implements Storage
      */
     public function move(string $from, string $to): StorageItem
     {
-        $item              = $this->itemAt($from);
+        $item              = $this->freshItemAt($from);
         [$parentId, $name] = $this->freeTarget($to);
         $moved             = $this->moveItem($item->id(), $parentId, $name);
         $this->forgetParentOf($from);
@@ -250,7 +279,7 @@ abstract class CloudStorage implements Storage
      */
     public function test(): void
     {
-        $this->paths()->children($this->paths()->rootId());
+        $this->paths()->freshChildren($this->paths()->rootId());
     }
 
     /**
@@ -367,7 +396,17 @@ abstract class CloudStorage implements Storage
      */
     protected function paths(): PathResolver
     {
-        return $this->paths ??= new PathResolver(fn (string $folderId): array => $this->listChildren($folderId), $this->rootId());
+        return $this->paths ??= new PathResolver(fn (string $folderId): array => $this->listChildren($folderId), $this->rootId(), $this->cache);
+    }
+
+    /**
+     * Returns an ID that takes requests to find, from the cache when it is there.
+     *
+     * @param callable(): string $find
+     */
+    protected function cachedId(string $name, callable $find): string
+    {
+        return $this->cache === null ? $find() : $this->cache->id($name, $find);
     }
 
     /**
@@ -456,7 +495,7 @@ abstract class CloudStorage implements Storage
     private function ensureFolder(string $path): CloudItem
     {
         [$parentId, $name] = $this->newParentAndName($path);
-        $existing          = $this->paths()->children($parentId)[$name] ?? null;
+        $existing          = $this->paths()->children($parentId)[$name] ?? $this->paths()->freshChildren($parentId)[$name] ?? null;
         if ($existing !== null) {
             return $existing->isFolder() ? $existing : throw new StorageException('A file with this name already exists.');
         }
@@ -491,7 +530,7 @@ abstract class CloudStorage implements Storage
     private function freeTarget(string $path): array
     {
         [$parentId, $name] = $this->parentAndName($path);
-        if (isset($this->paths()->children($parentId)[$name])) {
+        if (isset($this->paths()->freshChildren($parentId)[$name])) {
             throw new StorageException('An item with this name already exists.');
         }
 
@@ -503,7 +542,7 @@ abstract class CloudStorage implements Storage
      */
     private function replaceableId(string $parentId, string $name): ?string
     {
-        $existing = $this->paths()->children($parentId)[$name] ?? null;
+        $existing = $this->paths()->freshChildren($parentId)[$name] ?? null;
         if ($existing !== null && $existing->isFolder()) {
             throw new StorageException('A folder with this name already exists.');
         }
@@ -551,6 +590,16 @@ abstract class CloudStorage implements Storage
         }
 
         return $this->paths()->itemOf($path) ?? throw self::notFound();
+    }
+
+    /**
+     * Returns the item at a path below the root as the service has it now, or throws not found; a change must never hit an old ID.
+     */
+    private function freshItemAt(string $path): CloudItem
+    {
+        [$parentId, $name] = $this->parentAndName($path);
+
+        return $this->paths()->freshChildren($parentId)[$name] ?? throw self::notFound();
     }
 
     /**

@@ -73,6 +73,18 @@ final class FakeCloudStorage extends CloudStorage
         return \count(array_filter($this->items, static fn (array $entry): bool => $entry['parent'] === $parent && $entry['item']->name() === $name));
     }
 
+    /**
+     * Renames an item as another program would, without the plugin.
+     */
+    public function renameElsewhere(string $parent, string $name, string $newName): void
+    {
+        foreach ($this->items as $id => $entry) {
+            if ($entry['parent'] === $parent && $entry['item']->name() === $name) {
+                $this->items[$id]['item'] = new CloudItem($id, $newName, $entry['item']->isFolder(), $entry['item']->size(), 100, '', false, $entry['item']->created());
+            }
+        }
+    }
+
     protected function rootId(): string
     {
         return 'root';
