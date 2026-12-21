@@ -20,6 +20,8 @@ final class DropboxApi
 
     private const CONTENT = 'https://content.dropboxapi.com/2/';
 
+    private const UNAUTHORIZED = 401;
+
     private const REFUSED = 409;
 
     private const NOT_FOUND = 404;
@@ -29,6 +31,8 @@ final class DropboxApi
     private const NOT_FOUND_TAG = 'not_found';
 
     private const NO_SPACE = 'The Dropbox account has no free space left.';
+
+    private const MISSING_PERMISSION = 'The Dropbox app is missing a permission. Turn on the permissions from the setup steps, then sign in again.';
 
     private const BAD_NAME = 'Dropbox does not allow this name.';
 
@@ -44,7 +48,7 @@ final class DropboxApi
         'disallowed_name'    => self::BAD_NAME,
         'malformed_path'     => self::BAD_NAME,
         'too_many_files'     => 'Dropbox cannot move or copy this many files at once. Try smaller folders.',
-        'missing_scope'      => 'The Dropbox app is missing a permission. Turn on the permissions from the setup steps, then sign in again.',
+        'missing_scope'      => self::MISSING_PERMISSION,
     ];
 
     private CloudApi $api;
@@ -87,12 +91,17 @@ final class DropboxApi
     }
 
     /**
-     * Downloads file content into a local file; a refused download has no readable reason and counts as not found.
+     * Downloads file content into a local file. A refused download has no readable reason: a 409 counts as not found, and a
+     * 401 that stays after a token refresh is a missing permission.
      */
     public function download(string $route, array $arg, array $headers, string $saveTo): HttpResponse
     {
         $headers += ['Dropbox-API-Arg' => self::asciiJson($arg)] + $this->pathRoot();
         $response = $this->send(new HttpRequest('GET', self::CONTENT . $route, $headers, '', $saveTo));
+
+        if ($response->status() === self::UNAUTHORIZED) {
+            throw new StorageException(self::MISSING_PERMISSION, self::UNAUTHORIZED);
+        }
 
         return $response->status() === self::REFUSED ? self::asNotFound($response) : $response;
     }

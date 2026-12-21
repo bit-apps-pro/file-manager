@@ -334,6 +334,18 @@ final class DropboxStorageTest extends TestCase
         $this->storage()->test();
     }
 
+    public function testMissingScopeOfADownloadIsExplained(): void
+    {
+        $this->listing([self::file('id:a', 'a.txt', 5)]);
+        $this->http->queue(new HttpResponse(401, [], ''));
+        $this->http->queue(new HttpResponse(401, [], ''));
+
+        $this->expectException(StorageException::class);
+        $this->expectExceptionMessage('The Dropbox app is missing a permission. Turn on the permissions from the setup steps, then sign in again.');
+
+        $this->storage()->download('a.txt', $this->tmp);
+    }
+
     #[DataProvider('errors')]
     public function testKnownErrorsAreExplained(string $summary, string $message): void
     {
