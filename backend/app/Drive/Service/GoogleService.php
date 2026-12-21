@@ -100,7 +100,7 @@ final class GoogleService extends ServiceDefinition
     {
         return [
             __('In the Google Cloud console, create a project and turn on the Google Drive API.', 'file-manager'),
-            __('Set up the OAuth consent screen (External), add yourself as a user, then publish the app ("In production"). An app left in Testing must sign in again every 7 days.', 'file-manager'),
+            __('Set up the OAuth consent screen (External) and add yourself as a test user. An app left in Testing must sign in again every 7 days; to avoid that, add a home page and a privacy policy link under Branding, then publish the app ("In production").', 'file-manager'),
             __('Create an OAuth client ID of type "Web application".', 'file-manager'),
             __('Add the redirect URL shown here as an authorized redirect URI.', 'file-manager'),
             __('Copy the client ID and client secret into this form, save, and sign in. Google shows an "unverified app" notice once; continue as the app owner.', 'file-manager'),
