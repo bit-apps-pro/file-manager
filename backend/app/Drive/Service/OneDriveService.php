@@ -95,11 +95,11 @@ final class OneDriveService extends ServiceDefinition
     }
 
     /**
-     * Microsoft's sign-in for the tenant, with PKCE; Microsoft has no revoke URL.
+     * Microsoft's sign-in for the tenant, with PKCE; it always asks which account to use, since browsers often hold a personal and a work one. Microsoft has no revoke URL.
      */
     public function oauth(): OAuthDefinition
     {
-        return new OAuthDefinition(self::AUTHORIZE_URL, self::TOKEN_URL, null, self::SCOPES, ' ', true);
+        return new OAuthDefinition(self::AUTHORIZE_URL, self::TOKEN_URL, null, self::SCOPES, ' ', true, ['prompt' => 'select_account']);
     }
 
     /**

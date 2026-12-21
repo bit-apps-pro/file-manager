@@ -69,6 +69,11 @@ final class OneDriveServiceTest extends TestCase
         $this->assertTrue($oauth->pkce());
     }
 
+    public function testSignInAlwaysAsksWhichAccountToUse(): void
+    {
+        $this->assertSame(['prompt' => 'select_account'], (new OneDriveService())->oauth()->extraParams());
+    }
+
     public function testTenantDefaultsToCommon(): void
     {
         $this->assertSame(['clientId' => 'c', 'tenant' => 'common'], (new OneDriveService())->cleanSettings(['clientId' => 'c', 'tenant' => ' ']));
