@@ -116,7 +116,8 @@ final class OneDriveService extends ServiceDefinition
     public function guide(): array
     {
         return [
-            __('In the Microsoft Entra admin center (or Azure portal), open App registrations and add a new registration.', 'file-manager'),
+            __('Sign in to the Microsoft Entra admin center (or Azure portal) with an account that belongs to a Microsoft Entra directory. A personal Microsoft account without a directory cannot register apps; create a directory first, for example by signing up for Azure.', 'file-manager'),
+            __('Open App registrations and add a new registration.', 'file-manager'),
             __('For supported account types, pick "Accounts in any organizational directory and personal Microsoft accounts".', 'file-manager'),
             __('Add a redirect URI of platform "Web" with the redirect URL shown here.', 'file-manager'),
             __('Under API permissions, add the Microsoft Graph delegated permissions Files.ReadWrite and offline_access.', 'file-manager'),
