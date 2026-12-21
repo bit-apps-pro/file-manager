@@ -40,6 +40,13 @@ final class OneDriveStorage extends CloudStorage
 
     private const NO_ONEDRIVE = 'This Microsoft account has no OneDrive yet. Open onedrive.com once with this account, then try again.';
 
+    private const NO_LICENSE = 'This work or school account has no OneDrive. The organization needs a Microsoft 365 plan that includes OneDrive.';
+
+    /**
+     * Part of Microsoft Graph's error message when the organization has no SharePoint Online, which holds its OneDrives.
+     */
+    private const NO_LICENSE_ERROR = 'SPO license';
+
     private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
 
     private CloudApi $api;
@@ -245,11 +252,25 @@ final class OneDriveStorage extends CloudStorage
      */
     private function listPage(string $folderId, string $url): array
     {
-        try {
-            return $this->call('GET', $url);
-        } catch (StorageException $e) {
-            throw $folderId === self::MAIN_ROOT && $e->status() === 404 ? new StorageException(self::NO_ONEDRIVE) : $e;
+        $response = $this->api->send(new HttpRequest('GET', $url));
+        $noDrive  = $folderId === self::MAIN_ROOT ? self::missingDrive($response) : null;
+        if ($noDrive !== null) {
+            throw new StorageException($noDrive);
         }
+
+        return self::json($response);
+    }
+
+    /**
+     * Returns why the account has no OneDrive when the main folder's answer says so, else null.
+     */
+    private static function missingDrive(HttpResponse $response): ?string
+    {
+        if ($response->status() === 404) {
+            return self::NO_ONEDRIVE;
+        }
+
+        return $response->status() === 400 && str_contains($response->body(), self::NO_LICENSE_ERROR) ? self::NO_LICENSE : null;
     }
 
     /**

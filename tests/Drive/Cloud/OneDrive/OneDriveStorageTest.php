@@ -66,6 +66,26 @@ final class OneDriveStorageTest extends TestCase
         $this->storage()->list('');
     }
 
+    public function testOrganizationWithoutOneDriveGetsAClearMessage(): void
+    {
+        $this->json(['error' => ['code' => 'BadRequest', 'message' => 'Tenant does not have a SPO license.']], 400);
+
+        $this->expectException(StorageException::class);
+        $this->expectExceptionMessage('This work or school account has no OneDrive. The organization needs a Microsoft 365 plan that includes OneDrive.');
+
+        $this->storage()->list('');
+    }
+
+    public function testOtherBadRequestsKeepTheirMessage(): void
+    {
+        $this->json(['error' => ['code' => 'BadRequest', 'message' => 'Something else']], 400);
+
+        $this->expectException(StorageException::class);
+        $this->expectExceptionMessage('HTTP 400');
+
+        $this->storage()->list('');
+    }
+
     public function testListPagesWithNextLinkAndLocksOneNote(): void
     {
         $next = self::DRIVE . '/root/children?$skiptoken=X';
