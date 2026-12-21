@@ -11,6 +11,7 @@ const KNOWN_SERVICE_LABELS: Record<string, string> = {
   s3: __('S3-compatible'),
   google: __('Google Drive'),
   onedrive: __('OneDrive'),
+  dropbox: __('Dropbox'),
   zoho: __('Zoho WorkDrive')
 }
 

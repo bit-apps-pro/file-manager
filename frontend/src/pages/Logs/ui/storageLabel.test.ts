@@ -27,6 +27,7 @@ describe('storageLabel', () => {
     expect(storageLabel('', 'google')).toBe('Google Drive')
     expect(storageLabel('', 'onedrive')).toBe('OneDrive')
     expect(storageLabel('', 'zoho')).toBe('Zoho WorkDrive')
+    expect(storageLabel('', 'dropbox')).toBe('Dropbox')
   })
 
   it('shows the service id of an unknown drive service', () => {

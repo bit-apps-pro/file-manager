@@ -321,7 +321,7 @@ The full reference, the gotchas and a complete example (a board-members-only "Ar
 
 This plugin sends data to external services for certain features. Below is a summary of each service, what data is sent, and links to their terms and privacy policies.
 
-**Dropbox** — Cloud file storage integration via OAuth/API. Authentication tokens are sent to Dropbox during the OAuth connection flow. No file content is sent unless the user explicitly uploads or downloads files through the integration.
+**Dropbox** — Cloud drives and backups. When an admin adds a Dropbox drive with their own Dropbox app and signs in, the app key and secret and the sign-in tokens are sent to Dropbox (www.dropbox.com, api.dropboxapi.com, content.dropboxapi.com). File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
 * Terms: https://www.dropbox.com/terms
 * Privacy: https://www.dropbox.com/privacy
 
@@ -369,8 +369,8 @@ This plugin sends data to external services for certain features. Below is a sum
 - New: `bitapps_fm_backup_skip_paths` filter adds folders that every backup leaves out.
 - New: Optional passphrase encryption for backups. Turn on "Encrypt new backups" in the backup settings and set a passphrase. Each backup part is encrypted, and a restore asks for the passphrase when the saved one does not fit. If you lose the passphrase, the backup cannot be restored.
 - New: Decrypt tool to open encrypted backups without the plugin. Download it from the Backups screen and run it with PHP (7.2 or later, with sodium) on any computer.
-- New: Google Drive, OneDrive and Zoho WorkDrive drives with your own OAuth app. Add the drive on File Manager > Drives, follow the setup steps shown there, then sign in. Pick a start folder (for example a shared drive or a team folder). Delete moves items to the service's trash. Sign-in tokens are stored encrypted, and removing a drive ends its sign-in where the service allows it.
-- New: Backups to Google Drive, OneDrive and Zoho WorkDrive drives. Zoho WorkDrive drives take files of at most 20 MB and use backup parts of at most 20 MB, so a file too big for one part is left out of a Zoho backup, with a warning.
+- New: Google Drive, OneDrive, Dropbox and Zoho WorkDrive drives with your own OAuth app. Add the drive on File Manager > Drives, follow the setup steps shown there, then sign in. Pick a start folder (for example a shared drive or a team folder). Delete moves items to the service's trash. Sign-in tokens are stored encrypted, and removing a drive ends its sign-in where the service allows it.
+- New: Backups to Google Drive, OneDrive, Dropbox and Zoho WorkDrive drives. Backups deleted from Dropbox stay in its "Deleted files" until Dropbox removes them. Zoho WorkDrive drives take files of at most 20 MB and use backup parts of at most 20 MB, so a file too big for one part is left out of a Zoho backup, with a warning.
 
 = 7.1 =
 - New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
