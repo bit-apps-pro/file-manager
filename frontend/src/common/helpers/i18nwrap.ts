@@ -17,7 +17,8 @@ const sprintf = (text: string, ...vars: string[]) => {
 
   return text.replace(
     PLACEHOLDER,
-    (placeholder, position?: string) => (position ? vars[Number(position) - 1] : inOrder.shift()) ?? placeholder
+    (placeholder, position?: string) =>
+      (position ? vars[Number(position) - 1] : inOrder.shift()) ?? placeholder
   )
 }
 
