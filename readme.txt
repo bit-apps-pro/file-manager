@@ -333,9 +333,19 @@ This plugin sends data to external services for certain features. Below is a sum
 * Terms: https://www.zoho.com/terms.html
 * Privacy: https://www.zoho.com/privacy.html
 
-**OneDrive (Microsoft)** — Cloud file storage integration via OAuth/API. Authentication tokens are sent to Microsoft during the OAuth connection flow. No file content is sent unless the user explicitly uploads or downloads files through the integration.
+**OneDrive (Microsoft)** — Cloud drives and backups. When an admin adds a OneDrive drive with their own Microsoft app and signs in, the app's client ID and secret and the sign-in tokens are sent to Microsoft (login.microsoftonline.com, graph.microsoft.com). File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
 * Terms: https://www.microsoft.com/servicesagreement
 * Privacy: https://privacy.microsoft.com/
+
+**Google Drive** — Cloud drives and backups. When an admin adds a Google Drive drive with their own Google OAuth app and signs in, the app's client ID and secret and the sign-in tokens are sent to Google (accounts.google.com, oauth2.googleapis.com, www.googleapis.com). File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
+* Terms: https://policies.google.com/terms
+* Privacy: https://policies.google.com/privacy
+
+**Zoho WorkDrive** — Cloud drives and backups. When an admin adds a Zoho WorkDrive drive with their own Zoho app and signs in, the app's client ID and secret and the sign-in tokens are sent to Zoho's servers in the account's data center. File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
+* Terms: https://www.zoho.com/terms.html
+* Privacy: https://www.zoho.com/privacy.html
+
+**S3-compatible storage** — Cloud drives and backups. The admin chooses the storage provider (for example AWS S3, Cloudflare R2 or Backblaze B2) and enters its address and keys. Signed requests go only to that address. File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one. The terms and the privacy policy of the chosen provider apply.
 
 **Online-Convert** — File format conversion API. File data is sent to Online-Convert servers when a user converts a file to a different format through the integration.
 * Terms: https://www.online-convert.com/terms
@@ -359,6 +369,8 @@ This plugin sends data to external services for certain features. Below is a sum
 - New: `bitapps_fm_backup_skip_paths` filter adds folders that every backup leaves out.
 - New: Optional passphrase encryption for backups. Turn on "Encrypt new backups" in the backup settings and set a passphrase. Each backup part is encrypted, and a restore asks for the passphrase when the saved one does not fit. If you lose the passphrase, the backup cannot be restored.
 - New: Decrypt tool to open encrypted backups without the plugin. Download it from the Backups screen and run it with PHP (7.2 or later, with sodium) on any computer.
+- New: Google Drive, OneDrive and Zoho WorkDrive drives with your own OAuth app. Add the drive on File Manager > Drives, follow the setup steps shown there, then sign in. Pick a start folder (for example a shared drive or a team folder). Delete moves items to the service's trash. Sign-in tokens are stored encrypted, and removing a drive ends its sign-in where the service allows it.
+- New: Backups to Google Drive, OneDrive and Zoho WorkDrive drives. Zoho WorkDrive drives take files of at most 20 MB and use backup parts of at most 20 MB, so a file too big for one part is left out of a Zoho backup, with a warning.
 
 = 7.1 =
 - New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
