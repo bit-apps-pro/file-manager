@@ -118,7 +118,7 @@ final class OneDriveService extends ServiceDefinition
         return [
             __('Sign in to the Microsoft Entra admin center (or Azure portal) with an account that belongs to a Microsoft Entra directory. A personal Microsoft account without a directory cannot register apps; create a directory first, for example by signing up for Azure.', 'file-manager'),
             __('Open App registrations and add a new registration.', 'file-manager'),
-            __('For supported account types, pick "Accounts in any organizational directory and personal Microsoft accounts".', 'file-manager'),
+            __('For supported account types, pick "Any Entra ID Tenant + Personal Microsoft accounts".', 'file-manager'),
             __('Add a redirect URI of platform "Web" with the redirect URL shown here.', 'file-manager'),
             __('Under API permissions, add the Microsoft Graph delegated permissions Files.ReadWrite and offline_access.', 'file-manager'),
             __('Under Certificates & secrets, add a client secret. Copy its value and the application (client) ID into this form, save, and sign in.', 'file-manager'),
