@@ -139,7 +139,7 @@ final class DropboxStorage extends CloudStorage
      */
     protected function openSession(string $parentId, string $name, int $size, ?string $replaceId): string
     {
-        $session = self::json(DropboxApi::explained($this->api->content('files/upload_session/start', ['close' => false], '')));
+        $session = self::decoded($this->api->content('files/upload_session/start', ['close' => false], ''));
         $id      = (string) ($session['session_id'] ?? '');
         if ($id === '') {
             throw new StorageException('Dropbox did not start the upload.');
@@ -245,7 +245,7 @@ final class DropboxStorage extends CloudStorage
      */
     private static function receivedUpTo(HttpResponse $response): ?int
     {
-        $offset = json_decode($response->body(), true)['error']['correct_offset'] ?? null;
+        $offset = DropboxApi::errorBody($response)['error']['correct_offset'] ?? null;
 
         return \is_int($offset) ? $offset : null;
     }
@@ -255,7 +255,15 @@ final class DropboxStorage extends CloudStorage
      */
     private static function savedItem(HttpResponse $response): CloudItem
     {
-        return self::item(self::json(DropboxApi::explained($response)));
+        return self::item(self::decoded($response));
+    }
+
+    /**
+     * Returns the decoded answer of a content route, or throws its error in plain words.
+     */
+    private static function decoded(HttpResponse $response): array
+    {
+        return self::json(DropboxApi::explained($response));
     }
 
     /**

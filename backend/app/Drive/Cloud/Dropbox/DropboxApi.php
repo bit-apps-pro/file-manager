@@ -117,9 +117,15 @@ final class DropboxApi
      */
     public static function errorTags(HttpResponse $response): array
     {
-        $summary = $response->isOk() ? '' : (string) (json_decode($response->body(), true)['error_summary'] ?? '');
+        return explode('/', (string) (self::errorBody($response)['error_summary'] ?? ''));
+    }
 
-        return explode('/', $summary);
+    /**
+     * Returns the decoded body of an error answer; empty for a success or a body that is not JSON.
+     */
+    public static function errorBody(HttpResponse $response): array
+    {
+        return $response->isOk() ? [] : (array) json_decode($response->body(), true);
     }
 
     /**
