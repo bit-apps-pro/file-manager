@@ -84,9 +84,9 @@ final class DropboxService extends ServiceDefinition
     public function guide(): array
     {
         return [
-            __('Open the Dropbox App Console and create an app with scoped access.', 'file-manager'),
+            __('Open the Dropbox Developer Console and create an app with scoped access.', 'file-manager'),
             __('Pick the access type. "App folder" is the safer choice and enough for backups: the drive only sees its own folder. "Full Dropbox" also shows your existing files.', 'file-manager'),
-            __('On the Permissions tab, turn on files.metadata.write, files.content.read and files.content.write, then press Submit. Do this before you sign in.', 'file-manager'),
+            __('On the Permissions tab, turn on files.metadata.write, files.content.read and files.content.write, then press "Save changes". Do this before you sign in.', 'file-manager'),
             __('On the Settings tab, add the redirect URL shown here under Redirect URIs. Dropbox needs an https address, except for localhost.', 'file-manager'),
             __('Copy the app key and app secret into this form, save, and sign in.', 'file-manager'),
         ];
