@@ -25,7 +25,7 @@ export default function RestoreRequestBanner({
       type="warning"
       showIcon
       title={sprintf(
-        __('An AI tool asked to restore the backup from %s (%s).'),
+        __('An AI tool asked to restore the backup from %1$s (%2$s).'),
         new Date(request.createdAt).toLocaleString(),
         formatSize(request.size)
       )}

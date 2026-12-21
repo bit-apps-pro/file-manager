@@ -13,6 +13,7 @@ import fs from 'fs'
 
 const TAB = '    '
 const NEWLINE = '\n'
+const PLACEHOLDER = /%(?:\d+\$)?[ds]/g
 const args = process.argv.slice(2)
 const fileHeader = [
     '<?php',
@@ -33,6 +34,24 @@ const fileFooter = NEWLINE
  */
 function escapeSingleQuotes(input) {
     return input.replace(/'/g, "\\'")
+}
+
+/**
+ * Returns the "translators:" comment line WordPress asks for above a text with placeholders, or an empty string.
+ *
+ * @param {Object} translation The translation to describe.
+ * @return {string} The comment line, naming the source file so translators can look up what the placeholders stand for.
+ */
+function translatorsComment(translation) {
+    const texts = `${translation.msgid} ${translation.msgid_plural ?? ''}`
+    const placeholders = [...new Set(texts.match(PLACEHOLDER) ?? [])]
+    if (placeholders.length === 0) {
+        return ''
+    }
+
+    const source = (translation.comments?.reference ?? '').split(/\s/)[0].replace(/:\d+$/, '')
+
+    return `${TAB}/* translators: ${placeholders.join(', ')}: filled in by the app, see ${source} */${NEWLINE}`
 }
 
 /**
@@ -63,7 +82,7 @@ function convertTranslationToPHP(translation, textdomain, context = '') {
         } else {
             const plural = escapeSingleQuotes(translation.msgid_plural)
 
-            if (loadash.isEmpty(context)) {
+            if (isEmpty(context)) {
                 php
                     += `${TAB
                     }'${original}' => _n_noop('${original}', '${plural}', '${textdomain}')`
@@ -75,7 +94,7 @@ function convertTranslationToPHP(translation, textdomain, context = '') {
         }
     }
 
-    return php
+    return php === '' ? '' : translatorsComment(translation) + php
 }
 
 function convertPOTToPHP(potFile, phpFile, options) {

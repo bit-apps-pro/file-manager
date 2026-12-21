@@ -189,7 +189,7 @@ export default function RestoreDialog({ target, onClose }: RestoreDialogProps) {
           )}
           <Typography.Text type="secondary">
             {sprintf(
-              __('Needs about %s of free disk space; %s is free.'),
+              __('Needs about %1$s of free disk space; %2$s is free.'),
               formatSize(preview.needsBytes),
               formatSize(preview.freeBytes)
             )}

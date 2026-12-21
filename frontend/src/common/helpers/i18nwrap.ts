@@ -9,16 +9,16 @@ const __ = (text: string) => {
   return text
 }
 
+const PLACEHOLDER = /%(?:(\d+)\$)?[ds]/g
+
+/** Fills "%s" placeholders in order and "%1$s" placeholders by number; one without a value stays as it is. */
 const sprintf = (text: string, ...vars: string[]) => {
-  const matches: RegExpMatchArray | null = text.match(/%[s d u c o x X bg G e E f F]/g)
-  if (!matches) {
-    return text
-  }
-  let str = text
-  vars.forEach((val, idx) => {
-    str = str.replace(matches[idx], val)
-  })
-  return str
+  const inOrder = [...vars]
+
+  return text.replace(
+    PLACEHOLDER,
+    (placeholder, position?: string) => (position ? vars[Number(position) - 1] : inOrder.shift()) ?? placeholder
+  )
 }
 
 export { __, sprintf }

@@ -19,7 +19,7 @@ export default function PartLimitNotes() {
       {capped.map(service => (
         <Typography.Paragraph key={service.id} type="secondary">
           {sprintf(
-            __('%s drives use backup parts of at most %s MB.'),
+            __('%1$s drives use backup parts of at most %2$s MB.'),
             service.label,
             String(service.limits.maxPartBytes / BYTES_PER_MB)
           )}
