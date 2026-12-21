@@ -4,6 +4,7 @@ namespace BitApps\FM\Drive\Cloud;
 
 \defined('ABSPATH') || exit();
 
+use BitApps\FM\Drive\Http\ConnectionLost;
 use BitApps\FM\Drive\Http\HttpRequest;
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Http\HttpTransport;
@@ -11,8 +12,8 @@ use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\OAuth\TokenSource;
 
 /**
- * Sends a cloud service's API requests: adds the token, refreshes once on 401, waits once on a busy answer, and follows
- * redirects itself so every hop passes the transport's guard and a hop to another host never carries the token.
+ * Sends a cloud service's API requests: adds the token, refreshes once on 401, waits once on a busy answer, starts a cut-off
+ * download again once, and follows redirects itself so every hop passes the transport's guard and a hop to another host never carries the token.
  */
 final class CloudApi
 {
@@ -60,10 +61,10 @@ final class CloudApi
     public function send(HttpRequest $request, bool $auth = true): HttpResponse
     {
         $request  = self::isTransfer($request) ? $request->withTimeout(self::TRANSFER_TIMEOUT_SECONDS) : $request;
-        $response = $this->sendFollowing($request, $auth);
+        $response = $this->sendWhole($request, $auth);
         if ($auth && $response->status() === 401) {
             $this->tokens->forceRefresh();
-            $response = $this->sendFollowing($request, $auth);
+            $response = $this->sendWhole($request, $auth);
         }
 
         if (!self::isBusy($response)) {
@@ -71,12 +72,28 @@ final class CloudApi
         }
 
         ($this->sleep)(self::retryAfter($response));
-        $response = $this->sendFollowing($request, $auth);
+        $response = $this->sendWhole($request, $auth);
         if (self::isBusy($response)) {
             throw new StorageException(self::BUSY_MESSAGE);
         }
 
         return $response;
+    }
+
+    /**
+     * Sends the request; a file download whose connection was lost starts again once, from the first address because a redirect's link may be used up.
+     */
+    private function sendWhole(HttpRequest $request, bool $auth): HttpResponse
+    {
+        try {
+            return $this->sendFollowing($request, $auth);
+        } catch (ConnectionLost $lost) {
+            if (!self::isDownload($request)) {
+                throw $lost;
+            }
+
+            return $this->sendFollowing($request, $auth);
+        }
     }
 
     /**
@@ -167,6 +184,14 @@ final class CloudApi
     private static function isTransfer(HttpRequest $request): bool
     {
         return $request->saveTo() !== null || \strlen($request->body()) >= self::TRANSFER_BODY_BYTES;
+    }
+
+    /**
+     * Tells whether the request only reads a file into a local file, so sending it again is safe.
+     */
+    private static function isDownload(HttpRequest $request): bool
+    {
+        return $request->method() === 'GET' && $request->saveTo() !== null;
     }
 
     /**

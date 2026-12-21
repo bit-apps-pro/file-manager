@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests;
 
+use BitApps\FM\Drive\Http\ConnectionLost;
 use BitApps\FM\Drive\Http\EndpointGuard;
 use BitApps\FM\Drive\Http\HttpRequest;
 use BitApps\FM\Drive\Http\StorageException;
@@ -53,6 +54,26 @@ class WpHttpTransportTest extends TestCase
         } catch (StorageException $e) {
             $this->assertStringNotContainsString('SECRET', $e->getMessage());
             $this->assertStringContainsString('timed out', $e->getMessage());
+        }
+    }
+
+    public function testCutOffAnswerIsAConnectionLost(): void
+    {
+        $this->answer(new WP_Error('http_request_failed', 'cURL error 18: transfer closed with 6852608 bytes remaining to read'));
+
+        $this->expectException(ConnectionLost::class);
+        self::transport()->send(new HttpRequest('GET', 'https://b.example.com/k'));
+    }
+
+    public function testTimeoutIsNotAConnectionLost(): void
+    {
+        $this->answer(new WP_Error('http_request_failed', 'cURL error 28: Operation timed out with 18 bytes received'));
+
+        try {
+            self::transport()->send(new HttpRequest('GET', 'https://b.example.com/k'));
+            $this->fail('No exception.');
+        } catch (StorageException $e) {
+            $this->assertNotInstanceOf(ConnectionLost::class, $e);
         }
     }
 

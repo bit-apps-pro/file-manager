@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Drive\Cloud;
 
 use BitApps\FM\Drive\Cloud\CloudApi;
+use BitApps\FM\Drive\Http\ConnectionLost;
 use BitApps\FM\Drive\Http\EndpointGuard;
 use BitApps\FM\Drive\Http\HttpRequest;
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Http\HttpTransport;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Tests\Drive\FakeHttpTransport;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../FakeHttpTransport.php';
@@ -199,6 +201,54 @@ final class CloudApiTest extends TestCase
         unlink($file);
 
         $this->assertSame([300, 300, 300, 0], array_map(static fn (HttpRequest $sent): int => $sent->timeout(), $this->http->sent()));
+    }
+
+    public function testCutOffFileDownloadStartsAgainOnce(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'bfm-api-');
+        $this->http->queue(new HttpResponse(302, ['Location' => 'https://files.example.com/old'], ''));
+        $this->http->queueError(new ConnectionLost('cut off'));
+        $this->http->queue(new HttpResponse(302, ['Location' => 'https://files.example.com/new'], ''));
+        $this->http->queue(new HttpResponse(200, [], 'whole file'));
+
+        $this->api()->send(new HttpRequest('GET', 'https://api.example.com/content', [], '', $file));
+        $saved = file_get_contents($file);
+        unlink($file);
+
+        $this->assertSame('whole file', $saved);
+        $this->assertSame('https://files.example.com/new', $this->http->sent()[3]->url());
+    }
+
+    public function testFileDownloadCutOffTwiceFails(): void
+    {
+        $this->http->queueError(new ConnectionLost('cut off'));
+        $this->http->queueError(new ConnectionLost('cut off again'));
+
+        $this->expectExceptionObject(new ConnectionLost('cut off again'));
+        $this->api()->send(new HttpRequest('GET', 'https://api.example.com/content', [], '', '/tmp/never-written'));
+    }
+
+    #[DataProvider('requestsNotSentAgain')]
+    public function testOtherFailedRequestsAreNotSentAgain(HttpRequest $request, StorageException $error): void
+    {
+        $this->http->queueError($error);
+
+        try {
+            $this->api()->send($request);
+            $this->fail('No exception.');
+        } catch (StorageException $caught) {
+            $this->assertSame($error, $caught);
+        }
+
+        $this->assertCount(1, $this->http->sent());
+    }
+
+    public static function requestsNotSentAgain(): array
+    {
+        return [
+            'an upload may have been stored' => [new HttpRequest('PUT', 'https://api.example.com/upload', [], 'x'), new ConnectionLost('cut off')],
+            'a download that timed out'      => [new HttpRequest('GET', 'https://api.example.com/content', [], '', '/tmp/never-written'), new StorageException('timed out')],
+        ];
     }
 
     private function api(): CloudApi

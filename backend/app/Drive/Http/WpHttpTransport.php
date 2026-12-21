@@ -11,6 +11,11 @@ final class WpHttpTransport implements HttpTransport
 {
     private const DEFAULT_TIMEOUT = 20;
 
+    /**
+     * cURL's codes for a connection that closed in the middle of an answer; a timeout (28) is not one.
+     */
+    private const CONNECTION_LOST = '#^cURL error (18|56|92):#';
+
     private const QUERY_STRING = '#\?\S*#';
 
     private EndpointGuard $guard;
@@ -45,7 +50,7 @@ final class WpHttpTransport implements HttpTransport
         ]);
 
         if (is_wp_error($response)) {
-            throw new StorageException('Could not reach the storage service: ' . self::withoutQueries($response->get_error_message()));
+            throw self::failure($response->get_error_message());
         }
 
         return new HttpResponse(
@@ -53,6 +58,16 @@ final class WpHttpTransport implements HttpTransport
             self::headers(wp_remote_retrieve_headers($response)),
             (string) wp_remote_retrieve_body($response)
         );
+    }
+
+    /**
+     * Returns the exception for a request that got no whole answer.
+     */
+    private static function failure(string $reason): StorageException
+    {
+        $message = 'Could not reach the storage service: ' . self::withoutQueries($reason);
+
+        return preg_match(self::CONNECTION_LOST, $reason) === 1 ? new ConnectionLost($message) : new StorageException($message);
     }
 
     /**
