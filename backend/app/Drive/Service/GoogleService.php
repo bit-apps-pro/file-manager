@@ -56,14 +56,6 @@ final class GoogleService extends ServiceDefinition
     /**
      * @inheritDoc
      */
-    public function secretKeys(): array
-    {
-        return ['clientSecret'];
-    }
-
-    /**
-     * @inheritDoc
-     */
     public function signInKeys(): array
     {
         return ['clientId', 'clientSecret'];
@@ -83,14 +75,6 @@ final class GoogleService extends ServiceDefinition
     public function oauth(): OAuthDefinition
     {
         return new GoogleOAuth();
-    }
-
-    /**
-     * Google has a trash; the file manager's delete uses it.
-     */
-    public function limits(): ServiceLimits
-    {
-        return new ServiceLimits(null, null, true);
     }
 
     /**

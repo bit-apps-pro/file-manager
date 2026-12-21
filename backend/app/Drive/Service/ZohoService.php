@@ -61,14 +61,6 @@ final class ZohoService extends ServiceDefinition
     /**
      * @inheritDoc
      */
-    public function secretKeys(): array
-    {
-        return ['clientSecret'];
-    }
-
-    /**
-     * @inheritDoc
-     */
     public function signInKeys(): array
     {
         return ['clientId', 'clientSecret', 'dataCenter'];
@@ -108,7 +100,7 @@ final class ZohoService extends ServiceDefinition
      */
     public function limits(): ServiceLimits
     {
-        return new ServiceLimits(ZohoStorage::MAX_FILE_BYTES, ZohoStorage::MAX_FILE_BYTES, true);
+        return new ServiceLimits(ZohoStorage::MAX_FILE_BYTES);
     }
 
     /**

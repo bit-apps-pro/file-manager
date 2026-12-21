@@ -89,7 +89,7 @@ final class PathResolver
      */
     public function children(string $folderId): array
     {
-        return $this->listed[$folderId] ??= self::shownNames($this->cache?->listing($folderId) ?? $this->read($folderId));
+        return $this->knownChildren($folderId) ?? $this->listed[$folderId] = self::shownNames($this->read($folderId));
     }
 
     /**
@@ -148,6 +148,21 @@ final class PathResolver
     }
 
     /**
+     * Returns the items of a folder from this request's or the last requests' listing, or null when there is none.
+     *
+     * @return null|array<string, CloudItem>
+     */
+    private function knownChildren(string $folderId): ?array
+    {
+        $kept = isset($this->listed[$folderId]) ? null : $this->cache?->listing($folderId);
+        if ($kept !== null) {
+            $this->listed[$folderId] = self::shownNames($kept);
+        }
+
+        return $this->listed[$folderId] ?? null;
+    }
+
+    /**
      * Returns the item at a path using only cached listings, or null.
      */
     private function cachedItemOf(string $path): ?CloudItem
@@ -155,7 +170,7 @@ final class PathResolver
         $folderId = $this->rootId;
         $item     = null;
         foreach (explode(self::SEPARATOR, $path) as $name) {
-            $item = $this->listed[$folderId][$name] ?? null;
+            $item = $this->knownChildren($folderId)[$name] ?? null;
             if ($item === null) {
                 return null;
             }

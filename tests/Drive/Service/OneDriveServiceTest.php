@@ -54,7 +54,6 @@ final class OneDriveServiceTest extends TestCase
         $this->assertSame(['clientId', 'clientSecret', 'tenant'], array_map(static fn (ServiceField $field): string => $field->name(), $service->fields()));
         $this->assertSame(['clientSecret'], $service->secretKeys());
         $this->assertSame(['clientId', 'clientSecret', 'tenant'], $service->signInKeys());
-        $this->assertTrue($service->limits()->trash());
         $this->assertNotEmpty($service->guide());
     }
 

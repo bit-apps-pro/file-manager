@@ -273,6 +273,32 @@ class RemoteVolumeDriverTest extends TestCase
         $this->assertContains('late.txt', $names);
     }
 
+    public function testReloadOfAnotherDriveKeepsTheListings(): void
+    {
+        $cloud = new FakeCloudStorage();
+        $cloud->list('');
+        $cloud->calls = [];
+
+        $_GET = ['reload' => '1', 'target' => 'r99_Lw'];
+        $this->namesInRoot($this->mount($cloud, ['id' => '6']));
+        $_GET = [];
+
+        $this->assertSame([], $cloud->calls);
+    }
+
+    public function testReloadOfThisDriveReadsItAgain(): void
+    {
+        $cloud = new FakeCloudStorage();
+        $cloud->list('');
+        $cloud->calls = [];
+
+        $_GET = ['reload' => '1', 'target' => 'r6_Lw'];
+        $this->namesInRoot($this->mount($cloud, ['id' => '6']));
+        $_GET = [];
+
+        $this->assertSame(['list:root'], $cloud->calls);
+    }
+
     /**
      * Returns the names elFinder shows in the root folder.
      *

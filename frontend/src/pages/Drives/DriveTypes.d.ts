@@ -49,15 +49,12 @@ export interface ServiceField {
   label: string
   type: ServiceFieldType
   required: boolean
-  secret: boolean
   options: Record<string, string>
   help: string
 }
 
 export interface ServiceLimits {
   maxPartBytes: number | null
-  maxFileBytes: number | null
-  trash: boolean
 }
 
 export interface DriveService {

@@ -44,11 +44,16 @@ abstract class ServiceDefinition
     abstract public function fields(): array;
 
     /**
-     * Returns the names of the secret fields; they match the fields whose type is secret.
+     * Returns the names of the secret fields.
      *
      * @return string[]
      */
-    abstract public function secretKeys(): array;
+    final public function secretKeys(): array
+    {
+        $secrets = array_filter($this->fields(), static fn (ServiceField $field): bool => $field->secret());
+
+        return array_values(array_map(static fn (ServiceField $field): string => $field->name(), $secrets));
+    }
 
     /**
      * Returns the setting and secret names that a sign-in depends on; changing one drops the saved tokens.

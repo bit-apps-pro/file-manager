@@ -130,7 +130,7 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
         $this->temp                   = $this->options['bitfmTemp'] ?? DriveTempFolder::forSite();
         $this->options['disabled']    = array_values(array_unique(array_merge((array) ($this->options['disabled'] ?? []), self::ALWAYS_DISABLED)));
         $this->options['separator']   = self::SEPARATOR;
-        if (!empty($this->ARGS['reload']) && $this->storage instanceof CloudStorage) {
+        if ($this->storage instanceof CloudStorage && $this->isReloaded()) {
             $this->storage->refresh();
         }
 
@@ -526,6 +526,16 @@ class RemoteVolumeDriver extends elFinderVolumeDriver
     protected function _chmod($path, $mode)
     {
         return false;
+    }
+
+    /**
+     * Tells whether this request reloads this drive; other drives keep their listings.
+     */
+    private function isReloaded(): bool
+    {
+        $target = (string) ($this->ARGS['target'] ?? '');
+
+        return !empty($this->ARGS['reload']) && ($target === '' || str_starts_with($target, $this->id));
     }
 
     /**

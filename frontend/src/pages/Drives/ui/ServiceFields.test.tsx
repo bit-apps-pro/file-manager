@@ -18,7 +18,6 @@ const FIELDS: ServiceField[] = [
     label: 'Client ID',
     type: 'text',
     required: true,
-    secret: false,
     options: {},
     help: 'Ends with .example.com.'
   },
@@ -27,7 +26,6 @@ const FIELDS: ServiceField[] = [
     label: 'Client secret',
     type: 'secret',
     required: true,
-    secret: true,
     options: {},
     help: ''
   },
@@ -36,7 +34,6 @@ const FIELDS: ServiceField[] = [
     label: 'Data center',
     type: 'select',
     required: true,
-    secret: false,
     options: { eu: 'Europe', us: 'United States' },
     help: ''
   },
@@ -45,7 +42,6 @@ const FIELDS: ServiceField[] = [
     label: 'Use path-style addresses',
     type: 'switch',
     required: false,
-    secret: false,
     options: {},
     help: ''
   }

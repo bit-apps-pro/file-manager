@@ -35,12 +35,11 @@ const field = (
   label,
   type,
   required,
-  secret: type === 'secret',
   options: {},
   help: ''
 })
 
-const LIMITS = { maxPartBytes: null, maxFileBytes: null, trash: false }
+const LIMITS = { maxPartBytes: null }
 
 const S3_SERVICE: DriveService = {
   id: 's3',

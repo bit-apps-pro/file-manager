@@ -49,14 +49,6 @@ final class ServiceRegistry
     }
 
     /**
-     * Returns the display name of a service, or its key when it is unknown (an old record).
-     */
-    public function label(string $key): string
-    {
-        return isset($this->services[$key]) ? $this->services[$key]->label() : $key;
-    }
-
-    /**
      * Returns every service.
      *
      * @return ServiceDefinition[]
@@ -64,15 +56,5 @@ final class ServiceRegistry
     public function all(): array
     {
         return array_values($this->services);
-    }
-
-    /**
-     * Returns every service key.
-     *
-     * @return string[]
-     */
-    public function keys(): array
-    {
-        return array_keys($this->services);
     }
 }

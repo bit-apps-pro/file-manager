@@ -65,7 +65,7 @@ final class ZohoServiceTest extends TestCase
         $this->assertSame(['clientSecret'], $service->secretKeys());
         $this->assertSame(['clientId', 'clientSecret', 'dataCenter'], $service->signInKeys());
         $this->assertSame(['accountsHost', 'apiHost'], $service->signInSettingKeys());
-        $this->assertSame(['maxPartBytes' => 20971520, 'maxFileBytes' => 20971520, 'trash' => true], $service->limits()->toArray());
+        $this->assertSame(['maxPartBytes' => 20971520], $service->limits()->toArray());
         $this->assertNotEmpty($service->guide());
     }
 

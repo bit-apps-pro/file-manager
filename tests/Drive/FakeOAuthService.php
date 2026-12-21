@@ -80,14 +80,6 @@ final class FakeOAuthService extends ServiceDefinition
     /**
      * @inheritDoc
      */
-    public function secretKeys(): array
-    {
-        return ['clientSecret'];
-    }
-
-    /**
-     * @inheritDoc
-     */
     public function signInKeys(): array
     {
         return ['clientId', 'clientSecret', 'tenant'];

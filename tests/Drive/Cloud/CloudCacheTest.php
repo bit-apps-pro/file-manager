@@ -189,6 +189,19 @@ final class CloudCacheTest extends OAuthTestCase
         $this->assertCount(1, $this->http->sent());
     }
 
+    public function testAnUploadFinishedInALaterRequestListsOnlyItsFolder(): void
+    {
+        $session = $this->request()->startUpload('docs/big.bin', 6);
+        $session = $this->request()->uploadPart($session, 'abcd');
+        $session = $this->request()->uploadPart($session, 'ef');
+        $this->cloud->calls = [];
+
+        $item = $this->request()->finishUpload($session);
+
+        $this->assertSame(6, $item->size());
+        $this->assertSame(['list:' . $this->docs], $this->cloud->calls);
+    }
+
     /**
      * Returns the drive's storage as a new request sees it: the same service, no listing in memory.
      */

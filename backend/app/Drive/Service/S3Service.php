@@ -64,14 +64,6 @@ final class S3Service extends ServiceDefinition
     /**
      * @inheritDoc
      */
-    public function secretKeys(): array
-    {
-        return ['accessKey', 'secretKey'];
-    }
-
-    /**
-     * @inheritDoc
-     */
     public function cleanSettings(array $settings): array
     {
         return S3Config::fromSettings($settings)->toSettings();

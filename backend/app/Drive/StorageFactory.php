@@ -109,14 +109,6 @@ final class StorageFactory
     }
 
     /**
-     * Returns the settings of a service in their clean form (known keys only); throws InvalidArgumentException on bad input.
-     */
-    public function cleanSettings(string $service, array $settings): array
-    {
-        return $this->services->get($service)->cleanSettings($settings);
-    }
-
-    /**
      * Returns the drive services.
      */
     public function services(): ServiceRegistry

@@ -119,7 +119,7 @@ final class DriveTokenStore
     /**
      * Returns the secrets without the sign-in tokens.
      */
-    public static function withoutTokens(array $secrets): array
+    private static function withoutTokens(array $secrets): array
     {
         return array_diff_key($secrets, array_flip(OAuthTokens::SECRET_KEYS));
     }

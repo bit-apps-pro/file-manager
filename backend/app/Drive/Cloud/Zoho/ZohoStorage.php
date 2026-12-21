@@ -38,8 +38,6 @@ final class ZohoStorage extends CloudStorage
 
     private const NATIVE_TYPES = ['writer', 'zohosheet', 'zohoshow'];
 
-    private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
-
     private CloudApi $api;
 
     private string $base;
@@ -108,7 +106,7 @@ final class ZohoStorage extends CloudStorage
      */
     protected function downloadTo(string $id, ?array $range, string $localFile): HttpResponse
     {
-        $headers = $range === null ? [] : ['Range' => 'bytes=' . $range[0] . '-' . ($range[0] + $range[1] - 1)];
+        $headers = self::rangeHeader($range);
 
         return $this->api->send(new HttpRequest('GET', $this->downloadBase . rawurlencode($id), $headers, '', $localFile));
     }
@@ -190,7 +188,7 @@ final class ZohoStorage extends CloudStorage
             throw new StorageException(self::TOO_BIG);
         }
 
-        return (string) json_encode([$parentId, $name], self::JSON_FLAGS);
+        return self::jsonBody([$parentId, $name]);
     }
 
     /**
@@ -280,7 +278,7 @@ final class ZohoStorage extends CloudStorage
         $body    = '';
         if ($attributes !== null) {
             $headers['Content-Type'] = self::MEDIA_TYPE;
-            $body                    = (string) json_encode(['data' => ['attributes' => $attributes, 'type' => 'files']], self::JSON_FLAGS);
+            $body                    = self::jsonBody(['data' => ['attributes' => $attributes, 'type' => 'files']]);
         }
 
         return self::json($this->api->send(new HttpRequest($method, $url, $headers, $body)));

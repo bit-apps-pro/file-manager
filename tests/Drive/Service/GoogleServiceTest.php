@@ -56,7 +56,6 @@ final class GoogleServiceTest extends TestCase
         $this->assertSame(['clientSecret'], array_map(static fn (ServiceField $field): string => $field->name(), $secret));
         $this->assertSame(['clientSecret'], $service->secretKeys());
         $this->assertSame(['clientId', 'clientSecret'], $service->signInKeys());
-        $this->assertTrue($service->limits()->trash());
         $this->assertNotEmpty($service->guide());
     }
 

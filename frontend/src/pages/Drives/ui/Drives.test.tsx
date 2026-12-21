@@ -46,7 +46,7 @@ vi.mock('@pages/Drives/data/useFetchDrives', () => ({
         label: 'S3-compatible',
         kind: 'keys' as const,
         fields: [],
-        limits: { maxPartBytes: null, maxFileBytes: null, trash: false },
+        limits: { maxPartBytes: null },
         guide: []
       },
       {
@@ -54,7 +54,7 @@ vi.mock('@pages/Drives/data/useFetchDrives', () => ({
         label: 'Google Drive',
         kind: 'oauth' as const,
         fields: [],
-        limits: { maxPartBytes: null, maxFileBytes: null, trash: true },
+        limits: { maxPartBytes: null },
         guide: []
       }
     ],

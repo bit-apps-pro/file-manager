@@ -38,15 +38,13 @@ final class ServiceRegistryTest extends TestCase
     {
         $s3 = ServiceRegistry::forSite()->get('s3');
 
-        $names   = array_map(static fn (ServiceField $field): string => $field->name(), $s3->fields());
-        $secrets = array_values(array_map(static fn (ServiceField $field): string => $field->name(), array_filter($s3->fields(), static fn (ServiceField $field): bool => $field->secret())));
+        $names = array_map(static fn (ServiceField $field): string => $field->name(), $s3->fields());
 
         $this->assertSame('S3-compatible', $s3->label());
         $this->assertSame('keys', $s3->kind());
         $this->assertSame(['endpoint', 'region', 'bucket', 'pathStyle', 'prefix', 'allowInsecure', 'accessKey', 'secretKey'], $names);
-        $this->assertSame(['accessKey', 'secretKey'], $secrets);
         $this->assertSame([], $s3->guide());
-        $this->assertSame($secrets, $s3->secretKeys());
+        $this->assertSame(['accessKey', 'secretKey'], $s3->secretKeys());
     }
 
     public function testUnknownServiceIsRefused(): void
@@ -57,25 +55,14 @@ final class ServiceRegistryTest extends TestCase
         ServiceRegistry::forSite()->get('ftp');
     }
 
-    public function testLabelOfAnUnknownServiceIsItsKey(): void
-    {
-        $this->assertSame('ftp', ServiceRegistry::forSite()->label('ftp'));
-        $this->assertSame('S3-compatible', ServiceRegistry::forSite()->label('s3'));
-    }
-
     public function testPublicArrayHasNoSecretValues(): void
     {
         $public = ServiceRegistry::forSite()->get('s3')->toPublicArray();
 
         $this->assertSame('s3', $public['id']);
         $this->assertSame('keys', $public['kind']);
-        $this->assertSame(['name' => 'accessKey', 'label' => 'Access key', 'type' => 'secret', 'required' => true, 'secret' => true, 'options' => [], 'help' => ''], $public['fields'][6]);
+        $this->assertSame(['name' => 'accessKey', 'label' => 'Access key', 'type' => 'secret', 'required' => true, 'options' => [], 'help' => ''], $public['fields'][6]);
         $this->assertArrayHasKey('limits', $public);
         $this->assertArrayNotHasKey('value', $public['fields'][6]);
-    }
-
-    public function testKeysListEveryService(): void
-    {
-        $this->assertContains('s3', ServiceRegistry::forSite()->keys());
     }
 }

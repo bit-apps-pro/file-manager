@@ -67,14 +67,6 @@ final class OneDriveService extends ServiceDefinition
     /**
      * @inheritDoc
      */
-    public function secretKeys(): array
-    {
-        return ['clientSecret'];
-    }
-
-    /**
-     * @inheritDoc
-     */
     public function signInKeys(): array
     {
         return ['clientId', 'clientSecret', 'tenant'];
@@ -100,14 +92,6 @@ final class OneDriveService extends ServiceDefinition
     public function oauth(): OAuthDefinition
     {
         return new OAuthDefinition(self::AUTHORIZE_URL, self::TOKEN_URL, null, self::SCOPES, ' ', true, ['prompt' => 'select_account']);
-    }
-
-    /**
-     * OneDrive has a recycle bin; the file manager's delete uses it.
-     */
-    public function limits(): ServiceLimits
-    {
-        return new ServiceLimits(null, null, true);
     }
 
     /**

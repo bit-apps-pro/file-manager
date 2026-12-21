@@ -72,7 +72,6 @@ final class ServiceField
             'label'    => $this->label,
             'type'     => $this->type,
             'required' => $this->required,
-            'secret'   => $this->secret(),
             'options'  => $this->options,
             'help'     => $this->help,
         ];

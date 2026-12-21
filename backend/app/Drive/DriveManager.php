@@ -80,7 +80,7 @@ final class DriveManager
      */
     public function test(?int $id, string $service, array $settings, array $secrets): void
     {
-        $saved      = $id === null ? null : $this->find($id);
+        $saved      = $id === null ? null : $this->tokens->find($id);
         $definition = $this->factory->services()->get($service);
         $this->assertSameService($saved, $service);
         $settings = $definition->cleanSettings($settings) + ($saved === null ? [] : $definition->signInSettings($saved->settings()));
@@ -92,7 +92,7 @@ final class DriveManager
      */
     public function save(?int $id, string $name, string $service, array $settings, array $secrets, array $access): DriveRecord
     {
-        $saved      = $id === null ? null : $this->find($id);
+        $saved      = $id === null ? null : $this->tokens->find($id);
         $name       = self::validName($name);
         $definition = $this->factory->services()->get($service);
         $settings   = $definition->cleanSettings($settings);
@@ -122,7 +122,7 @@ final class DriveManager
      */
     public function folders(int $id, ?string $parentId, ?string $sharedDriveId = null): array
     {
-        $saved    = $this->find($id);
+        $saved    = $this->tokens->find($id);
         $settings = $saved->settings();
         if ($parentId !== null) {
             $settings['startFolder'] = ['id' => $parentId, 'name' => $parentId] + ($sharedDriveId === null ? [] : ['driveId' => $sharedDriveId]);
@@ -141,7 +141,7 @@ final class DriveManager
      */
     public function startFolderChangeHidesBackups(int $id, array $settings): bool
     {
-        $saved     = $this->find($id);
+        $saved     = $this->tokens->find($id);
         $newFolder = $this->factory->services()->get($saved->service())->cleanSettings($settings)['startFolder']['id'] ?? '';
         if ((string) ($saved->settings()['startFolder']['id'] ?? '') === (string) $newFolder) {
             return false;
@@ -159,7 +159,7 @@ final class DriveManager
      */
     public function toggle(int $id, bool $enabled): DriveRecord
     {
-        $drive = $this->find($id);
+        $drive = $this->tokens->find($id);
 
         return $this->records->save($drive->withStatus($enabled ? $this->factory->statusAfterTest($drive) : DriveStatus::DISABLED));
     }
@@ -169,7 +169,7 @@ final class DriveManager
      */
     public function remove(int $id): void
     {
-        $drive = $this->find($id);
+        $drive = $this->tokens->find($id);
         $this->revokeSignIn($drive);
         $this->records->delete($drive->id());
     }
@@ -207,7 +207,7 @@ final class DriveManager
         }
 
         return $this->tokens->update($saved->id(), static function (DriveRecord $current, array $currentSecrets) use ($definition, $keepTokens, $name, $settings, $secrets, $access): array {
-            $kept   = $keepTokens ? array_diff_key($currentSecrets, DriveTokenStore::withoutTokens($currentSecrets)) : [];
+            $kept   = $keepTokens ? array_intersect_key($currentSecrets, array_flip(OAuthTokens::SECRET_KEYS)) : [];
             $status = OAuthTokens::fromSecrets($kept) === null && $current->status() !== DriveStatus::DISABLED
                 ? DriveStatus::NEEDS_RECONNECT
                 : self::statusAfterSave($current);
@@ -237,19 +237,6 @@ final class DriveManager
     private static function statusAfterSave(DriveRecord $saved): string
     {
         return $saved->status() === DriveStatus::DISABLED ? DriveStatus::DISABLED : DriveStatus::CONNECTED;
-    }
-
-    /**
-     * Returns the drive with this id, or throws DriveNotFound.
-     */
-    private function find(int $id): DriveRecord
-    {
-        $drive = $this->records->find($id);
-        if ($drive === null) {
-            throw new DriveNotFound();
-        }
-
-        return $drive;
     }
 
     /**

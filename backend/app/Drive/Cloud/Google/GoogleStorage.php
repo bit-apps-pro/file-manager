@@ -44,8 +44,6 @@ final class GoogleStorage extends CloudStorage
 
     private const RATE_REASONS = ['rateLimitExceeded', 'userRateLimitExceeded'];
 
-    private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
-
     private CloudApi $api;
 
     private string $rootId;
@@ -110,7 +108,7 @@ final class GoogleStorage extends CloudStorage
      */
     protected function downloadTo(string $id, ?array $range, string $localFile): HttpResponse
     {
-        $headers = $range === null ? [] : ['Range' => 'bytes=' . $range[0] . '-' . ($range[0] + $range[1] - 1)];
+        $headers = self::rangeHeader($range);
         $url     = $this->fileUrl($id) . '?' . http_build_query(['alt' => 'media'] + self::ALL_DRIVES);
 
         return self::checked($this->api->send(new HttpRequest('GET', $url, $headers, '', $localFile)));
@@ -185,7 +183,7 @@ final class GoogleStorage extends CloudStorage
         }
 
         $boundary = 'bfm' . bin2hex(random_bytes(12));
-        $metadata = (string) json_encode(['name' => $name, 'parents' => [$parentId]], self::JSON_FLAGS);
+        $metadata = self::jsonBody(['name' => $name, 'parents' => [$parentId]]);
         $body     = "--{$boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{$metadata}\r\n"
             . "--{$boundary}\r\nContent-Type: application/octet-stream\r\n\r\n{$content}\r\n--{$boundary}--";
         $headers = ['Content-Type' => 'multipart/related; boundary=' . $boundary];
@@ -202,7 +200,7 @@ final class GoogleStorage extends CloudStorage
             ? ['POST', self::UPLOAD, ['name' => $name, 'parents' => [$parentId]]]
             : ['PATCH', self::UPLOAD . '/' . rawurlencode($replaceId), new stdClass()];
         $headers  = ['Content-Type' => 'application/json; charset=UTF-8', 'X-Upload-Content-Length' => (string) $size];
-        $response = self::checked($this->api->send(new HttpRequest($method, $url . '?uploadType=resumable&' . $this->itemQuery(), $headers, (string) json_encode($metadata, self::JSON_FLAGS))));
+        $response = self::checked($this->api->send(new HttpRequest($method, $url . '?uploadType=resumable&' . $this->itemQuery(), $headers, self::jsonBody($metadata))));
 
         return self::sessionUrl((string) $response->header('Location'));
     }
@@ -283,7 +281,7 @@ final class GoogleStorage extends CloudStorage
     {
         $headers = $body === null ? [] : ['Content-Type' => 'application/json; charset=UTF-8'];
 
-        return $this->decoded($this->api->send(new HttpRequest($method, $url, $headers, $body === null ? '' : (string) json_encode($body, self::JSON_FLAGS))));
+        return $this->decoded($this->api->send(new HttpRequest($method, $url, $headers, $body === null ? '' : self::jsonBody($body))));
     }
 
     /**

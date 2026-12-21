@@ -47,8 +47,6 @@ final class OneDriveStorage extends CloudStorage
      */
     private const NO_LICENSE_ERROR = 'SPO license';
 
-    private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
-
     private CloudApi $api;
 
     private string $rootId;
@@ -114,7 +112,7 @@ final class OneDriveStorage extends CloudStorage
      */
     protected function downloadTo(string $id, ?array $range, string $localFile): HttpResponse
     {
-        $headers = $range === null ? [] : ['Range' => 'bytes=' . $range[0] . '-' . ($range[0] + $range[1] - 1)];
+        $headers = self::rangeHeader($range);
 
         return $this->api->send(new HttpRequest('GET', self::DRIVE . '/items/' . rawurlencode($id) . '/content', $headers, '', $localFile));
     }
@@ -341,7 +339,7 @@ final class OneDriveStorage extends CloudStorage
      */
     private static function jsonRequest(string $method, string $url, array $body): HttpRequest
     {
-        return new HttpRequest($method, $url, ['Content-Type' => 'application/json'], (string) json_encode($body, self::JSON_FLAGS));
+        return new HttpRequest($method, $url, ['Content-Type' => 'application/json'], self::jsonBody($body));
     }
 
     /**

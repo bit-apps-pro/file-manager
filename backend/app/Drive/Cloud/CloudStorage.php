@@ -56,7 +56,8 @@ abstract class CloudStorage implements Storage
      */
     public function refresh(): void
     {
-        $this->paths()->clear();
+        $this->paths = null;
+        $this->cache?->clear();
     }
 
     /**
@@ -381,6 +382,22 @@ abstract class CloudStorage implements Storage
         }
 
         return $data;
+    }
+
+    /**
+     * Returns the data as a JSON request body.
+     */
+    protected static function jsonBody(array $data): string
+    {
+        return (string) json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Returns the Range header of an [offset, length] range, or no header for the whole file.
+     */
+    protected static function rangeHeader(?array $range): array
+    {
+        return $range === null ? [] : ['Range' => 'bytes=' . $range[0] . '-' . ($range[0] + $range[1] - 1)];
     }
 
     /**
