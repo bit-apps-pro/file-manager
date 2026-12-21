@@ -36,6 +36,10 @@ final class OneDriveStorage extends CloudStorage
 
     private const ENDED_SESSION = 404;
 
+    private const MAIN_ROOT = 'root';
+
+    private const NO_ONEDRIVE = 'This Microsoft account has no OneDrive yet. Open onedrive.com once with this account, then try again.';
+
     private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE;
 
     private CloudApi $api;
@@ -55,7 +59,7 @@ final class OneDriveStorage extends CloudStorage
     /**
      * Uses the API client, the start folder ID ('root' = the drive root), the box that seals upload URLs, and a sleep function.
      */
-    public function __construct(CloudApi $api, string $rootId = 'root', ?SecretBox $sessionBox = null, ?callable $sleep = null)
+    public function __construct(CloudApi $api, string $rootId = self::MAIN_ROOT, ?SecretBox $sessionBox = null, ?callable $sleep = null)
     {
         parent::__construct($sessionBox);
         $this->api    = $api;
@@ -87,7 +91,7 @@ final class OneDriveStorage extends CloudStorage
         $items = [];
         $url   = self::DRIVE . $this->itemPath($folderId) . '/children?' . http_build_query(['$top' => self::PAGE_SIZE, '$select' => self::ITEM_FIELDS]);
         while ($url !== '') {
-            $page = $this->call('GET', $url);
+            $page = $this->listPage($folderId, $url);
             foreach ((array) ($page['value'] ?? []) as $entry) {
                 $items[] = self::item((array) $entry);
             }
@@ -233,7 +237,19 @@ final class OneDriveStorage extends CloudStorage
      */
     protected function rootChoices(): array
     {
-        return [['id' => 'root', 'name' => 'OneDrive']];
+        return [['id' => self::MAIN_ROOT, 'name' => 'OneDrive']];
+    }
+
+    /**
+     * Returns one page of a folder; a missing main root means the account never opened its OneDrive.
+     */
+    private function listPage(string $folderId, string $url): array
+    {
+        try {
+            return $this->call('GET', $url);
+        } catch (StorageException $e) {
+            throw $folderId === self::MAIN_ROOT && $e->status() === 404 ? new StorageException(self::NO_ONEDRIVE) : $e;
+        }
     }
 
     /**
@@ -276,7 +292,7 @@ final class OneDriveStorage extends CloudStorage
      */
     private function realId(string $id): string
     {
-        if ($id !== 'root') {
+        if ($id !== self::MAIN_ROOT) {
             return $id;
         }
 
@@ -296,7 +312,7 @@ final class OneDriveStorage extends CloudStorage
      */
     private function itemPath(string $id): string
     {
-        return $id === 'root' ? '/root' : '/items/' . rawurlencode($id);
+        return $id === self::MAIN_ROOT ? '/root' : '/items/' . rawurlencode($id);
     }
 
     /**

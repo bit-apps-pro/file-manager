@@ -56,6 +56,16 @@ final class OneDriveStorageTest extends TestCase
         @unlink($this->tmp);
     }
 
+    public function testAccountWithoutOneDriveGetsAClearMessage(): void
+    {
+        $this->json(['error' => ['code' => 'itemNotFound', 'message' => 'Item does not exist']], 404);
+
+        $this->expectException(StorageException::class);
+        $this->expectExceptionMessage('This Microsoft account has no OneDrive yet. Open onedrive.com once with this account, then try again.');
+
+        $this->storage()->list('');
+    }
+
     public function testListPagesWithNextLinkAndLocksOneNote(): void
     {
         $next = self::DRIVE . '/root/children?$skiptoken=X';
