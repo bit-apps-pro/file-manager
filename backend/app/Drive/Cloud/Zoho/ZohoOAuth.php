@@ -13,8 +13,12 @@ use BitApps\FM\Drive\OAuth\OAuthError;
  */
 final class ZohoOAuth extends OAuthDefinition
 {
+    /**
+     * WorkDrive scopes; the download host also checks ZohoFiles.files.READ.
+     */
     private const SCOPES = [
         'WorkDrive.files.READ',
+        'ZohoFiles.files.READ',
         'WorkDrive.files.CREATE',
         'WorkDrive.files.UPDATE',
         'WorkDrive.teamfolders.READ',

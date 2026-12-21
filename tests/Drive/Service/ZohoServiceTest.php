@@ -32,7 +32,7 @@ require_once __DIR__ . '/../Cloud/FakeTokenSource.php';
  */
 final class ZohoServiceTest extends TestCase
 {
-    private const SCOPES = 'WorkDrive.files.READ,WorkDrive.files.CREATE,WorkDrive.files.UPDATE,WorkDrive.teamfolders.READ,WorkDrive.team.READ,WorkDrive.users.READ';
+    private const SCOPES = 'WorkDrive.files.READ,ZohoFiles.files.READ,WorkDrive.files.CREATE,WorkDrive.files.UPDATE,WorkDrive.teamfolders.READ,WorkDrive.team.READ,WorkDrive.users.READ';
 
     private const SIGNED_IN = ['clientId' => 'c', 'dataCenter' => 'US', 'accountsHost' => 'accounts.zoho.eu', 'apiHost' => 'www.zohoapis.eu'];
 
