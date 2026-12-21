@@ -20,6 +20,10 @@ final class CloudApi
 
     private const MAX_RETRY_AFTER_SECONDS = 10;
 
+    private const TRANSFER_TIMEOUT_SECONDS = 300;
+
+    private const TRANSFER_BODY_BYTES = 1048576;
+
     private const REDIRECTS = [301, 302, 303, 307, 308];
 
     private const KEEP_METHOD_REDIRECTS = [307, 308];
@@ -55,6 +59,7 @@ final class CloudApi
      */
     public function send(HttpRequest $request, bool $auth = true): HttpResponse
     {
+        $request  = self::isTransfer($request) ? $request->withTimeout(self::TRANSFER_TIMEOUT_SECONDS) : $request;
         $response = $this->sendFollowing($request, $auth);
         if ($auth && $response->status() === 401) {
             $this->tokens->forceRefresh();
@@ -154,6 +159,14 @@ final class CloudApi
     private static function isRedirect(HttpResponse $response): bool
     {
         return \in_array($response->status(), self::REDIRECTS, true) && $response->header('Location') !== null;
+    }
+
+    /**
+     * Tells whether the request moves file content, which may take minutes on a slow line.
+     */
+    private static function isTransfer(HttpRequest $request): bool
+    {
+        return $request->saveTo() !== null || \strlen($request->body()) >= self::TRANSFER_BODY_BYTES;
     }
 
     /**

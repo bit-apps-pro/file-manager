@@ -90,6 +90,17 @@ final class HttpRequest
     }
 
     /**
+     * Returns a copy with another timeout in seconds.
+     */
+    public function withTimeout(int $seconds): self
+    {
+        $copy          = clone $this;
+        $copy->timeout = $seconds;
+
+        return $copy;
+    }
+
+    /**
      * Returns a copy with one header set.
      */
     public function withHeader(string $name, string $value): self

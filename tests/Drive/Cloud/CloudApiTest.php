@@ -185,6 +185,22 @@ final class CloudApiTest extends TestCase
         return array_change_key_case($request->headers())[strtolower($name)] ?? null;
     }
 
+    public function testFileTransfersGetMoreTimeThanSmallCalls(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'bfm-api-');
+        $this->http->queue(new HttpResponse(302, ['Location' => 'https://files.example.com/f'], ''));
+        foreach (range(1, 3) as $ignored) {
+            $this->http->queue(new HttpResponse(200, [], '{}'));
+        }
+
+        $this->api()->send(new HttpRequest('GET', 'https://api.example.com/content', [], '', $file));
+        $this->api()->send(new HttpRequest('PUT', 'https://api.example.com/upload', [], str_repeat('x', 1048576)), false);
+        $this->api()->send(new HttpRequest('POST', 'https://api.example.com/files', [], '{"name":"a"}'));
+        unlink($file);
+
+        $this->assertSame([300, 300, 300, 0], array_map(static fn (HttpRequest $sent): int => $sent->timeout(), $this->http->sent()));
+    }
+
     private function api(): CloudApi
     {
         return new CloudApi($this->http, $this->tokens, 'Bearer', function (int $seconds): void {
