@@ -8,6 +8,7 @@ use BitApps\FM\Backup\BackupCatalog;
 use BitApps\FM\Backup\Encryption\KeyParams;
 use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
 use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -69,6 +70,22 @@ final class BackupCatalogTest extends TestCase
         $this->assertFalse($backups[0]['encrypted']);
         $this->assertSame(['manifest.json', 'database-001.zip', 'wp-content-001.zip'], array_column($backups[0]['files'], 'name'));
         $this->assertSame([], glob($this->dir . '/temp/drv-*'));
+    }
+
+    public function testDriveWithoutBackupFolderListsNoBackups(): void
+    {
+        $this->storage->listError = new StorageException('The file or folder was not found.', 404);
+
+        $this->assertSame([], $this->catalog()->list());
+    }
+
+    public function testListErrorOnExistingBackupFolderStillShows(): void
+    {
+        $this->addBackup(self::OLD, ['database-001.zip' => 'old-db']);
+        $this->storage->listError = new StorageException('Access denied by the service.', 403);
+
+        $this->expectExceptionMessage('Access denied by the service.');
+        $this->catalog()->list();
     }
 
     public function testSummaryShowsEncrypted(): void

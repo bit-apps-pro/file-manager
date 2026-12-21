@@ -43,14 +43,19 @@ final class BackupCatalog
     }
 
     /**
-     * Returns the site's backups, newest first; folders whose name is not a backup ID are ignored.
+     * Returns the site's backups, newest first; none while the drive has no backup folder yet, and folders whose name is not a backup ID are ignored.
      *
      * @return BackupSummary[]
      */
     public function list(): array
     {
+        $siteRoot = BackupPaths::siteRoot($this->siteFolder);
+        if ($this->storage->stat($siteRoot) === null) {
+            return [];
+        }
+
         $summaries = [];
-        foreach ($this->storage->list(BackupPaths::siteRoot($this->siteFolder)) as $item) {
+        foreach ($this->storage->list($siteRoot) as $item) {
             if ($item->isFolder() && BackupId::isValid($item->name())) {
                 $summaries[] = $this->summary($item->name());
             }
