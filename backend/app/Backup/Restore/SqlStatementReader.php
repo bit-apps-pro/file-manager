@@ -6,6 +6,8 @@ use BitApps\FM\Providers\FileManager\Zip\FileOps;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions -- big local files are handled in parts; WP_Filesystem loads whole files and can ask for FTP login data.
+
 /**
  * Reads backup SQL one statement at a time from a byte offset: a statement ends at ";\n" outside quotes, and only one statement is held in memory.
  *

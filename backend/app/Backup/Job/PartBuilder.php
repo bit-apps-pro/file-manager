@@ -15,6 +15,8 @@ use RuntimeException;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions.unlink_unlink -- wp_delete_file() lets other code change the path and hides a failure before WordPress 6.7.
+
 /**
  * Builds one backup part over many short steps: packs a batch into a local zip, uploads it, then deletes the local zip.
  *

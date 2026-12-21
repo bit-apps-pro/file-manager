@@ -8,6 +8,8 @@ use RuntimeException;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions.unlink_unlink -- wp_delete_file() lets other code change the path and hides a failure before WordPress 6.7.
+
 /**
  * Exports the site's tables and views to numbered SQL files, over many short steps, in batches the size of one backup part.
  *

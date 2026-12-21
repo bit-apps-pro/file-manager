@@ -4,6 +4,8 @@ namespace BitApps\FM\Drive\S3;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions -- big local files are handled in parts; WP_Filesystem loads whole files and can ask for FTP login data.
+
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Storage\Storage;
 use BitApps\FM\Drive\Storage\StorageItem;
@@ -116,7 +118,7 @@ final class S3Storage implements Storage
      */
     public function temporaryLink(string $path, int $seconds): ?string
     {
-        if (parse_url($this->config->endpoint(), PHP_URL_SCHEME) !== self::LINK_SCHEME) {
+        if (wp_parse_url($this->config->endpoint(), PHP_URL_SCHEME) !== self::LINK_SCHEME) {
             return null;
         }
 

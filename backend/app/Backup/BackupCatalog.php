@@ -9,6 +9,8 @@ use InvalidArgumentException;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions.unlink_unlink -- wp_delete_file() lets other code change the path and hides a failure before WordPress 6.7.
+
 /**
  * The backups of one site on one drive: list, delete, and download links or relays of their files.
  *

@@ -8,6 +8,8 @@ use RuntimeException;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions -- big local files are handled in parts; WP_Filesystem loads whole files and can ask for FTP login data.
+
 /**
  * Moves the staged files over the live ones, keeping each replaced file in old/, with a journal line written first.
  *

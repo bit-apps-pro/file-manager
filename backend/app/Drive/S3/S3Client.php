@@ -4,6 +4,8 @@ namespace BitApps\FM\Drive\S3;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions.unlink_unlink -- wp_delete_file() lets other code change the path and hides a failure before WordPress 6.7.
+
 use BitApps\FM\Drive\Http\HttpRequest;
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Http\HttpTransport;

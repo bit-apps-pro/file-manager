@@ -113,7 +113,7 @@ final class RestoreCheck
      */
     private static function siteKey(string $url): string
     {
-        $parts = parse_url($url);
+        $parts = wp_parse_url($url);
 
         return strtolower((string) ($parts['host'] ?? '')) . rtrim((string) ($parts['path'] ?? ''), '/');
     }

@@ -37,7 +37,7 @@ final class BackupPaths
      */
     public static function siteFolder(string $homeUrl): string
     {
-        $parts = parse_url($homeUrl) ?: [];
+        $parts = wp_parse_url($homeUrl) ?: [];
         $path  = trim((string) ($parts['path'] ?? ''), '/');
         $name  = ($parts['host'] ?? '') . (isset($parts['port']) ? '-' . $parts['port'] : '') . ($path === '' ? '' : '_' . str_replace('/', '_', $path));
         $name  = trim((string) preg_replace(self::UNSAFE_SITE_CHARACTERS, '-', strtolower($name)), '-_');

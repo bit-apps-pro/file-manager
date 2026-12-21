@@ -22,7 +22,7 @@ final class WpDriveRecords implements DriveRecords
     public function find(int $id): ?DriveRecord
     {
         global $wpdb;
-        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . self::table() . ' WHERE id = %d', $id), ARRAY_A);
+        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . self::table() . ' WHERE id = %d', $id), ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name.
 
         return \is_array($row) ? self::fromRow($row) : null;
     }
@@ -33,7 +33,7 @@ final class WpDriveRecords implements DriveRecords
     public function all(): array
     {
         global $wpdb;
-        $rows = $wpdb->get_results('SELECT * FROM ' . self::table() . ' ORDER BY id ASC', ARRAY_A);
+        $rows = $wpdb->get_results('SELECT * FROM ' . self::table() . ' ORDER BY id ASC', ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- fixed table name.
 
         return array_map([self::class, 'fromRow'], \is_array($rows) ? $rows : []);
     }

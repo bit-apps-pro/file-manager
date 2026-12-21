@@ -100,8 +100,8 @@ final class SigV4Signer
     {
         $canonicalRequest = implode("\n", [
             $method,
-            self::canonicalUri((string) parse_url($url, PHP_URL_PATH)),
-            self::canonicalQuery((string) parse_url($url, PHP_URL_QUERY)),
+            self::canonicalUri((string) wp_parse_url($url, PHP_URL_PATH)),
+            self::canonicalQuery((string) wp_parse_url($url, PHP_URL_QUERY)),
             self::headerLines($headers),
             implode(';', array_keys($headers)),
             $payloadHash,
@@ -182,8 +182,8 @@ final class SigV4Signer
      */
     private static function host(string $url): string
     {
-        $host = (string) parse_url($url, PHP_URL_HOST);
-        $port = parse_url($url, PHP_URL_PORT);
+        $host = (string) wp_parse_url($url, PHP_URL_HOST);
+        $port = wp_parse_url($url, PHP_URL_PORT);
 
         return $port ? $host . ':' . $port : $host;
     }

@@ -6,6 +6,8 @@ use BitApps\FM\Providers\FileManager\Zip\FileOps;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions.unlink_unlink -- wp_delete_file() lets other code change the path and hides a failure before WordPress 6.7.
+
 /**
  * Pauses the site with WordPress's own .maintenance file while the database is exported; it only ever touches a file it wrote itself.
  */
@@ -74,7 +76,7 @@ final class SitePause
             return self::BUSY;
         }
 
-        if (!is_writable(\dirname($this->path))) {
+        if (!wp_is_writable(\dirname($this->path))) {
             return self::NOT_WRITABLE;
         }
 

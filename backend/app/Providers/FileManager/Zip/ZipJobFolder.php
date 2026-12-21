@@ -10,6 +10,8 @@ use UnexpectedValueException;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions -- big local files are handled in parts; WP_Filesystem loads whole files and can ask for FTP login data.
+
 /**
  * The private folder that holds one sub-folder per zip job; every delete stays inside it and never follows a link.
  */

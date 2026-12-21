@@ -14,6 +14,8 @@ use LogicException;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions.unlink_unlink -- wp_delete_file() lets other code change the path and hides a failure before WordPress 6.7.
+
 /**
  * Downloads one backup part in ranges over many short steps and checks its SHA-256 against the manifest; an encrypted part is decrypted range by range, so only the plain zip is kept.
  *

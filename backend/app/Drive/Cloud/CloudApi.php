@@ -134,19 +134,19 @@ final class CloudApi
      */
     private static function absolute(string $location, string $base): string
     {
-        if (parse_url($location, PHP_URL_SCHEME) !== null) {
+        if (wp_parse_url($location, PHP_URL_SCHEME) !== null) {
             return $location;
         }
 
         if (str_starts_with($location, '//')) {
-            return parse_url($base, PHP_URL_SCHEME) . ':' . $location;
+            return wp_parse_url($base, PHP_URL_SCHEME) . ':' . $location;
         }
 
         if (str_starts_with($location, '/')) {
             return self::origin($base) . $location;
         }
 
-        $path = (string) parse_url($base, PHP_URL_PATH);
+        $path = (string) wp_parse_url($base, PHP_URL_PATH);
 
         return self::origin($base) . substr($path, 0, (int) strrpos($path, '/') + 1) . $location;
     }
@@ -156,7 +156,7 @@ final class CloudApi
      */
     private static function origin(string $url): string
     {
-        $parts = parse_url($url);
+        $parts = wp_parse_url($url);
         $port  = isset($parts['port']) ? ':' . $parts['port'] : '';
 
         return strtolower(($parts['scheme'] ?? '') . '://' . ($parts['host'] ?? '') . $port);

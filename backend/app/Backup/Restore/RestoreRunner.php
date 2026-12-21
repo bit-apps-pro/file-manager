@@ -27,6 +27,8 @@ use Throwable;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions.unlink_unlink -- wp_delete_file() lets other code change the path and hides a failure before WordPress 6.7.
+
 /**
  * Runs the site's restore job in short steps: safety backup, download and unpack, import, move files, swap tables, then keep or undo.
  *

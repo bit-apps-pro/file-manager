@@ -39,8 +39,8 @@ final class EndpointGuard
      */
     public function check(string $url): void
     {
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-        $host   = trim((string) parse_url($url, PHP_URL_HOST), '[]');
+        $scheme = strtolower((string) wp_parse_url($url, PHP_URL_SCHEME));
+        $host   = trim((string) wp_parse_url($url, PHP_URL_HOST), '[]');
 
         if ($scheme !== 'https' && !($scheme === 'http' && $this->allowInsecure)) {
             throw new StorageException('The storage address must start with https://.');

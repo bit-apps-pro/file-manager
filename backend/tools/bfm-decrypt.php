@@ -13,6 +13,8 @@ if (PHP_SAPI !== 'cli' || \defined('ABSPATH')) {
  * Exit codes: 0 done, 1 usage, 2 PHP not suitable, 3 wrong passphrase, 4 damaged file, 5 memory limit too low.
  */
 
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.Security.EscapeOutput.OutputNotEscaped -- this tool runs on the command line, without WordPress.
+
 const BFM_MAGIC             = "BFMENC1\n";
 const BFM_HEAD_BYTES        = 32;
 const BFM_CHUNK             = 1048576;

@@ -152,7 +152,7 @@ final class S3Config
      */
     private function virtualHostBase(): string
     {
-        $parts = (array) parse_url($this->endpoint);
+        $parts = (array) wp_parse_url($this->endpoint);
         $port  = isset($parts['port']) ? ':' . $parts['port'] : '';
 
         return $parts['scheme'] . '://' . $this->bucket . '.' . $parts['host'] . $port;
@@ -163,7 +163,7 @@ final class S3Config
      */
     private static function validEndpoint(string $endpoint): string
     {
-        $parts  = parse_url(trim($endpoint));
+        $parts  = wp_parse_url(trim($endpoint));
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
         if (!\is_array($parts) || !\in_array($scheme, ['http', 'https'], true) || empty($parts['host'])) {
             throw new InvalidArgumentException('The endpoint must be a full address, like https://s3.example.com.');

@@ -9,6 +9,8 @@ use Throwable;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.RestrictedFunctions -- values go through prepare() or quote() and names through name(); the rule does not know $this->wpdb.
+
 /**
  * Reads the site's tables and views through $wpdb for the export, and writes them for the restore.
  *
@@ -142,7 +144,7 @@ final class WpDatabaseReader implements DatabaseReader, DatabaseWriter
     }
 
     /**
-     * Returns a page of rows above a key value, in key order.
+     * Runs the work with the session in the export's time zone, then puts the old zone back.
      */
     public function inExportZone(callable $work)
     {
@@ -156,6 +158,9 @@ final class WpDatabaseReader implements DatabaseReader, DatabaseWriter
         }
     }
 
+    /**
+     * Returns a page of rows above a key value, in key order.
+     */
     public function rowsAfterKey(string $table, array $columns, string $key, ?string $after, int $limit): ?array
     {
         $sql = self::afterKeySql(self::names($columns), $table, $key, $after, $limit);

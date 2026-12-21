@@ -4,6 +4,8 @@ namespace BitApps\FM\Drive\Elfinder;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions -- big local files are handled in parts; WP_Filesystem loads whole files and can ask for FTP login data.
+
 use BitApps\FM\Config;
 use BitApps\FM\Drive\Cloud\CloudStorage;
 use BitApps\FM\Drive\Http\StorageException;

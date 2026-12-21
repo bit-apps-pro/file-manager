@@ -11,6 +11,8 @@ use InvalidArgumentException;
 
 \defined('ABSPATH') || exit();
 
+// phpcs:disable WordPress.WP.AlternativeFunctions -- big local files are handled in parts; WP_Filesystem loads whole files and can ask for FTP login data.
+
 /**
  * Extracts one of this plugin's own backup parts in short steps, without ZipArchive, which is not on every host and cannot resume.
  *
