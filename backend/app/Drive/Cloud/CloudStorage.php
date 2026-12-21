@@ -119,11 +119,11 @@ abstract class CloudStorage implements Storage
     }
 
     /**
-     * Uploads a local file, replacing a file of the same name; big files go up in chunks.
+     * Uploads a local file, replacing a file of the same name and creating missing parent folders; big files go up in chunks.
      */
     public function write(string $path, string $localFile): StorageItem
     {
-        [$parentId, $name] = $this->parentAndName($path);
+        [$parentId, $name] = $this->newParentAndName($path);
         $replaceId         = $this->replaceableId($parentId, $name);
         clearstatcache(true, $localFile);
         $size = (int) filesize($localFile);
@@ -136,20 +136,11 @@ abstract class CloudStorage implements Storage
     }
 
     /**
-     * Creates a folder, or returns the folder already at the path.
+     * Creates a folder and its missing parents, or returns the folder already at the path.
      */
     public function makeFolder(string $path): StorageItem
     {
-        [$parentId, $name] = $this->parentAndName($path);
-        $existing          = $this->paths()->children($parentId)[$name] ?? null;
-        if ($existing !== null && !$existing->isFolder()) {
-            throw new StorageException('A file with this name already exists.');
-        }
-
-        $folder = $existing ?? $this->createFolder($parentId, $name);
-        $this->forgetParentOf($path);
-
-        return self::storageItem($path, $folder);
+        return self::storageItem($path, $this->ensureFolder($path));
     }
 
     /**
@@ -211,7 +202,7 @@ abstract class CloudStorage implements Storage
     }
 
     /**
-     * Opens a resumable upload of a $size-byte file at the path, replacing a file of the same name.
+     * Opens a resumable upload of a $size-byte file at the path, replacing a file of the same name and creating missing parent folders.
      */
     public function startUpload(string $path, int $size = 0): UploadSession
     {
@@ -219,7 +210,7 @@ abstract class CloudStorage implements Storage
             throw new InvalidArgumentException('A cloud upload needs the file size.');
         }
 
-        [$parentId, $name] = $this->parentAndName($path);
+        [$parentId, $name] = $this->newParentAndName($path);
         $sessionId         = $this->openSession($parentId, $name, $size, $this->replaceableId($parentId, $name));
 
         return new UploadSession($path, $this->sealedSession($sessionId), $this->chunkSize(), [], 0, $size);
@@ -442,15 +433,54 @@ abstract class CloudStorage implements Storage
      */
     private function parentAndName(string $path): array
     {
+        [$parent, $name] = self::split($path);
+
+        return [$this->folderId($parent), $name];
+    }
+
+    /**
+     * Returns the parent folder ID and the name of a path to create, creating missing parent folders like paths on S3.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function newParentAndName(string $path): array
+    {
+        [$parent, $name] = self::split($path);
+
+        return [$parent === '' ? $this->paths()->rootId() : $this->ensureFolder($parent)->id(), $name];
+    }
+
+    /**
+     * Returns the folder at the path, creating it and its missing parents; throws when a file holds one of the names.
+     */
+    private function ensureFolder(string $path): CloudItem
+    {
+        [$parentId, $name] = $this->newParentAndName($path);
+        $existing          = $this->paths()->children($parentId)[$name] ?? null;
+        if ($existing !== null) {
+            return $existing->isFolder() ? $existing : throw new StorageException('A file with this name already exists.');
+        }
+
+        $folder = $this->createFolder($parentId, $name);
+        $this->forgetParentOf($path);
+
+        return $folder;
+    }
+
+    /**
+     * Splits a path below the root into its parent path ('' for the root) and its name.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function split(string $path): array
+    {
         if ($path === '') {
             throw new InvalidArgumentException('The drive root cannot be changed.');
         }
 
         $slash = strrpos($path, self::SEPARATOR);
 
-        return $slash === false
-            ? [$this->paths()->rootId(), $path]
-            : [$this->folderId(substr($path, 0, $slash)), substr($path, $slash + 1)];
+        return $slash === false ? ['', $path] : [substr($path, 0, $slash), substr($path, $slash + 1)];
     }
 
     /**

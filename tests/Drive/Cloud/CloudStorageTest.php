@@ -150,6 +150,54 @@ final class CloudStorageTest extends TestCase
         $this->assertContains('simpleUpload:a.txt:id3', $this->storage->calls);
     }
 
+    public function testWriteCreatesMissingParentFolders(): void
+    {
+        file_put_contents($this->tmp, 'tiny');
+
+        $item = $this->storage->write('backups/site/manifest.json', $this->tmp);
+
+        $this->assertSame('backups/site/manifest.json', $item->path());
+        $this->assertSame(['createFolder:backups', 'createFolder:site'], array_values(preg_grep('/^createFolder/', $this->storage->calls)));
+        $this->assertTrue($this->storage->stat('backups/site')->isFolder());
+        $this->storage->download('backups/site/manifest.json', $this->tmp);
+        $this->assertSame('tiny', file_get_contents($this->tmp));
+    }
+
+    public function testStartUploadCreatesMissingParentFolders(): void
+    {
+        $session = $this->storage->startUpload('docs/run/part.zip', 4);
+        $item    = $this->storage->finishUpload($this->storage->uploadPart($session, 'abcd'));
+
+        $this->assertSame('docs/run/part.zip', $item->path());
+        $this->assertSame(['createFolder:run'], array_values(preg_grep('/^createFolder/', $this->storage->calls)));
+    }
+
+    public function testMakeFolderCreatesMissingParents(): void
+    {
+        $this->assertTrue($this->storage->makeFolder('x/y/z')->isFolder());
+
+        $this->assertSame(['createFolder:x', 'createFolder:y', 'createFolder:z'], array_values(preg_grep('/^createFolder/', $this->storage->calls)));
+    }
+
+    public function testWriteUnderAFileFails(): void
+    {
+        file_put_contents($this->tmp, 'x');
+
+        $this->expectException(StorageException::class);
+
+        $this->storage->write('a.txt/inner.txt', $this->tmp);
+    }
+
+    public function testMoveIntoAMissingFolderFailsAndCreatesNothing(): void
+    {
+        try {
+            $this->storage->move('a.txt', 'nope/c.txt');
+            $this->fail('The move should fail.');
+        } catch (StorageException $e) {
+            $this->assertSame([], preg_grep('/^createFolder/', $this->storage->calls));
+        }
+    }
+
     public function testWriteOverAFolderFails(): void
     {
         file_put_contents($this->tmp, 'x');
