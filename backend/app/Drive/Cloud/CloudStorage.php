@@ -276,10 +276,11 @@ abstract class CloudStorage implements Storage
     }
 
     /**
-     * Checks that the drive's root folder can be listed.
+     * Checks that the drive's root folder can be listed; forgets older answers first, since the account may have changed.
      */
     public function test(): void
     {
+        $this->refresh();
         $this->paths()->freshChildren($this->paths()->rootId());
     }
 

@@ -165,6 +165,18 @@ final class CloudCacheTest extends OAuthTestCase
         $this->assertSame(['list:root'], $this->cloud->calls);
     }
 
+    public function testTheConnectionTestForgetsWhatAnotherAccountShowed(): void
+    {
+        $this->request()->list('docs');
+        $find = static fn (): string => 'new-account';
+        (new CloudCache('5'))->id('my-folders', static fn (): string => 'old-account');
+
+        $this->request()->test();
+
+        $this->assertNull((new CloudCache('5'))->listing($this->docs));
+        $this->assertSame('new-account', (new CloudCache('5'))->id('my-folders', $find));
+    }
+
     public function testASavedDriveKeepsItsListingsForTheNextRequest(): void
     {
         $http    = $this->http;

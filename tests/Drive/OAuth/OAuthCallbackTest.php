@@ -79,6 +79,15 @@ final class OAuthCallbackTest extends OAuthTestCase
         $this->assertSame(self::SCREEN . '?signin=denied', $this->signInCallback()->redirectFor(['state' => $state, 'error' => 'access_denied'], 9, true));
     }
 
+    public function testCallbackThatCannotSaveShowsAMessage(): void
+    {
+        $id    = $this->drive()->id();
+        $state = $this->startSignIn($id);
+        $this->records->save($this->records->find($id)->withSecrets('sealed with another site key'));
+
+        $this->assertSame(self::SCREEN . '?signin=failed', $this->signInCallback()->redirectFor(['state' => $state, 'code' => 'C0DE'], 9, true));
+    }
+
     public function testCallbackNeedsTheDriveManager(): void
     {
         $id    = $this->drive()->id();

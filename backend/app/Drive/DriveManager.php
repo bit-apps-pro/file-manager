@@ -159,9 +159,12 @@ final class DriveManager
      */
     public function toggle(int $id, bool $enabled): DriveRecord
     {
-        $drive = $this->tokens->find($id);
+        $drive  = $this->tokens->find($id);
+        $status = $enabled ? $this->factory->statusAfterTest($drive) : DriveStatus::DISABLED;
+        // The test may have refreshed or dropped the tokens, so only the status goes into the newest record.
+        $save = fn (): DriveRecord => $this->records->save($this->tokens->find($id)->withStatus($status));
 
-        return $this->records->save($drive->withStatus($enabled ? $this->factory->statusAfterTest($drive) : DriveStatus::DISABLED));
+        return $this->factory->services()->get($drive->service())->kind() === ServiceDefinition::OAUTH ? $this->tokens->withLock($id, $save) : $save();
     }
 
     /**

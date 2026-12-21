@@ -13,6 +13,7 @@ use BitApps\FM\Drive\Elfinder\DriveTempFolder;
 use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
+use BitApps\FM\Drive\OAuth\SignInRequired;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Service\DriveContext;
 use BitApps\FM\Drive\Service\S3Service;
@@ -236,6 +237,37 @@ final class DriveManagerOAuthTest extends TestCase
         $this->manager()->save($id, 'Renamed', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => ''], self::ACCESS);
 
         $this->assertEquals(new OAuthTokens('AT-2', 5000, 'RT-2'), $this->tokens->tokens($id));
+    }
+
+    public function testTurningOnKeepsTokensSavedByARefresh(): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT-1', 2000, 'RT-1'));
+        $this->service->onStorage = function (DriveContext $context) use ($id): void {
+            $this->tokens->saveTokens($id, new OAuthTokens('AT-2', 5000, 'RT-2'));
+        };
+
+        $drive = $this->manager()->toggle($id, true);
+
+        $this->assertSame(DriveStatus::CONNECTED, $drive->status());
+        $this->assertEquals(new OAuthTokens('AT-2', 5000, 'RT-2'), $this->tokens->tokens($id));
+    }
+
+    public function testTurningOnADriveWhoseSignInEndedKeepsTheReasonAndNoTokens(): void
+    {
+        $id = $this->createDrive()->id();
+        $this->tokens->saveTokens($id, new OAuthTokens('AT-1', 2000, 'RT-1'));
+        $this->service->onStorage = function (DriveContext $context) use ($id): void {
+            $this->tokens->markNeedsReconnect($id, 'Sign in again.');
+
+            throw new SignInRequired('Sign in again.');
+        };
+
+        $drive = $this->manager()->toggle($id, true);
+
+        $this->assertSame(DriveStatus::NEEDS_RECONNECT, $drive->status());
+        $this->assertSame('Sign in again.', $this->records->find($id)->settings()['statusReason']);
+        $this->assertNull($this->tokens->tokens($id));
     }
 
     public function testSaveTokensKeepsOtherSecrets(): void

@@ -23,6 +23,12 @@ const NOTICES: Record<string, SignInNotice> = {
       'The service did not accept the sign-in. Check the client ID, client secret and redirect URL, then sign in again.'
     )
   },
+  failed: {
+    type: 'error',
+    message: __(
+      'The sign-in could not be saved. Try again in a moment. If it fails again, enter the client secret again.'
+    )
+  },
   forbidden: { type: 'error', message: __('You are not allowed to manage drives.') }
 }
 

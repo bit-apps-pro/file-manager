@@ -7,6 +7,7 @@ namespace BitApps\FM\Drive\OAuth;
 use BitApps\FM\Config;
 use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
+use RuntimeException;
 
 /**
  * The sign-in callback on admin-post.php: finishes the sign-in, then sends the admin to the Drives screen with a result code.
@@ -16,6 +17,8 @@ final class OAuthCallback
     private const QUERY_FIELDS = ['state', 'code', 'error', 'accounts-server', 'location'];
 
     private const FORBIDDEN = 'forbidden';
+
+    private const FAILED = 'failed';
 
     private OAuthFlow $flow;
 
@@ -82,6 +85,8 @@ final class OAuthCallback
             return $this->screen(['signin' => 'ok', 'drive' => $this->flow->finish($query, $userId)]);
         } catch (OAuthError $e) {
             return $this->screen(['signin' => $e->reason()]);
+        } catch (RuntimeException $e) {
+            return $this->screen(['signin' => self::FAILED]);
         }
     }
 
