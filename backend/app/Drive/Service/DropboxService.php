@@ -13,7 +13,7 @@ use BitApps\FM\Drive\OAuth\SignInRequired;
 use BitApps\FM\Drive\Storage\Storage;
 
 /**
- * Dropbox with the admin's own Dropbox app, for the whole Dropbox or only the app's folder.
+ * Dropbox with the admin's own Dropbox app, for the whole Dropbox, a team space or only the app's folder.
  */
 final class DropboxService extends ServiceDefinition
 {
@@ -99,7 +99,7 @@ final class DropboxService extends ServiceDefinition
     {
         $tokens = $context->tokens() ?? throw new SignInRequired(SignInRequired::NOT_SIGNED_IN);
         $folder = (array) ($context->settings()['startFolder'] ?? []);
-        $api    = new DropboxApi(new CloudApi($context->transport(), $tokens));
+        $api    = new DropboxApi(new CloudApi($context->transport(), $tokens), isset($folder['driveId']) ? (string) $folder['driveId'] : null);
 
         return new DropboxStorage($api, (string) ($folder['id'] ?? DropboxStorage::MAIN_ROOT), $context->box());
     }

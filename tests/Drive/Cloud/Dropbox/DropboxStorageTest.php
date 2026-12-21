@@ -359,17 +359,83 @@ final class DropboxStorageTest extends TestCase
         ];
     }
 
-    public function testRootChoicesIsTheDropbox(): void
+    public function testPersonalAccountHasOnlyItsDropbox(): void
     {
+        $this->json(['root_info' => ['.tag' => 'user', 'root_namespace_id' => '3', 'home_namespace_id' => '3']]);
+
         $this->assertSame([['id' => 'root', 'name' => 'Dropbox']], $this->storage()->roots(null));
+        $this->assertRpc(0, 'users/get_current_account', null);
     }
 
-    private function storage(string $rootId = 'root'): DropboxStorage
+    public function testTeamSpaceIsOfferedWhenTheRootIsNotTheHome(): void
+    {
+        $this->json(['root_info' => ['.tag' => 'team', 'root_namespace_id' => '7', 'home_namespace_id' => '3']]);
+
+        $this->assertSame(
+            [['id' => 'root', 'name' => 'Dropbox'], ['id' => 'team', 'name' => 'Team space', 'driveId' => '7']],
+            $this->storage()->roots(null)
+        );
+    }
+
+    public function testTeamSpaceSendsThePathRoot(): void
+    {
+        $this->listing([]);
+        $this->json(self::file('id:a', 'a.txt', 0));
+
+        $this->storage('team', '7')->write('a.txt', $this->tmp);
+
+        [$list, $upload] = $this->http->sent();
+        $this->assertRpc(0, 'files/list_folder', ['path' => '', 'limit' => 1000]);
+        $this->assertSame('{".tag":"root","root":"7"}', $list->headers()['dropbox-api-path-root']);
+        $this->assertSame('{".tag":"root","root":"7"}', $upload->headers()['dropbox-api-path-root']);
+        $this->assertSame('/a.txt', self::arg($upload)['path']);
+    }
+
+    public function testTeamSpaceDownloadSendsThePathRoot(): void
+    {
+        $this->listing([self::file('id:a', 'a.txt', 5)]);
+        $this->http->queue(new HttpResponse(200, [], 'hello'));
+
+        $this->storage('team', '7')->download('a.txt', $this->tmp);
+
+        $this->assertSame('{".tag":"root","root":"7"}', $this->http->sent()[1]->headers()['dropbox-api-path-root']);
+    }
+
+    public function testOwnDropboxSendsNoPathRoot(): void
+    {
+        $this->listing([]);
+
+        $this->storage()->test();
+
+        $this->assertArrayNotHasKey('dropbox-api-path-root', $this->http->sent()[0]->headers());
+    }
+
+    public function testStartFolderCanBePickedAgainAfterTheTeamSpaceChanged(): void
+    {
+        $this->json(['root_info' => ['.tag' => 'team', 'root_namespace_id' => '8', 'home_namespace_id' => '3']]);
+
+        $choices = $this->storage('team', '7')->roots(null);
+
+        $this->assertSame('8', $choices[1]['driveId']);
+        $this->assertArrayNotHasKey('dropbox-api-path-root', $this->http->sent()[0]->headers());
+    }
+
+    public function testChangedTeamSpaceIsExplained(): void
+    {
+        $this->error('invalid_root/..', ['.tag' => 'invalid_root'], 422);
+
+        $this->expectException(StorageException::class);
+        $this->expectExceptionMessage('The team space of this Dropbox account has changed. Pick the start folder again.');
+
+        $this->storage('team', '7')->test();
+    }
+
+    private function storage(string $rootId = 'root', ?string $rootNamespace = null): DropboxStorage
     {
         $api = new CloudApi($this->http, new FakeTokenSource(), 'Bearer', static function (int $seconds): void {
         });
 
-        return new DropboxStorage(new DropboxApi($api), $rootId, new SecretBox('salt'));
+        return new DropboxStorage(new DropboxApi($api, $rootNamespace), $rootId, new SecretBox('salt'));
     }
 
     private function startedUpload(int $size): UploadSession
@@ -395,7 +461,7 @@ final class DropboxStorageTest extends TestCase
         $this->http->queue(new HttpResponse($status, ['Content-Type' => 'application/json'], (string) json_encode($body)));
     }
 
-    private function assertRpc(int $index, string $route, array $body): void
+    private function assertRpc(int $index, string $route, ?array $body): void
     {
         $sent = $this->http->sent()[$index];
         $this->assertSame('POST', $sent->method());

@@ -24,11 +24,15 @@ final class DropboxApi
 
     private const NOT_FOUND = 404;
 
+    private const WRONG_PATH_ROOT = 422;
+
     private const NOT_FOUND_TAG = 'not_found';
 
     private const NO_SPACE = 'The Dropbox account has no free space left.';
 
     private const BAD_NAME = 'Dropbox does not allow this name.';
+
+    private const TEAM_SPACE_CHANGED = 'The team space of this Dropbox account has changed. Pick the start folder again.';
 
     /**
      * Dropbox error tag => message.
@@ -45,22 +49,31 @@ final class DropboxApi
 
     private CloudApi $api;
 
+    private ?string $rootNamespace;
+
     /**
-     * Uses the shared API client of the drive.
+     * Uses the shared API client of the drive, and the root namespace ID when the drive is in a team space.
      */
-    public function __construct(CloudApi $api)
+    public function __construct(CloudApi $api, ?string $rootNamespace = null)
     {
-        $this->api = $api;
+        $this->api           = $api;
+        $this->rootNamespace = $rootNamespace;
     }
 
     /**
-     * Calls a JSON route; a route without an argument gets null.
+     * Returns the signed-in account; asked without the team space, so it also answers after the team space has changed.
      */
-    public function rpc(string $route, ?array $arg = null, int $timeout = 0): HttpResponse
+    public function account(): HttpResponse
     {
-        $request = new HttpRequest('POST', self::API . $route, ['Content-Type' => 'application/json'], self::asciiJson($arg), null, $timeout);
+        return self::explained($this->api->send(self::rpcRequest('users/get_current_account', null)));
+    }
 
-        return self::explained($this->api->send($request));
+    /**
+     * Calls a JSON route.
+     */
+    public function rpc(string $route, array $arg, int $timeout = 0): HttpResponse
+    {
+        return self::explained($this->send(self::rpcRequest($route, $arg, $this->pathRoot(), $timeout)));
     }
 
     /**
@@ -68,9 +81,9 @@ final class DropboxApi
      */
     public function content(string $route, array $arg, string $bytes): HttpResponse
     {
-        $headers = ['Dropbox-API-Arg' => self::asciiJson($arg), 'Content-Type' => 'application/octet-stream'];
+        $headers = ['Dropbox-API-Arg' => self::asciiJson($arg), 'Content-Type' => 'application/octet-stream'] + $this->pathRoot();
 
-        return $this->api->send(new HttpRequest('POST', self::CONTENT . $route, $headers, $bytes));
+        return $this->send(new HttpRequest('POST', self::CONTENT . $route, $headers, $bytes));
     }
 
     /**
@@ -78,7 +91,8 @@ final class DropboxApi
      */
     public function download(string $route, array $arg, array $headers, string $saveTo): HttpResponse
     {
-        $response = $this->api->send(new HttpRequest('GET', self::CONTENT . $route, ['Dropbox-API-Arg' => self::asciiJson($arg)] + $headers, '', $saveTo));
+        $headers += ['Dropbox-API-Arg' => self::asciiJson($arg)] + $this->pathRoot();
+        $response = $this->send(new HttpRequest('GET', self::CONTENT . $route, $headers, '', $saveTo));
 
         return $response->status() === self::REFUSED ? self::asNotFound($response) : $response;
     }
@@ -106,6 +120,32 @@ final class DropboxApi
         $summary = $response->isOk() ? '' : (string) (json_decode($response->body(), true)['error_summary'] ?? '');
 
         return explode('/', $summary);
+    }
+
+    /**
+     * Sends a request, or throws when the drive's team space is no longer the account's.
+     */
+    private function send(HttpRequest $request): HttpResponse
+    {
+        $response = $this->api->send($request);
+
+        return $response->status() === self::WRONG_PATH_ROOT ? throw new StorageException(self::TEAM_SPACE_CHANGED, self::WRONG_PATH_ROOT) : $response;
+    }
+
+    /**
+     * Returns the header that makes paths start at the team space; none for the user's own Dropbox.
+     */
+    private function pathRoot(): array
+    {
+        return $this->rootNamespace === null ? [] : ['Dropbox-API-Path-Root' => self::asciiJson(['.tag' => 'root', 'root' => $this->rootNamespace])];
+    }
+
+    /**
+     * Returns the request for a JSON route; a route without an argument gets null.
+     */
+    private static function rpcRequest(string $route, ?array $arg, array $headers = [], int $timeout = 0): HttpRequest
+    {
+        return new HttpRequest('POST', self::API . $route, ['Content-Type' => 'application/json'] + $headers, self::asciiJson($arg), null, $timeout);
     }
 
     /**

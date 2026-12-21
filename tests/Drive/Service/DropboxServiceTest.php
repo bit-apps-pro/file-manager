@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Drive\Service;
 
 use BitApps\FM\Drive\Cloud\Dropbox\DropboxStorage;
+use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\OAuth\SignInRequired;
 use BitApps\FM\Drive\Service\DriveContext;
 use BitApps\FM\Drive\Service\DropboxService;
@@ -99,5 +100,16 @@ final class DropboxServiceTest extends TestCase
         $storage = (new DropboxService())->storage(new DriveContext(['clientId' => 'c'], [], new FakeHttpTransport(), new FakeTokenSource()));
 
         $this->assertInstanceOf(DropboxStorage::class, $storage);
+    }
+
+    public function testStorageUsesTheTeamSpace(): void
+    {
+        $http = new FakeHttpTransport();
+        $http->queue(new HttpResponse(200, [], '{"entries":[],"cursor":"END","has_more":false}'));
+        $settings = ['clientId' => 'c', 'startFolder' => ['id' => 'team', 'name' => 'Team space', 'driveId' => '7']];
+
+        (new DropboxService())->storage(new DriveContext($settings, [], $http, new FakeTokenSource()))->test();
+
+        $this->assertSame('{".tag":"root","root":"7"}', $http->sent()[0]->headers()['dropbox-api-path-root']);
     }
 }

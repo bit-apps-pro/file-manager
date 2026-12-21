@@ -17,6 +17,8 @@ final class DropboxStorage extends CloudStorage
 {
     public const MAIN_ROOT = 'root';
 
+    private const TEAM_ROOT = 'team';
+
     private const CHUNK_SIZE = 8388608;
 
     private const PAGE_SIZE = 1000;
@@ -32,7 +34,7 @@ final class DropboxStorage extends CloudStorage
     private string $rootId;
 
     /**
-     * Uses the Dropbox API, the start folder ID ('root' = the whole Dropbox or the app's folder) and the box that seals upload sessions.
+     * Uses the Dropbox API, the start folder ID ('root' = the whole Dropbox or the app's folder, 'team' = the team space) and the box that seals upload sessions.
      */
     public function __construct(DropboxApi $api, string $rootId = self::MAIN_ROOT, ?SecretBox $sessionBox = null)
     {
@@ -173,11 +175,18 @@ final class DropboxStorage extends CloudStorage
     }
 
     /**
-     * Returns the whole Dropbox (or the app's folder), the only top start folder.
+     * Returns the user's Dropbox (or the app's folder), and the team space when the account's root is not the user's own folder.
      */
     protected function rootChoices(): array
     {
-        return [['id' => self::MAIN_ROOT, 'name' => 'Dropbox']];
+        $dropbox = ['id' => self::MAIN_ROOT, 'name' => 'Dropbox'];
+        $root    = (array) (self::json($this->api->account())['root_info'] ?? []);
+        $teamId  = (string) ($root['root_namespace_id'] ?? '');
+        if ($teamId === '' || $teamId === (string) ($root['home_namespace_id'] ?? '')) {
+            return [$dropbox];
+        }
+
+        return [$dropbox, ['id' => self::TEAM_ROOT, 'name' => 'Team space', 'driveId' => $teamId]];
     }
 
     /**
@@ -266,11 +275,11 @@ final class DropboxStorage extends CloudStorage
     }
 
     /**
-     * Returns Dropbox's path of a folder: its ID, or an empty path for the main root.
+     * Returns Dropbox's path of a folder: its ID, or an empty path for a top start folder.
      */
     private static function itemPath(string $id): string
     {
-        return $id === self::MAIN_ROOT ? '' : $id;
+        return \in_array($id, [self::MAIN_ROOT, self::TEAM_ROOT], true) ? '' : $id;
     }
 
     /**
