@@ -64,6 +64,7 @@ final class SqlImporter
             'newPrefix'  => TempTables::newPrefix($restoreId),
             'plugin'     => $pluginBasename,
             'map'        => [],
+            'custom'     => [],
             'session'    => [],
             'done'       => false,
         ], false);
@@ -121,6 +122,16 @@ final class SqlImporter
     public function tableMap(): array
     {
         return $this->state['map'];
+    }
+
+    /**
+     * Returns, per backup table, the temporary constraint names mapped to the custom names to give back after the swap.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public function constraintNames(): array
+    {
+        return array_filter($this->state['custom']);
     }
 
     /**
@@ -200,7 +211,7 @@ final class SqlImporter
     }
 
     /**
-     * Returns the statement with its temporary table name, or null for the drives table, which is never imported.
+     * Returns the statement with its temporary table name (and free constraint names), or null for the drives table, which is never imported.
      */
     private function renamed(SqlStatement $statement): ?string
     {
@@ -209,24 +220,51 @@ final class SqlImporter
             throw DamagedSql::because('a table name does not use the site prefix');
         }
 
-        if ($table === $this->state['livePrefix'] . Config::VAR_PREFIX . WpDriveRecords::TABLE) {
+        if ($this->isDrivesTable($table)) {
             return null;
         }
 
-        if (!isset($this->state['map'][$table])) {
-            if ($statement->kind() === SqlStatement::INSERT) {
-                throw DamagedSql::because('rows come before their table');
-            }
-
-            $this->state['map'][$table] = TempTables::name($this->state['newPrefix'], \count($this->state['map']) + 1);
+        if (!isset($this->state['map'][$table]) && $statement->kind() === SqlStatement::INSERT) {
+            throw DamagedSql::because('rows come before their table');
         }
 
-        $sql = $statement->withTable($this->state['map'][$table]);
+        $stagedName = $this->stagedName($table);
+        $sql        = $statement->withTable($stagedName);
+        if ($statement->kind() === SqlStatement::CREATE_TABLE) {
+            [$sql, $this->state['custom'][$table]] = ConstraintNames::stage($sql, $table, $stagedName, fn (string $referenced): ?string => $this->referencedTable($referenced));
+        }
+
         if (\strlen($sql) >= $this->maxPacket) {
             throw new BackupRefused(self::TOO_LARGE);
         }
 
         return $sql;
+    }
+
+    /**
+     * Returns the temporary name of a referenced table in this restore, or null for one outside it, which keeps its name.
+     */
+    private function referencedTable(string $table): ?string
+    {
+        $inRestore = strncmp($table, $this->state['prefix'], \strlen($this->state['prefix'])) === 0 && !$this->isDrivesTable($table);
+
+        return $inRestore ? $this->stagedName($table) : null;
+    }
+
+    /**
+     * Returns the table's temporary name, numbering it when first seen.
+     */
+    private function stagedName(string $table): string
+    {
+        return $this->state['map'][$table] ??= TempTables::name($this->state['newPrefix'], \count($this->state['map']) + 1);
+    }
+
+    /**
+     * Tells whether the table is this plugin's drives table.
+     */
+    private function isDrivesTable(string $table): bool
+    {
+        return $table === $this->state['livePrefix'] . Config::VAR_PREFIX . WpDriveRecords::TABLE;
     }
 
     /**

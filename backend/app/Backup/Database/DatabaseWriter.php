@@ -34,6 +34,18 @@ interface DatabaseWriter
     public function dropTables(array $names): void;
 
     /**
+     * Returns the table's CREATE TABLE text, or null when it does not exist.
+     */
+    public function tableDefinition(string $table): ?string;
+
+    /**
+     * Runs one ALTER TABLE with the clauses while foreign key checks are off, so a re-added foreign key does not re-check every row.
+     *
+     * @param string[] $clauses
+     */
+    public function alterTableUnchecked(string $table, array $clauses): void;
+
+    /**
      * Returns the table and view names that start with the prefix.
      *
      * @return string[]

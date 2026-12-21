@@ -131,6 +131,34 @@ final class DatabaseSwapTest extends TestCase
         $this->assertArrayHasKey('wp_extra', $this->db->objects);
     }
 
+    public function testKeepGivesCustomConstraintNamesBackAfterDroppingOldTables(): void
+    {
+        $this->db->addTable('wp_child', [], []);
+        $this->db->objects['wp_child']['create'] = "CREATE TABLE `wp_child` (\n  `id` int NOT NULL,\n"
+            . "  CONSTRAINT `bfmnc0ff_000004_c1` FOREIGN KEY (`id`) REFERENCES `wp_child` (`id`) ON DELETE CASCADE,\n"
+            . "  CONSTRAINT `wp_child_ibfk_1` FOREIGN KEY (`id`) REFERENCES `wp_posts` (`id`),\n"
+            . "  CONSTRAINT `bfmnc0ff_000004_c2` CHECK ((`id` > 0))\n) ENGINE=InnoDB";
+        $this->swap()->swap();
+
+        $this->swap(['wp_child' => ['bfmnc0ff_000004_c1' => 'wp_child_self_fk', 'bfmnc0ff_000004_c2' => 'id_positive']])->keep();
+
+        $this->assertSame(
+            ['ALTER TABLE `wp_child` (no key checks) DROP FOREIGN KEY `bfmnc0ff_000004_c1`, ADD CONSTRAINT `wp_child_self_fk` FOREIGN KEY (`id`) REFERENCES `wp_child` (`id`) ON DELETE CASCADE, DROP CONSTRAINT `bfmnc0ff_000004_c2`, ADD CONSTRAINT `id_positive` CHECK ((`id` > 0))'],
+            array_values(preg_grep('/^ALTER/', $this->db->statements))
+        );
+        $this->assertLessThan(array_key_first(preg_grep('/^ALTER/', $this->db->statements)), array_key_last(preg_grep('/^DROP bfmo/', $this->db->statements)));
+    }
+
+    public function testKeepRepeatedAfterACrashSkipsNamesAlreadyBack(): void
+    {
+        $this->db->addTable('wp_child', [], []);
+        $this->db->objects['wp_child']['create'] = "CREATE TABLE `wp_child` (\n  `id` int NOT NULL,\n  CONSTRAINT `wp_child_self_fk` FOREIGN KEY (`id`) REFERENCES `wp_child` (`id`)\n) ENGINE=InnoDB";
+
+        $this->swap(['wp_child' => ['bfmnc0ff_000004_c1' => 'wp_child_self_fk']])->keep();
+
+        $this->assertSame([], preg_grep('/^ALTER/', $this->db->statements));
+    }
+
     public function testDropNewAfterAFailedPrepare(): void
     {
         $this->swap()->dropNew();
@@ -148,12 +176,12 @@ final class DatabaseSwapTest extends TestCase
     }
 
     /**
-     * Returns a swap over the fake database, counting cache flushes.
+     * Returns a swap over the fake database with the custom constraint names to give back, counting cache flushes.
      */
-    private function swap(): DatabaseSwap
+    private function swap(array $constraintNames = []): DatabaseSwap
     {
         return new DatabaseSwap($this->db, self::MAP, self::RESTORE_ID, 'wp_', function (): void {
             ++$this->flushes;
-        });
+        }, $constraintNames);
     }
 }

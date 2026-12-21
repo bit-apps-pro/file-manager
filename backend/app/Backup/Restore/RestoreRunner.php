@@ -158,32 +158,33 @@ final class RestoreRunner
 
         $phase = $safety === null ? RestoreJobRecord::FETCH : RestoreJobRecord::SAFETY;
         $state = [
-            'id'             => $id,
-            'backupId'       => $manifest->id(),
-            'driveId'        => $driveId,
-            'manifest'       => $manifest->toJson(),
-            'encryption'     => $manifest->isEncrypted() ? $manifest->keyParams()->toArray() : null,
-            'options'        => $options->toArray(),
-            'safetyOptions'  => $safety === null ? null : $safety->toArray(),
-            'safety'         => null,
-            'phase'          => $phase,
-            'parts'          => $parts,
-            'part'           => 0,
-            'fetch'          => null,
-            'extract'        => null,
-            'import'         => null,
-            'tableMap'       => [],
-            'apply'          => [],
-            'undo'           => [],
-            'databaseUndone' => false,
-            'paused'         => false,
-            'result'         => null,
-            'bytesDone'      => 0,
-            'bytesTotal'     => self::bytesTotal($parts),
-            'warnings'       => [],
-            'warningCount'   => 0,
-            'retries'        => 0,
-            'retryAt'        => 0,
+            'id'              => $id,
+            'backupId'        => $manifest->id(),
+            'driveId'         => $driveId,
+            'manifest'        => $manifest->toJson(),
+            'encryption'      => $manifest->isEncrypted() ? $manifest->keyParams()->toArray() : null,
+            'options'         => $options->toArray(),
+            'safetyOptions'   => $safety === null ? null : $safety->toArray(),
+            'safety'          => null,
+            'phase'           => $phase,
+            'parts'           => $parts,
+            'part'            => 0,
+            'fetch'           => null,
+            'extract'         => null,
+            'import'          => null,
+            'tableMap'        => [],
+            'constraintNames' => [],
+            'apply'           => [],
+            'undo'            => [],
+            'databaseUndone'  => false,
+            'paused'          => false,
+            'result'          => null,
+            'bytesDone'       => 0,
+            'bytesTotal'      => self::bytesTotal($parts),
+            'warnings'        => [],
+            'warningCount'    => 0,
+            'retries'         => 0,
+            'retryAt'         => 0,
         ];
         $this->stateFile($id)->write($state);
         $record = RestoreJobRecord::started($id, $manifest->id(), $driveId, $now)->withProgress($phase, 0, $state['bytesTotal'], 0);
@@ -476,8 +477,9 @@ final class RestoreRunner
         $done            = $importer->step($this->db, $deadline);
         $state['import'] = $importer->state();
         if ($done) {
-            $state['tableMap'] = $importer->tableMap();
-            $state['phase']    = RestoreJobRecord::APPLY_FILES;
+            $state['tableMap']        = $importer->tableMap();
+            $state['constraintNames'] = $importer->constraintNames();
+            $state['phase']           = RestoreJobRecord::APPLY_FILES;
         }
 
         return $state;
@@ -801,7 +803,7 @@ final class RestoreRunner
      */
     private function databaseSwap(array $state): DatabaseSwap
     {
-        return new DatabaseSwap($this->db, $state['tableMap'], $state['id'], $this->site->tablePrefix());
+        return new DatabaseSwap($this->db, $state['tableMap'], $state['id'], $this->site->tablePrefix(), constraintNames: $state['constraintNames']);
     }
 
     /**

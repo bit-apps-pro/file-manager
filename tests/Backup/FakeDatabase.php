@@ -242,6 +242,16 @@ final class FakeDatabase implements DatabaseReader, DatabaseWriter
         }
     }
 
+    public function tableDefinition(string $table): ?string
+    {
+        return $this->objects[$table]['create'] ?? null;
+    }
+
+    public function alterTableUnchecked(string $table, array $clauses): void
+    {
+        $this->statements[] = 'ALTER TABLE `' . $table . '` (no key checks) ' . implode(', ', $clauses);
+    }
+
     public function tableNames(string $likePrefix): array
     {
         return array_values(array_filter(array_keys($this->objects), static fn (string $name): bool => strncmp($name, $likePrefix, \strlen($likePrefix)) === 0));

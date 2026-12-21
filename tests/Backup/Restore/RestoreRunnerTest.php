@@ -178,6 +178,19 @@ final class RestoreRunnerTest extends TestCase
         $this->assertSame(str_repeat('a', self::BACKUP_A_LENGTH), file_get_contents($this->dir . '/site/wp-content/plugins/a/a.php'));
     }
 
+    public function testKeepGivesBackCustomConstraintNames(): void
+    {
+        $this->db->objects['wp_posts']['create'] = "CREATE TABLE `wp_posts` (\n  `id` int NOT NULL,\n  CONSTRAINT `posts_self_fk` FOREIGN KEY (`id`) REFERENCES `wp_posts` (`id`)\n) ENGINE=InnoDB";
+        $this->backupId = $this->jobs()->start($this->backupOptions(true, true, false))->id();
+        $this->runToEnd();
+        $this->startRestore(['safetyBackup' => false]);
+        $this->runRestore();
+
+        $this->restoreJobs()->keep();
+
+        $this->assertCount(1, preg_grep('/^ALTER TABLE `wp_posts` \(no key checks\) DROP FOREIGN KEY `bfmn\w+_c1`, ADD CONSTRAINT `posts_self_fk` FOREIGN KEY \(`id`\) REFERENCES `\w+` \(`id`\)$/', $this->db->statements));
+    }
+
     public function testUndoRestoresTheSiteBeforeTheRestore(): void
     {
         $tree   = $this->siteTree();

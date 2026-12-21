@@ -73,6 +73,49 @@ final class SqlImporterTest extends TestCase
         $this->assertSame([], preg_grep('/`wp_/', $this->db->statements));
     }
 
+    public function testForeignKeysPointAtTemporaryTablesUnderFreeNames(): void
+    {
+        $child = "CREATE TABLE `wp_child` (\n  `id` int NOT NULL,\n  `pid` int DEFAULT NULL,\n"
+            . "  CONSTRAINT `wp_child_ibfk_1` FOREIGN KEY (`pid`) REFERENCES `wp_parent` (`id`),\n"
+            . "  CONSTRAINT `wp_child_self_fk` FOREIGN KEY (`pid`) REFERENCES `wp_child` (`id`) ON DELETE CASCADE,\n"
+            . "  CONSTRAINT `wp_child_chk_1` CHECK ((`id` > 0)),\n"
+            . "  CONSTRAINT `id_positive` CHECK ((`id` > 0))\n) ENGINE=InnoDB;\n";
+        $importer = $this->importer(['000001.sql' => self::HEADER . $child . "CREATE TABLE `wp_parent` (`id` int NOT NULL) ENGINE=InnoDB;\n"]);
+
+        $this->runAll($importer);
+
+        $this->assertSame(['wp_child' => 'bfmnc0ff_000001', 'wp_parent' => 'bfmnc0ff_000002'], $importer->tableMap());
+        $this->assertContains(
+            "CREATE TABLE `bfmnc0ff_000001` (\n  `id` int NOT NULL,\n  `pid` int DEFAULT NULL,\n"
+            . "  CONSTRAINT `bfmnc0ff_000001_ibfk_1` FOREIGN KEY (`pid`) REFERENCES `bfmnc0ff_000002` (`id`),\n"
+            . "  CONSTRAINT `bfmnc0ff_000001_c1` FOREIGN KEY (`pid`) REFERENCES `bfmnc0ff_000001` (`id`) ON DELETE CASCADE,\n"
+            . "  CONSTRAINT `bfmnc0ff_000001_chk_1` CHECK ((`id` > 0)),\n"
+            . "  CONSTRAINT `bfmnc0ff_000001_c2` CHECK ((`id` > 0))\n) ENGINE=InnoDB",
+            $this->db->statements
+        );
+        $this->assertSame(['wp_child' => ['bfmnc0ff_000001_c1' => 'wp_child_self_fk', 'bfmnc0ff_000001_c2' => 'id_positive']], $importer->constraintNames());
+    }
+
+    public function testReferencesOutsideTheRestoreKeepTheirNames(): void
+    {
+        $create = "CREATE TABLE `wp_child` (\n  `a` int,\n  `b` int,\n  `c` int COMMENT 'REFERENCES `wp_x`',\n"
+            . "  CONSTRAINT `fk_other_schema` FOREIGN KEY (`a`) REFERENCES `wp_parent`.`wp_parent` (`id`),\n"
+            . "  CONSTRAINT `fk_other_prefix` FOREIGN KEY (`b`) REFERENCES `other_parent` (`id`),\n"
+            . "  CONSTRAINT `fk_drives` FOREIGN KEY (`c`) REFERENCES `wp_bitapps_fm_drives` (`id`)\n) ENGINE=InnoDB;\n";
+        $importer = $this->importer(['000001.sql' => self::HEADER . $create]);
+
+        $this->runAll($importer);
+
+        $this->assertSame(['wp_child' => 'bfmnc0ff_000001'], $importer->tableMap());
+        $this->assertContains(
+            "CREATE TABLE `bfmnc0ff_000001` (\n  `a` int,\n  `b` int,\n  `c` int COMMENT 'REFERENCES `wp_x`',\n"
+            . "  CONSTRAINT `bfmnc0ff_000001_c1` FOREIGN KEY (`a`) REFERENCES `wp_parent`.`wp_parent` (`id`),\n"
+            . "  CONSTRAINT `bfmnc0ff_000001_c2` FOREIGN KEY (`b`) REFERENCES `other_parent` (`id`),\n"
+            . "  CONSTRAINT `bfmnc0ff_000001_c3` FOREIGN KEY (`c`) REFERENCES `wp_bitapps_fm_drives` (`id`)\n) ENGINE=InnoDB",
+            $this->db->statements
+        );
+    }
+
     public function testExporterOutputImports(): void
     {
         $source = new FakeDatabase();

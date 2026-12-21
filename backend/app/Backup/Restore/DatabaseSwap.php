@@ -37,19 +37,26 @@ final class DatabaseSwap
     private $flushCache;
 
     /**
-     * Keeps the database, the table map from the import, the temporary name prefixes, the live options table and the cache flush.
-     *
-     * @param array<string, string> $tableMap
+     * @var array<string, array<string, string>> live table => temporary constraint name => custom name
      */
-    public function __construct(DatabaseWriter $db, array $tableMap, string $restoreId, string $livePrefix, ?callable $flushCache = null)
+    private array $constraintNames;
+
+    /**
+     * Keeps the database, the table map and custom constraint names from the import, the temporary name prefixes, the live options table and the cache flush.
+     *
+     * @param array<string, string>                $tableMap
+     * @param array<string, array<string, string>> $constraintNames
+     */
+    public function __construct(DatabaseWriter $db, array $tableMap, string $restoreId, string $livePrefix, ?callable $flushCache = null, array $constraintNames = [])
     {
-        $this->db           = $db;
-        $this->tableMap     = $tableMap;
-        $this->newPrefix    = TempTables::newPrefix($restoreId);
-        $this->oldPrefix    = TempTables::oldPrefix($restoreId);
-        $this->livePrefix   = $livePrefix;
-        $this->optionsTable = $livePrefix . self::OPTIONS_TABLE;
-        $this->flushCache   = $flushCache ?? [self::class, 'flushWordPressCache'];
+        $this->db              = $db;
+        $this->tableMap        = $tableMap;
+        $this->newPrefix       = TempTables::newPrefix($restoreId);
+        $this->oldPrefix       = TempTables::oldPrefix($restoreId);
+        $this->livePrefix      = $livePrefix;
+        $this->optionsTable    = $livePrefix . self::OPTIONS_TABLE;
+        $this->flushCache      = $flushCache ?? [self::class, 'flushWordPressCache'];
+        $this->constraintNames = $constraintNames;
     }
 
     /**
@@ -101,11 +108,17 @@ final class DatabaseSwap
     }
 
     /**
-     * Drops the old tables after the admin keeps the restore.
+     * Drops the old tables after the admin keeps the restore, then gives the restored tables their custom constraint names back.
      */
     public function keep(): void
     {
         $this->dropAll($this->oldPrefix);
+        foreach ($this->constraintNames as $table => $custom) {
+            $clauses = ConstraintNames::restoreClauses((string) $this->db->tableDefinition($table), $custom);
+            if ($clauses !== []) {
+                $this->db->alterTableUnchecked($table, $clauses);
+            }
+        }
     }
 
     /**

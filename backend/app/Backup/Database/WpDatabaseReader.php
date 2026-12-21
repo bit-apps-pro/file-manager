@@ -36,7 +36,13 @@ final class WpDatabaseReader implements DatabaseReader, DatabaseWriter
 
     private const SYSTEM_ZONE = 'SYSTEM';
 
-    private const TABLE_TYPES = ['BASE TABLE' => 'table', 'VIEW' => 'view'];
+    private const TABLE_TYPES = ['BASE TABLE' => self::TABLE, 'VIEW' => 'view'];
+
+    private const TABLE = 'table';
+
+    private const FOREIGN_KEY_CHECKS_OFF = 'SET foreign_key_checks = 0';
+
+    private const FOREIGN_KEY_CHECKS_ON = 'SET foreign_key_checks = 1';
 
     private object $wpdb;
 
@@ -283,6 +289,22 @@ final class WpDatabaseReader implements DatabaseReader, DatabaseWriter
             if ($group !== []) {
                 $this->execute('DROP ' . $type . ' IF EXISTS ' . self::names($group));
             }
+        }
+    }
+
+    public function tableDefinition(string $table): ?string
+    {
+        return $this->createStatement($table, self::TABLE);
+    }
+
+    public function alterTableUnchecked(string $table, array $clauses): void
+    {
+        $this->execute(self::FOREIGN_KEY_CHECKS_OFF);
+
+        try {
+            $this->execute('ALTER TABLE ' . self::name($table) . ' ' . implode(', ', $clauses));
+        } finally {
+            $this->execute(self::FOREIGN_KEY_CHECKS_ON);
         }
     }
 
