@@ -269,3 +269,9 @@ export const lighten = (color: string | undefined, percentage: number): string =
  * @returns Boolean
  */
 export const isObjectEqual = <T, J>(obj1: T, obj2: J) => JSON.stringify(obj1) === JSON.stringify(obj2)
+
+/** Waits the given number of milliseconds. */
+export const sleep = (ms: number): Promise<void> =>
+  new Promise(resolve => {
+    setTimeout(resolve, ms)
+  })

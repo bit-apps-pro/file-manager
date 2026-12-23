@@ -26,6 +26,7 @@ interface RequestOptionsType {
   queryParam?: QueryParam | null
   method?: MethodType
   signal?: AbortSignal
+  headers?: Record<string, string>
 }
 
 export type ApiResponseType = Record<string, string | number>
@@ -42,7 +43,8 @@ export default async function request<T>({
   data,
   queryParam,
   method = 'POST',
-  signal
+  signal,
+  headers
 }: RequestOptionsType): Promise<Response<T>> {
   const { API_BASE, NONCE } = config
   const uri = new URL(`${API_BASE}/${action}`, `${window.location.protocol}//${window.location.host}`)
@@ -58,7 +60,7 @@ export default async function request<T>({
 
   const options: OptionsType = {
     method,
-    headers: { 'x-wp-nonce': NONCE }
+    headers: { ...headers, 'x-wp-nonce': NONCE }
   }
 
   if (method.toLowerCase() === 'post') {

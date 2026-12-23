@@ -5,6 +5,7 @@ namespace BitApps\FM\Providers;
 use BitApps\FM\Config;
 use BitApps\FM\Plugin;
 use BitApps\FM\Providers\FileManager\ClientOptions;
+use BitApps\FM\Providers\FileManager\Zip\ZipSizeLimit;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\RequestType;
 use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
 
@@ -52,6 +53,7 @@ class PreferenceProvider
             ],
             'root_folder_path'   => ABSPATH,
             'root_folder_url'    => Config::get('SITE_URL'),
+            'zip_size_limit_mb'  => ZipSizeLimit::DEFAULT_MB,
         ];
     }
 
@@ -648,6 +650,30 @@ class PreferenceProvider
         $this->preferences['display_ui_options'] = $options;
     }
 
+    /**
+     * Sets the "Max zip download size" in megabytes (0 = no limit).
+     */
+    public function setZipSizeLimitMb(int $mb): void
+    {
+        $this->preferences['zip_size_limit_mb'] = $mb;
+    }
+
+    /**
+     * Returns the "Max zip download size" in megabytes; the default when the key is missing or not valid.
+     */
+    public function getZipSizeLimitMb(): int
+    {
+        return ZipSizeLimit::mbOrDefault($this->preferences['zip_size_limit_mb'] ?? null);
+    }
+
+    /**
+     * Returns the "Max zip download size" in bytes (0 = no limit), for the zip job and elFinder's archive limit.
+     */
+    public function zipSizeLimitBytes(): int
+    {
+        return ZipSizeLimit::toBytes($this->getZipSizeLimitMb());
+    }
+
     public function getUiOptions()
     {
         $uiOptions = isset($this->preferences['display_ui_options'])
@@ -821,5 +847,6 @@ class PreferenceProvider
         $this->preferences['create_hidden_files_folders'] = $this->isHiddenFolderAllowed();
         $this->preferences['remember_last_dir']           = $this->getRememberLastDir();
         $this->preferences['clear_history_on_reload']     = $this->getClearHistoryOnReload();
+        $this->preferences['zip_size_limit_mb']           = $this->getZipSizeLimitMb();
     }
 }

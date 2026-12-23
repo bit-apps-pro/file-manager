@@ -23,6 +23,7 @@ export interface SettingsType {
   remember_last_dir: boolean
   clear_history_on_reload: boolean
   create_trash_files_folders: boolean
+  zip_size_limit_mb: number
 }
 
 export type FinderWindowSize = {

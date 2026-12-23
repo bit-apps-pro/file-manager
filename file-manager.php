@@ -8,7 +8,7 @@ if (! \defined('ABSPATH')) {
  * Plugin URI: https://bitapps.pro/bit-file-manager
  * Author:     File Manager by Bit Form Team
  * Author URI:  https://bitapps.pro
- * Version: 7.0.1
+ * Version: 7.1
  * Requires at least: 5.0
  * Requires PHP: 8.0
  * Text domain: file-manager

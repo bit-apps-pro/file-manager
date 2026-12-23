@@ -58,6 +58,7 @@ final class SettingsController
         $settingsService->setWidth($updatedSettings['size']['width']);
         $settingsService->setHeight($updatedSettings['size']['height']);
         $settingsService->setUiOptions($updatedSettings['display_ui_options']);
+        $settingsService->setZipSizeLimitMb((int) $updatedSettings['zip_size_limit_mb']);
 
         if ($settingsService->saveOptions()) {
             return Response::success([])->message('Settings updated successfully');

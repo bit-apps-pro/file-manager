@@ -8,11 +8,12 @@ use elFinderVolumeLocalFileSystem;
 \defined('ABSPATH') || exit();
 
 /**
- * Local volume driver that keeps archive builds (zipdl, archive) within a low memory budget.
+ * Local volume driver that keeps archive builds (zipdl, archive) and zip job scans within a low memory budget.
  */
 class LocalFileSystemDriver extends elFinderVolumeLocalFileSystem
 {
     use LowMemoryArchiveWalk;
+    use StreamingFolderWalk;
 
     /**
      * Driver name elFinder resolves to the "elFinderVolume{DRIVER}" class.

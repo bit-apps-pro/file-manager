@@ -7,6 +7,7 @@ if (! \defined('ABSPATH')) {
 }
 
 use BitApps\FM\Config;
+use BitApps\FM\Drive\Access\DriveAccess;
 
 use function BitApps\FM\Functions\view;
 
@@ -106,6 +107,7 @@ class Admin
             'nonce'         => wp_create_nonce('wp_rest'),
             'apiBase'       => get_rest_url(null, '/file-manager/v1'),
             'baseURL'       => Config::get('ADMIN_URL') . 'admin.php?page=' . Config::SLUG . '#/home',
+            'loginURL'      => wp_login_url(Config::get('ADMIN_URL') . 'admin.php?page=' . Config::SLUG . '#/backups'),
             'pluginSlug'    => Config::SLUG,
             'rootURL'       => Config::get('ROOT_URI'),
             'assetsURL'     => Config::get('ASSET_URI') . '/',
@@ -142,11 +144,12 @@ class Admin
             wp_enqueue_script(Config::SLUG . '-MODULE-vite-client', $devUrl . '/@vite/client', [], null);
             wp_enqueue_script(Config::SLUG . '-MODULE-index', $devUrl . '/main.tsx', [], null);
         } else {
+            // No ?ver=: the built chunks import this file by its bare URL, and a second URL would mount the app twice.
             wp_enqueue_script(
                 Config::SLUG . '-MODULE-main',
                 Config::get('ASSET_JS_URI') . '/main.' . Config::VERSION . '.js',
                 [Config::SLUG . 'elfinder-script'],
-                Config::VERSION
+                null
             );
 
             wp_enqueue_style(
@@ -258,6 +261,8 @@ class Admin
 
     private function getSystemInfo()
     {
+        $tempDir = Config::uploadBaseDir() . DIRECTORY_SEPARATOR . '.tmp';
+
         return [
             'currentMediaDir'    => esc_url(wp_upload_dir()['path']),
             'phpVersion'         => esc_html(PHP_VERSION),
@@ -267,7 +272,30 @@ class Admin
             'memoryLimit'        => esc_html(\ini_get('memory_limit')),
             'maxExecutionTime'   => esc_html(\ini_get('max_execution_time')),
             'ua'                 => isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_USER_AGENT'])) : '',
+            'tempDir'            => esc_html($tempDir),
+            'tempDirWritable'    => wp_is_writable($tempDir),
             'fileEditNotAllowed' => \defined('DISALLOW_FILE_EDIT') && DISALLOW_FILE_EDIT,
+        ];
+    }
+
+    /**
+     * Returns the Backups menu item for admins; empty on multisite, where backups are not offered.
+     */
+    private function backupMenus(): array
+    {
+        if (is_multisite()) {
+            return [];
+        }
+
+        return [
+            'Backups' => [
+                'parent'     => Config::SLUG,
+                'type'       => 'submenu',
+                'name'       => __('Backups', 'file-manager'),
+                'title'      => __('Backups - Back up the site to a drive | Bit File Manager', 'file-manager'),
+                'capability' => 'manage_options',
+                'slug'       => Config::SLUG . '#/backups',
+            ],
         ];
     }
 
@@ -340,6 +368,15 @@ class Admin
                 'capability' => Hooks::applyFilter('bitapps_fm_can_change_permissions', 'install_plugins'),
                 'slug'       => Config::SLUG . '#/permissions',
             ],
+            'Drives'             => [
+                'parent'     => Config::SLUG,
+                'type'       => 'submenu',
+                'name'       => __('Drives', 'file-manager'),
+                'title'      => __('Drives - Connect cloud storage | Bit File Manager', 'file-manager'),
+                'capability' => Hooks::applyFilter(DriveAccess::MANAGE_CAPABILITY, DriveAccess::MANAGE_DEFAULT),
+                'slug'       => Config::SLUG . '#/drives',
+            ],
+        ] + $this->backupMenus() + [
             'Support' => [
                 'parent'     => Config::SLUG,
                 'type'       => 'submenu',

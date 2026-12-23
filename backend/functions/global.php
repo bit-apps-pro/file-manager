@@ -5,10 +5,13 @@ if (! \defined('ABSPATH')) {
     exit;
 }
 
+use BitApps\FM\Backup\Job\BackupBackgroundRunner;
+
 use BitApps\FM\Config;
 
 use function BitApps\FM\Functions\view;
 
+use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
 use BitApps\FM\Providers\InstallerProvider;
 
 function bitapps_fm_activate()
@@ -20,18 +23,28 @@ function bitapps_fm_activate()
 
     do_action(Config::withPrefix('activate'));
 
-    $baseDir      = Config::uploadBaseDir();
-    $trashDir     = Config::getTrashDir();
+    bitapps_fm_prepare_upload_dirs();
+    (new ZipJobCleanupSchedule())->schedule();
+}
 
-    wp_mkdir_p($baseDir);
-    wp_mkdir_p($baseDir . DIRECTORY_SEPARATOR . '.tmb');
-    wp_mkdir_p($baseDir . DIRECTORY_SEPARATOR . '.tmp');
-    wp_mkdir_p($trashDir);
+/**
+ * Create the base, thumbnail, temp and trash folders and harden each one.
+ */
+function bitapps_fm_prepare_upload_dirs()
+{
+    $baseDir = Config::uploadBaseDir();
 
-    bitapps_fm_harden_dir($baseDir);
-    bitapps_fm_harden_dir($baseDir . DIRECTORY_SEPARATOR . '.tmb');
-    bitapps_fm_harden_dir($baseDir . DIRECTORY_SEPARATOR . '.tmp');
-    bitapps_fm_harden_dir($trashDir);
+    $dirs = [
+        $baseDir,
+        $baseDir . DIRECTORY_SEPARATOR . '.tmb',
+        $baseDir . DIRECTORY_SEPARATOR . '.tmp',
+        Config::getTrashDir(),
+    ];
+
+    foreach ($dirs as $dir) {
+        wp_mkdir_p($dir);
+        bitapps_fm_harden_dir($dir);
+    }
 }
 
 /**
@@ -75,15 +88,24 @@ function bitapps_fm_uninstall()
     $installerProvider = new InstallerProvider();
     $installerProvider->register();
     do_action(Config::withPrefix('uninstall'));
+    (new ZipJobCleanupSchedule())->uninstall();
+    (new BackupBackgroundRunner())->uninstall();
 }
 
-function bitapps_fm_deactivate()
+/**
+ * Runs the plugin's deactivation tasks; $networkWide is true for a network deactivation on multisite.
+ *
+ * @param bool $networkWide
+ */
+function bitapps_fm_deactivate($networkWide = false)
 {
     include_once BITAPPS_FM_BASEDIR . DIRECTORY_SEPARATOR . 'vendor' . DIRECTORY_SEPARATOR . 'autoload.php';
 
     $installerProvider = new InstallerProvider();
     $installerProvider->register();
     do_action(Config::withPrefix('deactivate'));
+    (new ZipJobCleanupSchedule())->deactivate((bool) $networkWide);
+    (new BackupBackgroundRunner())->deactivate();
 }
 
 function bitapps_fm_loaded()

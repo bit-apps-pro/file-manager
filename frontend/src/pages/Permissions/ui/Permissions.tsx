@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { DeleteFilled } from '@ant-design/icons'
 import { __, sprintf } from '@common/helpers/i18nwrap'
 import { resolveNotification } from '@common/notificationInstance'
+import CommandSelect from '@components/utilities/CommandSelect/CommandSelect'
 import { type PermissionsSettingsType, type User } from '@pages/Permissions/PermissionsSettingsTypes'
 import useDeleteUserPermission from '@pages/Permissions/data/useDeleteUserPermission'
 import useFetchPermissionsSettings from '@pages/Permissions/data/useFetchPermissionsSettings'
@@ -163,13 +164,7 @@ function Permissions() {
                     <Input placeholder={__('Root Folder Path')} />
                   </Form.Item>
                   <Form.Item name={['by_role', role, 'commands']} label={__('Enabled Commands')}>
-                    <Select mode="multiple">
-                      {commands?.map(command => (
-                        <Select.Option key={command} value={command}>
-                          {command}
-                        </Select.Option>
-                      ))}
-                    </Select>
+                    <CommandSelect commands={commands} />
                   </Form.Item>
                 </Card>
               ))}
@@ -233,13 +228,7 @@ function Permissions() {
                     <Input placeholder={__('Root Folder Path')} />
                   </Form.Item>
                   <Form.Item name={['by_user', user.ID, 'commands']} label={__('Enabled Commands')}>
-                    <Select mode="multiple">
-                      {commands?.map(command => (
-                        <Select.Option key={command} value={command}>
-                          {command}
-                        </Select.Option>
-                      ))}
-                    </Select>
+                    <CommandSelect commands={commands} />
                   </Form.Item>
                 </Card>
               ))}

@@ -14,6 +14,7 @@ import {
   patchToFront
 } from '@lib/elfinder/patches'
 import { type FinderWithDialog, type JQueryWithUi } from '@lib/elfinder/types'
+import registerZipJobDownload from '@lib/elfinder/zipJob/zipJobDownloadCommand'
 import { type FinderInstance } from 'elfinder'
 
 export default function configureElFinder(finderRef: RefObject<HTMLDivElement>): FinderInstance {
@@ -27,6 +28,7 @@ export default function configureElFinder(finderRef: RefObject<HTMLDivElement>):
 
   applyAppendToBodyDefault(jq)
   registerEmailtoCommand()
+  registerZipJobDownload()
 
   const $el = jq(finderRef.current)
   const configuredHeight = getOptionVariable('height')

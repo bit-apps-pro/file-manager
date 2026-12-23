@@ -42,12 +42,18 @@ class LogService
         return compact('count', 'logs', 'pages', 'current');
     }
 
-    public function save($command, $details)
+    /**
+     * Saves one log row, for the given user or the current one.
+     *
+     * @param mixed $command
+     * @param mixed $details
+     */
+    public function save($command, $details, ?int $userId = null)
     {
         $log             = new Log();
 
         $log->created_at = gmdate(QueryBuilder::TIME_FORMAT);
-        $log->user_id    = Plugin::instance()->permissions()->currentUserID();
+        $log->user_id    = $userId ?? Plugin::instance()->permissions()->currentUserID();
         $log->command    = $command;
         $log->details    = $details;
 

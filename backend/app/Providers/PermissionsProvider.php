@@ -3,10 +3,14 @@
 namespace BitApps\FM\Providers;
 
 use BitApps\FM\Config;
+use BitApps\FM\Drive\Access\DriveAccess;
 use BitApps\FM\Exception\PreCommandException;
 
 use function BitApps\FM\Functions\fileSystemAdapter;
+
 use function BitApps\FM\Functions\reportInvalidFilterReturn;
+
+use BitApps\FM\Http\ConnectorActions;
 
 use BitApps\FM\Plugin;
 use BitApps\FM\Vendor\BitApps\WPKit\Helpers\Arr;
@@ -440,6 +444,15 @@ class PermissionsProvider
         return $this->isRequestForAdminArea() && $this->isDisabledForAdmin();
     }
 
+    /**
+     * Whether this is an admin File Manager request from a user who may manage drives, so every drive is open in full.
+     */
+    public function isDriveManagerRequest(): bool
+    {
+        return $this->isRequestForAdminArea()
+            && Capabilities::filter(DriveAccess::MANAGE_CAPABILITY, DriveAccess::MANAGE_DEFAULT);
+    }
+
     public function getFolderOption()
     {
         return isset($this->permissions['folder_options']) ? $this->permissions['folder_options'] : 'common';
@@ -676,29 +689,21 @@ class PermissionsProvider
 
     public function isRequestForAdminArea()
     {
-        $action = '';
-
-        if (isset($_REQUEST['action'])) {
-            $action = sanitize_key($_REQUEST['action']);
-        }
+        $action = $this->requestAction();
 
         // The dashboard volume is rooted at the site root, so it must require the same
         // capability as the admin File Manager screen. A valid wp_rest nonce is held by
         // every logged-in user and is not authorization, so gate on the capability too.
         return is_user_logged_in()
-            && $action === 'bitapps_fm_connector'
+            && ConnectorActions::isAdmin($action)
             && Capabilities::filter('bitapps_fm_can_access_home', 'manage_options');
     }
 
     public function isRequestForShortcode()
     {
-        $action = '';
+        $action = $this->requestAction();
 
-        if (isset($_REQUEST['action'])) {
-            $action = sanitize_key($_REQUEST['action']);
-        }
-
-        return $action === Config::withPrefix('connector_front');
+        return ConnectorActions::isFrontend($action);
     }
 
     /**
@@ -820,6 +825,14 @@ class PermissionsProvider
     protected function isRestRequest(): bool
     {
         return (bool) RequestType::is(RequestType::API);
+    }
+
+    /**
+     * Admin-ajax action of this request, read like wp-kit's router reads it, so route paths keep their "/".
+     */
+    private function requestAction(): string
+    {
+        return isset($_REQUEST['action']) ? sanitize_text_field(wp_unslash($_REQUEST['action'])) : '';
     }
 
     /**

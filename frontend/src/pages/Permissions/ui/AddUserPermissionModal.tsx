@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { __ } from '@common/helpers/i18nwrap'
 import useDebounce from '@common/hooks/useDebounce'
 import { resolveNotification } from '@common/notificationInstance'
+import CommandSelect from '@components/utilities/CommandSelect/CommandSelect'
 import { type User, type UserPermissionType } from '@pages/Permissions/PermissionsSettingsTypes'
 import useFetchPermissionsSettings from '@pages/Permissions/data/useFetchPermissionsSettings'
 import useFetchUserByUsername from '@pages/Permissions/data/useFetchUserByUsername'
@@ -128,13 +129,7 @@ function AddUserPermissionModal({
                     "These commands control what the user can do inside Bit File Manager only. They don't grant or change WordPress capabilities or the user's role."
                   )}
                 >
-                  <Select mode="multiple">
-                    {commands?.map(command => (
-                      <Select.Option key={command} value={command}>
-                        {command}
-                      </Select.Option>
-                    ))}
-                  </Select>
+                  <CommandSelect commands={commands} />
                 </Form.Item>
                 <Form.Item style={{ marginBottom: 0 }}>
                   <Button type="primary" htmlType="submit" loading={isUserPermissionUpdating}>

@@ -9,6 +9,7 @@ if (! \defined('ABSPATH')) {
 use BitApps\FM\Http\Rules\BooleanRule;
 use BitApps\FM\Http\Rules\ValidPathRule;
 use BitApps\FM\Http\Rules\ValidUIOptionRule;
+use BitApps\FM\Http\Rules\ValidZipSizeLimitRule;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Request\Request;
 use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
 
@@ -38,6 +39,7 @@ class SettingsUpdateRequest extends Request
             'size.width'                  => ['sanitize:text', 'required','string'],
             'size.height'                 => ['sanitize:text', 'required'],
             'display_ui_options'          => ['required','array', ValidUIOptionRule::class],
+            'zip_size_limit_mb'           => ['required', ValidZipSizeLimitRule::class],
         ];
     }
 }

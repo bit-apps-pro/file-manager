@@ -3,6 +3,7 @@
 namespace BitApps\FM\Providers;
 
 use BitApps\FM\Plugin;
+use BitApps\FM\Providers\FileManager\LocalFileSystemDriver;
 
 \defined('ABSPATH') or exit();
 class MediaSynchronizer
@@ -19,7 +20,7 @@ class MediaSynchronizer
     // Triggers when a file is uploaded and initiates the uploading process for single or batch files.
     public function onFileUpload($cmd, &$result, $args, $elfinder, $volume)
     {
-        if (!Plugin::instance()->preferences()->isWpMediaSyncEnabled() || empty($result['added'])) {
+        if (!$volume instanceof LocalFileSystemDriver || !Plugin::instance()->preferences()->isWpMediaSyncEnabled() || empty($result['added'])) {
             return;
         }
 

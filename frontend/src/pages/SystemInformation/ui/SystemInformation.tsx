@@ -1,3 +1,4 @@
+import { __ } from '@common/helpers/i18nwrap'
 import config from '@config/config'
 import { Card, Space } from 'antd'
 
@@ -37,6 +38,14 @@ export default function SystemInformation() {
           <Space>
             <span>Browser and OS:</span>
             <span> {config.SYS_INFO?.ua} </span>
+          </Space>
+          <Space>
+            <span>{__('Temp folder')}:</span>
+            <span>
+              {' '}
+              {config.SYS_INFO?.tempDir} (
+              {config.SYS_INFO?.tempDirWritable ? __('writable') : __('not writable')})
+            </span>
           </Space>
           <Space>
             <span>DISALLOW_FILE_EDIT:</span>

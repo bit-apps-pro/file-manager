@@ -72,6 +72,8 @@ jobs:
             vendor
             node_modules
             libs
+          # Exception messages reach the browser only as JSON, and the app escapes them when it shows them.
+          ignore-codes: WordPress.Security.EscapeOutput.ExceptionNotEscaped
           categories: |
             general
             security

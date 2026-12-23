@@ -3,14 +3,11 @@ import { useState } from 'react'
 import { __ } from '@common/helpers/i18nwrap'
 import { resolveNotification } from '@common/notificationInstance'
 import useDeleteLog from '@pages/Logs/data/useDeleteLog'
-import {
-  type LogQueryType,
-  type LogType,
-  type LoggedFileDetailsType
-} from '@pages/Logs/data/useFetchLogs'
+import { type LogQueryType, type LogType } from '@pages/Logs/data/useFetchLogs'
 import useFetchLogs from '@pages/Logs/data/useFetchLogs'
+import LogDetails from '@pages/Logs/ui/LogDetails'
 import { Button, Flex, type TableColumnsType, type TableProps, Typography } from 'antd'
-import { Col, Row, Space, Table } from 'antd'
+import { Table } from 'antd'
 
 type TableRowSelection<T extends object = object> = TableProps<T>['rowSelection']
 
@@ -27,28 +24,7 @@ const columns: TableColumnsType<LogType> = [
     title: __('Details'),
     dataIndex: 'details',
     key: 'details',
-    render: (details, _record, index) => (
-      <Space>
-        <Row>
-          <Col>{details?.driver && `Driver: ${details?.driver}`}</Col>
-        </Row>
-        <hr />
-        <Row>
-          <Col>
-            {details?.files && (
-              <>
-                <span>Files:</span>
-                <li>
-                  {details?.files?.map((file: LoggedFileDetailsType) => (
-                    <ol key={`${index}-${file?.path}`}>{file?.path}</ol>
-                  ))}
-                </li>
-              </>
-            )}
-          </Col>
-        </Row>
-      </Space>
-    )
+    render: details => <LogDetails details={details} />
   },
   { title: __('Created'), dataIndex: 'created_at', key: 'created_at' }
 ]

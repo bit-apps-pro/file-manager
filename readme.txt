@@ -5,7 +5,7 @@ Tags: file manager, wp file manager, wordpress file manager, files, ftp
 Requires at least: 5.0
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 7.0.1
+Stable tag: 7.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -321,7 +321,7 @@ The full reference, the gotchas and a complete example (a board-members-only "Ar
 
 This plugin sends data to external services for certain features. Below is a summary of each service, what data is sent, and links to their terms and privacy policies.
 
-**Dropbox** — Cloud file storage integration via OAuth/API. Authentication tokens are sent to Dropbox during the OAuth connection flow. No file content is sent unless the user explicitly uploads or downloads files through the integration.
+**Dropbox** — Cloud drives and backups. When an admin adds a Dropbox drive with their own Dropbox app and signs in, the app key and secret and the sign-in tokens are sent to Dropbox (www.dropbox.com, api.dropboxapi.com, content.dropboxapi.com). File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
 * Terms: https://www.dropbox.com/terms
 * Privacy: https://www.dropbox.com/privacy
 
@@ -333,9 +333,19 @@ This plugin sends data to external services for certain features. Below is a sum
 * Terms: https://www.zoho.com/terms.html
 * Privacy: https://www.zoho.com/privacy.html
 
-**OneDrive (Microsoft)** — Cloud file storage integration via OAuth/API. Authentication tokens are sent to Microsoft during the OAuth connection flow. No file content is sent unless the user explicitly uploads or downloads files through the integration.
+**OneDrive (Microsoft)** — Cloud drives and backups. When an admin adds a OneDrive drive with their own Microsoft app and signs in, the app's client ID and secret and the sign-in tokens are sent to Microsoft (login.microsoftonline.com, graph.microsoft.com). File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
 * Terms: https://www.microsoft.com/servicesagreement
 * Privacy: https://privacy.microsoft.com/
+
+**Google Drive** — Cloud drives and backups. When an admin adds a Google Drive drive with their own Google OAuth app and signs in, the app's client ID and secret and the sign-in tokens are sent to Google (accounts.google.com, oauth2.googleapis.com, www.googleapis.com). File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
+* Terms: https://policies.google.com/terms
+* Privacy: https://policies.google.com/privacy
+
+**Zoho WorkDrive** — Cloud drives and backups. When an admin adds a Zoho WorkDrive drive with their own Zoho app and signs in, the app's client ID and secret and the sign-in tokens are sent to Zoho's servers in the account's data center. File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one.
+* Terms: https://www.zoho.com/terms.html
+* Privacy: https://www.zoho.com/privacy.html
+
+**S3-compatible storage** — Cloud drives and backups. The admin chooses the storage provider (for example AWS S3, Cloudflare R2 or Backblaze B2) and enters its address and keys. Signed requests go only to that address. File names and file content are sent when a user works with files on the drive, and when an admin saves a backup to it or restores one. The terms and the privacy policy of the chosen provider apply.
 
 **Online-Convert** — File format conversion API. File data is sent to Online-Convert servers when a user converts a file to a different format through the integration.
 * Terms: https://www.online-convert.com/terms
@@ -350,6 +360,28 @@ This plugin sends data to external services for certain features. Below is a sum
 * Privacy: https://pixoeditor.com/privacy-policy/
 
 == Changelog ==
+
+= Unreleased =
+- New: S3-compatible cloud drives (AWS S3, Cloudflare R2, DigitalOcean Spaces, Backblaze B2, Wasabi, MinIO and others). Add a drive on File Manager > Drives, test it, and choose which roles, users and guests may use it and what they may do. Keys are stored encrypted.
+- New: Full-site backups to a drive on File Manager > Backups: the database (tables with the site's table prefix) and the wp-content folder, saved in parts that work with normal hosting limits. The backup goes on in the background when the page is closed. List, download and delete backups from the same screen. Single sites only.
+- New: Restore a backup from File Manager > Backups. Choose the database, the files or both. A safety backup of the site is made first. Nothing on the site changes until the backup is downloaded, checked and prepared; then the site is paused for a short time while files and tables are swapped. After the restore, check your site, then keep it or undo the restore. Files added after the backup stay. Single sites only, and only on the site that made the backup.
+- New: Backup abilities for the WordPress Abilities API (WordPress 6.9 and later), so AI tools that use MCP can list drives, create a backup, check its status, list backups and delete one. An AI tool can also ask for a restore, but it never restores by itself: an admin approves or rejects the request on the Backups screen.
+- New: `bitapps_fm_backup_skip_paths` filter adds folders that every backup leaves out.
+- New: Optional passphrase encryption for backups. Turn on "Encrypt new backups" in the backup settings and set a passphrase. Each backup part is encrypted, and a restore asks for the passphrase when the saved one does not fit. If you lose the passphrase, the backup cannot be restored.
+- New: Decrypt tool to open encrypted backups without the plugin. Download it from the Backups screen and run it with PHP (7.2 or later, with sodium) on any computer.
+- New: Google Drive, OneDrive, Dropbox and Zoho WorkDrive drives with your own OAuth app. Add the drive on File Manager > Drives, follow the setup steps shown there, then sign in. Pick a start folder (for example a shared drive or a team folder). Delete moves items to the service's trash. Sign-in tokens are stored encrypted, and removing a drive ends its sign-in where the service allows it.
+- New: Backups to Google Drive, OneDrive, Dropbox and Zoho WorkDrive drives. Backups deleted from Dropbox stay in its "Deleted files" until Dropbox removes them. Zoho WorkDrive drives take files of at most 20 MB and use backup parts of at most 20 MB, so a file too big for one part is left out of a Zoho backup, with a warning.
+- New: The Logs page shows drive events (added, changed, signed in, turned on or off, removed) and backup events (started, complete, failed, cancelled, deleted).
+- Fix: The admin screen loads its app once. Before, it was loaded twice, so a message could disappear and data was requested twice.
+
+= 7.1 =
+- New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
+- New: Settings has a "Max zip download size" option for folder zip downloads.
+- New: System Information shows the temp folder path and if it is writable.
+- Improvement: The Logs page shows a short storage name, like "Storage: Local", in place of the full code class name.
+- Fix: The temp folder is created again when it is missing, so extracting a zip into a new folder works.
+- Fix: Downloading a folder as a zip works again on sites without HTTPS.
+- Security: The plugin's temp folder is always hidden and locked in the file manager, even when hidden files are shown.
 
 = 7.0.1 =
 - Chore: Tested with WordPress 7.2.

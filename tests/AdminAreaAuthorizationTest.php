@@ -21,7 +21,8 @@ class AdminAreaAuthorizationTest extends TestCase
     protected function setUp(): void
     {
         WP_Mock::setUp();
-        WP_Mock::userFunction('sanitize_key', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_unslash', ['return_arg' => 0]);
+        WP_Mock::userFunction('sanitize_text_field', ['return_arg' => 0]);
         // Hooks::applyFilter($cap, $default) forwards to apply_filters; passthrough the default cap.
         WP_Mock::userFunction('apply_filters', ['return' => static fn($tag, $value) => $value]);
     }
@@ -88,5 +89,37 @@ class AdminAreaAuthorizationTest extends TestCase
         $this->withCapability(true);
 
         $this->assertFalse($this->permissions()->isRequestForAdminArea());
+    }
+
+    public function testDriveManagerRequestDoesNotNeedTheDoNotUseForAdminSetting(): void
+    {
+        $_REQUEST['action'] = 'bitapps_fm_connector';
+        WP_Mock::userFunction('is_user_logged_in', ['return' => true]);
+        WP_Mock::userFunction('current_user_can', ['return' => true]);
+
+        $permissions = $this->permissions();
+
+        $this->assertFalse($permissions->isDashboardRequest());
+        $this->assertTrue($permissions->isDriveManagerRequest());
+    }
+
+    public function testDriveManagerRequestNeedsTheManageDrivesCapability(): void
+    {
+        $_REQUEST['action'] = 'bitapps_fm_connector';
+        WP_Mock::userFunction('is_user_logged_in', ['return' => true]);
+        WP_Mock::userFunction('current_user_can', [
+            'return' => static fn($cap) => $cap === 'bitapps_fm_can_access_home',
+        ]);
+
+        $this->assertFalse($this->permissions()->isDriveManagerRequest());
+    }
+
+    public function testShortcodeRequestIsNotDriveManagerRequest(): void
+    {
+        $_REQUEST['action'] = 'bitapps_fm_connector_front';
+        WP_Mock::userFunction('is_user_logged_in', ['return' => true]);
+        WP_Mock::userFunction('current_user_can', ['return' => true]);
+
+        $this->assertFalse($this->permissions()->isDriveManagerRequest());
     }
 }

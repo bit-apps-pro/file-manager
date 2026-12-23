@@ -15,7 +15,9 @@ use BitApps\FM\Plugin;
 use BitApps\FM\Providers\FileManager\DownloadNotifyCookie;
 use BitApps\FM\Providers\FileManager\FileManagerProvider;
 use BitApps\FM\Providers\FileManager\FileRoot;
+use BitApps\FM\Providers\FileManager\FinderSessionFactory;
 use BitApps\FM\Providers\FileManager\Options;
+use BitApps\FM\Providers\FileManager\Zip\ZipDownloadJobs;
 use BitApps\FM\Vendor\BitApps\WPKit\Utils\Capabilities;
 
 use Exception;
@@ -56,6 +58,8 @@ final class FileManagerController
     public function getFinderOptions()
     {
         $finderOptions = new Options(Config::isDev() ?? false);
+        $finderOptions->setSession(FinderSessionFactory::create());
+        $finderOptions->setMaxArcFilesSize(ZipDownloadJobs::maxZipBytes());
 
         $finderOptions->setBind(
             'put.pre',
@@ -95,8 +99,13 @@ final class FileManagerController
 
         $finderOptions->setBind('file.pre', [new DownloadNotifyCookie(), 'onFilePre']);
 
-        if (fileSystemAdapter()->is_writable(Config::uploadBaseDir() . '/.tmp/')) {
-            $finderOptions->setCommonTempPath(Config::uploadBaseDir() . '/.tmp/');
+        $tempPath = Config::uploadBaseDir() . '/.tmp/';
+        if (!is_dir($tempPath)) {
+            bitapps_fm_prepare_upload_dirs();
+        }
+
+        if (fileSystemAdapter()->is_writable($tempPath)) {
+            $finderOptions->setCommonTempPath($tempPath);
         }
 
         $allVolumes         = $this->getFileRoots();
@@ -113,7 +122,7 @@ final class FileManagerController
                 continue;
             }
 
-            if ($isTrashAllowed) {
+            if ($isTrashAllowed && !$root->isRemote()) {
                 // Each volume gets its own trash folder so deletions are isolated.
                 // Trash driver uses id 't'; Nth trash volume root hash = "t{N}_Lw"
                 // (base64('/') = 'Lw', the encoded root-relative path '/').
@@ -177,7 +186,7 @@ final class FileManagerController
 
         $roots = $permissions->applyListFilter(
             'file_roots',
-            is_user_logged_in() ? $this->getUserVolumes() : $this->guestVolume(),
+            array_merge(is_user_logged_in() ? $this->getUserVolumes() : $this->guestVolume(), $this->driveRoots()),
             static function ($root) {
                 return $root instanceof FileRoot;
             },
@@ -275,16 +284,18 @@ final class FileManagerController
             $preferences->getRootVolumeName()
         );
 
-        $baseRoot->setUploadAllow($mimes);
-
-        if ($permissions->currentUserRole() !== 'administrator') {
-            $this->setAllowedFileType($baseRoot);
-        }
-
         $baseRoot->setDisabled([]);
-        $this->applySecurityPolicy($baseRoot);
 
-        $roots[] = $baseRoot;
+        $roots = array_merge([$baseRoot], $this->driveRoots());
+        foreach ($roots as $root) {
+            $root->setUploadAllow($mimes);
+
+            if ($permissions->currentUserRole() !== 'administrator') {
+                $this->setAllowedFileType($root);
+            }
+
+            $this->applySecurityPolicy($root);
+        }
 
         return $roots;
     }
@@ -338,6 +349,21 @@ final class FileManagerController
         $root->setDisabled(array_diff($permissions->allCommands(), $guestPermission['commands']));
 
         return [$root];
+    }
+
+    /**
+     * Roots of the cloud drives the current user (or guest) may use.
+     *
+     * @return FileRoot[]
+     */
+    private function driveRoots(): array
+    {
+        $user = Plugin::instance()->permissions()->currentUser();
+
+        return Plugin::instance()->drives()->forUser(
+            (int) ($user->ID ?? 0),
+            array_values((array) ($user->roles ?? []))
+        );
     }
 
     /**

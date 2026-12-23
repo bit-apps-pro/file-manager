@@ -49,6 +49,7 @@ class InstallerProvider
     {
         $migrations = [
             'BitAppsFMLogsTableMigration',
+            'BitAppsFMDrivesTableMigration',
             'BitAppsFMPluginOptions',
         ];
 
@@ -67,6 +68,7 @@ class InstallerProvider
     {
         $migrations = [
             'BitAppsFMLogsTableMigration',
+            'BitAppsFMDrivesTableMigration',
             'BitAppsFMPluginOptions',
         ];
 

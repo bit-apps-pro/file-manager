@@ -2,9 +2,14 @@
 
 namespace BitApps\FM\Providers;
 
+use BitApps\FM\Backup\Files\SkipRules;
+use BitApps\FM\Config;
+use BitApps\FM\Drive\Access\DriveAccess;
+use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\Elfinder\RemoteVolumeDriver;
 use BitApps\FM\Exception\PreCommandException;
 use BitApps\FM\Plugin;
-
+use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use elFinder;
 use Exception;
 
@@ -20,6 +25,11 @@ class AccessControlProvider
     public const EXEMPT_COMMANDS = ['open', 'search', 'subdirs', 'url', 'abort', 'callback'];
 
     /**
+     * Commands refused for everyone: netmount would mount drives that skip drive access and the secret store.
+     */
+    public const BLOCKED_COMMANDS = ['netmount'];
+
+    /**
      * Commands the connector-level backstop must NOT enforce. `file` (read) is
      * authorized only by the `*.pre` bind: its path-aware `download`-grant check
      * needs the resolved target volume, which does not exist until run() builds
@@ -27,7 +37,31 @@ class AccessControlProvider
      */
     public const CONNECTOR_UNCHECKED_COMMANDS = ['file'];
 
+    /**
+     * elFinder's temp folder; its sub-folders are the extract quarantine, the only private items that keep a `write` answer.
+     */
+    public const EXTRACT_DIR_NAME = '.tmp';
+
+    /**
+     * Plugin-owned folders under Config::uploadBaseDir() (elFinder temp, thumbnails, zip jobs) that no user may see or touch.
+     */
+    public const PRIVATE_DIR_NAMES = [self::EXTRACT_DIR_NAME, '.tmb', ZipJobFolder::DIR_NAME, DriveTempFolder::DIR_NAME, SkipRules::BACKUP_JOBS_DIR];
+
     public $settings;
+
+    /**
+     * Canonical private folder paths by folder name, each ending in a separator; built on first use.
+     *
+     * @var null|array<string, string>
+     */
+    private $privateDirs;
+
+    /**
+     * The last checked path and its private-item answer, so one item's attribute calls share one lookup.
+     *
+     * @var null|array{0: string, 1: null|array{0: string, 1: string}}
+     */
+    private $lastPrivateCheck;
 
     private $maliciousPatterns = [
         '/<script\b[^>]*>.*?<\/script>/is',
@@ -44,7 +78,7 @@ class AccessControlProvider
     }
 
     /**
-     * Per-path elFinder attribute callback: hidden-file policy, then the file_access filter.
+     * Per-path elFinder attribute callback: plugin-private lock, hidden-file policy, then the file_access filter.
      *
      * @param string    $attr    attribute name (read|write|locked|hidden)
      * @param string    $path    absolute file path
@@ -57,6 +91,16 @@ class AccessControlProvider
      */
     public function control($attr, $path, $data, $volume, $isDir, $relPath)
     {
+        if ($volume instanceof RemoteVolumeDriver) {
+            return $this->driveItemAccess($attr, $path, $volume, $isDir, $relPath);
+        }
+
+        $privateItem = $this->pluginPrivateItem($path);
+        // Checked before settings and the filter: elFinder lets this callback override its own hidden list.
+        if ($privateItem !== null && !($attr === 'write' && $this->isExtractWorkItem(...$privateItem))) {
+            return $attr === 'hidden' || $attr === 'locked';
+        }
+
         return Plugin::instance()->permissions()->applyContextFilter(
             'file_access',
             $this->hiddenFileAccess($attr, $path, $relPath),
@@ -105,14 +149,18 @@ class AccessControlProvider
         }
 
         $permissionProvider = Plugin::instance()->permissions();
-        $cmd                = $this->normalizeCommand($command);
-        $paths              = $this->resolvePathsFromArgs($args);
+        if (\in_array($command, self::BLOCKED_COMMANDS, true)) {
+            return (new PreCommandException($this->deniedMessage($command, $permissionProvider)))->getError();
+        }
+
+        $cmd     = $this->normalizeCommand($command);
+        $targets = $this->targetsFromArgs($args);
 
         $authorized = (bool) $permissionProvider->applyContextFilter(
             'can_run_command',
-            $this->isAuthorizedBySettings($cmd, $paths, $permissionProvider),
+            $this->isAuthorizedForTargets($cmd, $targets, $permissionProvider),
             $cmd,
-            $paths,
+            self::gatePaths($targets),
             $permissionProvider->currentUser()
         );
 
@@ -235,38 +283,14 @@ class AccessControlProvider
         }
     }
 
+    /**
+     * Target paths of a command; drive items come in the bitfm-drive://{id}/{path} form.
+     *
+     * @param mixed $elfinder
+     */
     public function resolveInvolvedPaths(array $cmdArgs, $elfinder): array
     {
-        $hashes = [];
-
-        foreach (['target', 'dst'] as $key) {
-            if (isset($cmdArgs[$key]) && \is_string($cmdArgs[$key])) {
-                $hashes[] = $cmdArgs[$key];
-            }
-        }
-        foreach (['targets', 'upload_path'] as $key) {
-            if (isset($cmdArgs[$key]) && \is_array($cmdArgs[$key])) {
-                foreach ($cmdArgs[$key] as $hash) {
-                    if (\is_string($hash)) {
-                        $hashes[] = $hash;
-                    }
-                }
-            }
-        }
-
-        $paths = [];
-        foreach (array_unique($hashes) as $hash) {
-            $volume = $elfinder->getVolume($hash);
-            if (!\is_object($volume) || !method_exists($volume, 'getPath')) {
-                continue;
-            }
-            $path = $volume->getPath($hash);
-            if (\is_string($path) && $path !== '') {
-                $paths[] = $path;
-            }
-        }
-
-        return $paths;
+        return self::gatePaths($this->involvedTargets($cmdArgs, $elfinder));
     }
 
     public function isCommandAllowedForPaths($cmd, array $paths, PermissionsProvider $permissions)
@@ -279,6 +303,80 @@ class AccessControlProvider
         }
 
         return true;
+    }
+
+    /**
+     * The plugin-private folder name holding the item and the canonical path below it ('' for the folder itself), or null; remembers the last path, as elFinder asks four attributes of one item in a row.
+     *
+     * @return null|array{0: string, 1: string}
+     */
+    private function pluginPrivateItem(string $path): ?array
+    {
+        if ($this->lastPrivateCheck !== null && $this->lastPrivateCheck[0] === $path) {
+            return $this->lastPrivateCheck[1];
+        }
+
+        $privateItem            = $this->findPluginPrivateItem($path);
+        $this->lastPrivateCheck = [$path, $privateItem];
+
+        return $privateItem;
+    }
+
+    /**
+     * Looks up the plugin-private folder holding the item, without the memo.
+     *
+     * @return null|array{0: string, 1: string}
+     */
+    private function findPluginPrivateItem(string $path): ?array
+    {
+        $candidate = $this->canonicalPath($path) . DIRECTORY_SEPARATOR;
+
+        foreach ($this->privateDirs() as $name => $privateDir) {
+            if (strpos($candidate, $privateDir) === 0) {
+                return [$name, rtrim(substr($candidate, \strlen($privateDir)), DIRECTORY_SEPARATOR)];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Whether a private item sits in a sub-folder of the temp folder: elFinder's extract quarantine, whose `write` answer filters archive entries.
+     */
+    private function isExtractWorkItem(string $privateDirName, string $privateRelPath): bool
+    {
+        return $privateDirName === self::EXTRACT_DIR_NAME && strpos($privateRelPath, DIRECTORY_SEPARATOR) !== false;
+    }
+
+    /**
+     * Canonical paths of the plugin-private folders by folder name, computed once per request.
+     */
+    private function privateDirs(): array
+    {
+        if ($this->privateDirs === null) {
+            $baseDir           = Config::uploadBaseDir();
+            $this->privateDirs = [];
+            foreach (self::PRIVATE_DIR_NAMES as $name) {
+                $this->privateDirs[$name] = $this->canonicalPath($baseDir . DIRECTORY_SEPARATOR . $name) . DIRECTORY_SEPARATOR;
+            }
+        }
+
+        return $this->privateDirs;
+    }
+
+    /**
+     * Real path of the item, or of its parent plus its name when the item does not exist yet.
+     */
+    private function canonicalPath(string $path): string
+    {
+        $real = realpath($path);
+        if ($real !== false) {
+            return $real;
+        }
+
+        $parent = realpath(\dirname($path));
+
+        return $parent === false ? rtrim($path, '/\\') : $parent . DIRECTORY_SEPARATOR . basename($path);
     }
 
     /**
@@ -314,15 +412,126 @@ class AccessControlProvider
     }
 
     /**
-     * Absolute target paths from `*.pre` args; empty when called without elFinder context.
+     * Volume and path of every target in `*.pre` args; empty when called without elFinder context.
+     *
+     * @return array<int, array{0: object, 1: string}>
      */
-    private function resolvePathsFromArgs(array $args): array
+    private function targetsFromArgs(array $args): array
     {
         if (!isset($args[0], $args[1]) || !\is_array($args[0]) || !$args[1] instanceof elFinder) {
             return [];
         }
 
-        return $this->resolveInvolvedPaths($args[0], $args[1]);
+        return $this->involvedTargets($args[0], $args[1]);
+    }
+
+    /**
+     * Volume and path of every hash in target, dst, targets and upload_path.
+     *
+     * @param mixed $elfinder
+     *
+     * @return array<int, array{0: object, 1: string}>
+     */
+    private function involvedTargets(array $cmdArgs, $elfinder): array
+    {
+        $hashes = [];
+        foreach (['target', 'dst'] as $key) {
+            if (isset($cmdArgs[$key]) && \is_string($cmdArgs[$key])) {
+                $hashes[] = $cmdArgs[$key];
+            }
+        }
+
+        foreach (['targets', 'upload_path'] as $key) {
+            foreach (isset($cmdArgs[$key]) && \is_array($cmdArgs[$key]) ? $cmdArgs[$key] : [] as $hash) {
+                if (\is_string($hash)) {
+                    $hashes[] = $hash;
+                }
+            }
+        }
+
+        $targets = [];
+        foreach (array_unique($hashes) as $hash) {
+            $volume = $elfinder->getVolume($hash);
+            $path   = \is_object($volume) && method_exists($volume, 'getPath') ? $volume->getPath($hash) : null;
+            if (\is_string($path) && $path !== '') {
+                $targets[] = [$volume, $path];
+            }
+        }
+
+        return $targets;
+    }
+
+    /**
+     * Paths as hooks see them: local paths as they are, drive items as bitfm-drive://{id}/{path}.
+     */
+    private static function gatePaths(array $targets): array
+    {
+        return array_map(
+            static fn (array $target): string => $target[0] instanceof RemoteVolumeDriver ? DriveAccess::gatePath($target[0]->driveId(), $target[1]) : $target[1],
+            $targets
+        );
+    }
+
+    /**
+     * Drive targets follow the drive's granted commands, local targets the permission settings; a mix needs both.
+     */
+    private function isAuthorizedForTargets(string $cmd, array $targets, PermissionsProvider $permissionProvider): bool
+    {
+        if ($targets === []) {
+            return $this->isAuthorizedBySettings($cmd, [], $permissionProvider) || $this->anyDrivePermits($cmd, $permissionProvider);
+        }
+
+        $localPaths  = [];
+        $hasDrive    = false;
+        foreach ($targets as [$volume, $path]) {
+            if (!$volume instanceof RemoteVolumeDriver) {
+                $localPaths[] = $path;
+            } elseif (!DriveAccess::permits($volume->grantedCommands(), $cmd)) {
+                return false;
+            } else {
+                $hasDrive = true;
+            }
+        }
+
+        if ($hasDrive && $localPaths === []) {
+            return true;
+        }
+
+        return $this->isAuthorizedBySettings($cmd, $localPaths, $permissionProvider);
+    }
+
+    /**
+     * Tells whether a drive the user may use grants the command; the per-target `*.pre` check still decides each target.
+     */
+    private function anyDrivePermits(string $cmd, PermissionsProvider $permissionProvider): bool
+    {
+        $user = $permissionProvider->currentUser();
+
+        return DriveAccess::permits(
+            Plugin::instance()->drives()->grantedCommands((int) ($user->ID ?? 0), array_values((array) ($user->roles ?? []))),
+            $cmd
+        );
+    }
+
+    /**
+     * Item attributes on a drive: the backup folder is hidden and locked for everyone; other items follow the hidden-file policy and the file_access filter.
+     *
+     * @return null|bool
+     */
+    private function driveItemAccess(string $attr, string $path, RemoteVolumeDriver $volume, ?bool $isDir, string $relPath)
+    {
+        if (DriveAccess::isBackupPath($path)) {
+            return $attr === 'hidden' || $attr === 'locked';
+        }
+
+        return Plugin::instance()->permissions()->applyContextFilter(
+            'file_access',
+            $this->hiddenFileAccess($attr, $path, $relPath),
+            $attr,
+            DriveAccess::gatePath($volume->driveId(), $path),
+            $relPath,
+            $isDir
+        );
     }
 
     /**

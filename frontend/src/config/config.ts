@@ -1,22 +1,6 @@
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore
-const serverVariables = typeof window.bitapps_fm === 'undefined' ? {} : window.bitapps_fm
-const options = serverVariables?.options ?? {}
-export function getServerVariable(key: string, fallback?: unknown) {
-  if (!(key in serverVariables) || !serverVariables[key]) {
-    console.error('🚥🚥🚥 Missing server variable: ', key) // eslint-disable-line no-console
-    return fallback
-  }
-  return serverVariables[key]
-}
+import { getOptionVariable, getServerVariable } from './serverVariables'
 
-export function getOptionVariable(key: string, fallback?: unknown) {
-  if (!(key in options) || options[key] === undefined || options[key] === null) {
-    console.error('🚥🚥🚥 Missing option: ', key) // eslint-disable-line no-console
-    return fallback
-  }
-  return options[key]
-}
+export { getOptionVariable, getServerVariable }
 
 function getThemes() {
   const themes = getOptionVariable('themes', {})
@@ -45,6 +29,7 @@ const config = {
   API_BASE: getServerVariable('apiBase', '://wp-admin/admin-ajax.php'),
   ROOT_URL: getServerVariable('rootURL', '://'),
   BASE_URL: getServerVariable('baseURL', ''),
+  LOGIN_URL: getServerVariable('loginURL', ''),
   NONCE: getServerVariable('nonce', ''),
   ACTION: getServerVariable('action', ''),
   TELEMETRY: getServerVariable('telemetry', {}),

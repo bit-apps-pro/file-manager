@@ -4,10 +4,16 @@ namespace BitApps\FM\Providers\FileManager;
 
 use BitApps\FM\Config;
 use BitApps\FM\Vendor\BitApps\WPKit\Hooks\Hooks;
+use elFinderSessionInterface;
 
 \defined('ABSPATH') || exit();
 class Options
 {
+    /**
+     * elFinder's own archive limit (2G); also its guard against zip bombs on Extract, so the setting never raises it.
+     */
+    private const ELFINDER_ARCHIVE_LIMIT_BYTES = 2147483648;
+
     /**
      * Set locale. Currently only UTF-8 locales are supported. Passed to setLocale PHP function.
      *
@@ -81,8 +87,8 @@ class Options
     private $_connectionFlagsPath;
 
     /**
-     * Max allowed archive files size (0 - no limit)
-     * Default value: 0
+     * Max allowed archive files size in bytes, given to every volume, capped at ELFINDER_ARCHIVE_LIMIT_BYTES
+     * Default value: not set (elFinder's volume default, 2G)
      *
      * @var int
      */
@@ -203,9 +209,26 @@ class Options
         return $this;
     }
 
+    /**
+     * Sets the archive size limit in bytes for zipdl, archive and extract on every volume; 0 or more than 2G keeps elFinder's 2G.
+     */
+    public function setMaxArcFilesSize(int $bytes): self
+    {
+        $this->_maxArcFilesSize = $bytes;
+
+        return $this;
+    }
+
     public function setCommonTempPath($path)
     {
         $this->_commonTempPath = $path;
+
+        return $this;
+    }
+
+    public function setSession(elFinderSessionInterface $session)
+    {
+        $this->_session = $session;
 
         return $this;
     }
@@ -216,7 +239,7 @@ class Options
 
         if (isset($this->_roots)) {
             foreach ($this->_roots as $root) {
-                $roots[] = $root->getOptions();
+                $roots[] = $this->withArchiveLimit($root->getOptions());
             }
         }
 
@@ -259,10 +282,6 @@ class Options
             $options['connectionFlagsPath'] = $this->_connectionFlagsPath;
         }
 
-        if (isset($this->_maxArcFilesSize)) {
-            $options['maxArcFilesSize'] = $this->_maxArcFilesSize;
-        }
-
         if (isset($this->_optionsNetVolumes)) {
             $options['optionsNetVolumes'] = $this->_optionsNetVolumes;
         }
@@ -294,5 +313,17 @@ class Options
         }
 
         return $options;
+    }
+
+    /**
+     * Adds the archive size limit to one volume's options when it is below elFinder's 2G, so the extract zip-bomb guard stays on.
+     */
+    private function withArchiveLimit(array $rootOptions): array
+    {
+        if (!empty($this->_maxArcFilesSize) && $this->_maxArcFilesSize < self::ELFINDER_ARCHIVE_LIMIT_BYTES) {
+            $rootOptions['maxArcFilesSize'] = $this->_maxArcFilesSize;
+        }
+
+        return $rootOptions;
     }
 }

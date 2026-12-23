@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace BitApps\FM\Tests;
 
+use BitApps\FM\Drive\Access\DriveAccess;
+use BitApps\FM\Drive\DriveRoots;
+use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Http\Controllers\FileManagerController;
 use BitApps\FM\Http\Middleware\FrontendAccessMiddleware;
 use BitApps\FM\Plugin;
@@ -12,6 +16,8 @@ use BitApps\FM\Providers\FileManager\FileRoot;
 use BitApps\FM\Providers\MimeProvider;
 use BitApps\FM\Providers\PermissionsProvider;
 use BitApps\FM\Providers\PreferenceProvider;
+use BitApps\FM\Tests\Drive\FakeHttpTransport;
+use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
 use BitApps\FM\Vendor\BitApps\WPKit\Http\Request\Request;
 use BitApps\FM\Views\Shortcode;
 use elFinder;
@@ -23,6 +29,9 @@ use ReflectionMethod;
 use ReflectionProperty;
 use stdClass;
 use WP_Mock;
+
+require_once __DIR__ . '/Drive/FakeHttpTransport.php';
+require_once __DIR__ . '/Drive/InMemoryDriveRecords.php';
 
 /**
  * Covers the snippet-facing filters: bitapps_fm_can_access_frontend, bitapps_fm_can_run_command,
@@ -56,6 +65,7 @@ class ExtensionHooksTest extends TestCase
         WP_Mock::setUp();
         WP_Mock::userFunction('__', ['return_arg' => 0]);
         WP_Mock::userFunction('wp_sprintf', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_upload_dir', ['return' => ['basedir' => '/uploads']]);
 
         $this->pluginInstance = new ReflectionProperty(Plugin::class, '_instance');
         $this->user           = new stdClass();
@@ -155,7 +165,8 @@ class ExtensionHooksTest extends TestCase
         $_REQUEST['action'] = $action;
         WP_Mock::userFunction('wp_doing_ajax', ['return' => $ajax]);
         WP_Mock::userFunction('is_admin', ['return' => $admin]);
-        WP_Mock::userFunction('sanitize_key', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_unslash', ['return_arg' => 0]);
+        WP_Mock::userFunction('sanitize_text_field', ['return_arg' => 0]);
 
         $this->assertSame($expected, $this->realPermissions()->requestContext());
     }
@@ -558,7 +569,8 @@ class ExtensionHooksTest extends TestCase
     {
         $_REQUEST['action'] = $route;
         WP_Mock::userFunction('wp_doing_ajax', ['return' => true]);
-        WP_Mock::userFunction('sanitize_key', ['return_arg' => 0]);
+        WP_Mock::userFunction('wp_unslash', ['return_arg' => 0]);
+        WP_Mock::userFunction('sanitize_text_field', ['return_arg' => 0]);
         WP_Mock::userFunction('is_user_logged_in', ['return' => true]);
         WP_Mock::userFunction('current_user_can', ['return' => $isAdmin]);
         WP_Mock::userFunction('wp_json_encode', ['return' => static function ($data) {
@@ -638,10 +650,21 @@ class ExtensionHooksTest extends TestCase
             'access_control' => $access,
             'mimes'          => $mimes,
             'preferences'    => $preferences,
+            'drives'         => $this->noDrives(),
         ]);
         $this->pluginInstance->setValue(null, $plugin);
 
         return $access;
+    }
+
+    /**
+     * Drive roots with no saved drives, so only the plugin's own volumes are mounted.
+     */
+    private function noDrives(): DriveRoots
+    {
+        $factory = new StorageFactory(new SecretBox('salt'), static fn (bool $insecure) => new FakeHttpTransport());
+
+        return new DriveRoots(new InMemoryDriveRecords(), $factory, new DriveAccess(self::ALL_COMMANDS, false));
     }
 
     /**

@@ -6,16 +6,28 @@ if (! \defined('ABSPATH')) {
     exit;
 }
 
+use BitApps\FM\Backup\Abilities\BackupAbilities;
+use BitApps\FM\Backup\Job\BackupBackgroundRunner;
+use BitApps\FM\Drive\Access\DriveAccess;
+use BitApps\FM\Drive\DriveRoots;
+use BitApps\FM\Drive\Elfinder\DriveTempFolder;
+use BitApps\FM\Drive\OAuth\OAuthCallback;
+use BitApps\FM\Drive\StorageFactory;
+use BitApps\FM\Drive\WpDriveRecords;
+
 use function BitApps\FM\Functions\fileSystemAdapter;
+
 use function BitApps\FM\Functions\view;
 
 use BitApps\FM\Http\Middleware\CapCheckerMiddleware;
 use BitApps\FM\Http\Middleware\FrontendAccessMiddleware;
+
 use BitApps\FM\Http\Middleware\NonceCheckerMiddleware;
 
 use BitApps\FM\Providers\AccessControlProvider;
 
 use BitApps\FM\Providers\FileEditValidator;
+use BitApps\FM\Providers\FileManager\Zip\ZipJobCleanupSchedule;
 
 use BitApps\FM\Providers\HookProvider;
 use BitApps\FM\Providers\InstallerProvider;
@@ -57,6 +69,7 @@ final class Plugin
         Hooks::addAction('admin_enqueue_scripts', [$this, 'registerAssets']);
         Hooks::addFilter('plugin_action_links_' . Config::get('BASENAME'), [$this, 'actionLinks']);
         Hooks::addAction('wp_dashboard_setup', [$this, 'addNoticeToDashBoard']);
+        (new BackupAbilities())->register();
         $this->setPhpIniVars();
         $this->uploadFolder();
     }
@@ -115,6 +128,11 @@ final class Plugin
 
         $migrationProvider = new VersionMigrationProvider();
         $migrationProvider->migrate();
+
+        (new ZipJobCleanupSchedule())->register();
+        (new BackupBackgroundRunner())->register();
+        DriveTempFolder::registerSweep();
+        OAuthCallback::register();
     }
 
     /**
@@ -213,6 +231,24 @@ final class Plugin
         }
 
         return $this->_container['logger'];
+    }
+
+    /**
+     * Provides the drive roots for this request; a drive manager on the admin dashboard gets every command.
+     */
+    public function drives(): DriveRoots
+    {
+        if (!isset($this->_container['drives'])) {
+            $permissions = $this->permissions();
+
+            $this->_container['drives'] = new DriveRoots(
+                new WpDriveRecords(),
+                StorageFactory::forSite(),
+                new DriveAccess($permissions->allCommands(), $permissions->isDriveManagerRequest())
+            );
+        }
+
+        return $this->_container['drives'];
     }
 
     public function get($name)

@@ -18,6 +18,8 @@ const Support = loadable(() => import('@pages/Support'), { fallback: <Loader /> 
 const Logs = loadable(() => import('@pages/Logs'), { fallback: <Loader /> })
 const Settings = loadable(() => import('@pages/Settings'), { fallback: <Loader /> })
 const Permissions = loadable(() => import('@pages/Permissions'), { fallback: <Loader /> })
+const Drives = loadable(() => import('@pages/Drives'), { fallback: <Loader /> })
+const Backups = loadable(() => import('@pages/Backups'), { fallback: <Loader /> })
 const SystemInformation = loadable(() => import('@pages/SystemInformation'), { fallback: <Loader /> })
 
 const { defaultAlgorithm, darkAlgorithm } = theme
@@ -66,6 +68,8 @@ export default function AppRoutes() {
             <Route path="/logs" element={<Logs />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/permissions" element={<Permissions />} />
+            <Route path="/drives" element={<Drives />} />
+            <Route path="/backups" element={<Backups />} />
             <Route path="/system-info" element={<SystemInformation />} />
             <Route path="/home" element={<Root />} />
             <Route index element={<Root />} />

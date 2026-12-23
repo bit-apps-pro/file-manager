@@ -12,3 +12,18 @@ class ResizeObserverStub {
 /* eslint-enable class-methods-use-this */
 
 globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver
+
+// jsdom lacks matchMedia, which antd's responsive components (Table, Grid) subscribe to.
+if (!window.matchMedia) {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+      addListener: () => undefined,
+      removeListener: () => undefined,
+      dispatchEvent: () => false
+    }) as MediaQueryList
+}
