@@ -58,6 +58,16 @@ final class BackupJobStore
     }
 
     /**
+     * Returns the job as last saved by any request; current() may repeat what this request read before it waited for the lock.
+     */
+    public function latest(): ?BackupJobRecord
+    {
+        wp_cache_delete(self::OPTION, 'options');
+
+        return $this->current();
+    }
+
+    /**
      * Saves the job record (not autoloaded).
      */
     public function save(BackupJobRecord $record): void

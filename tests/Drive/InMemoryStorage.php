@@ -38,6 +38,11 @@ final class InMemoryStorage implements Storage
      */
     public $onDownloadRange;
 
+    /**
+     * @var null|callable called once when the next upload starts
+     */
+    public $onStartUpload;
+
     public ?string $linkBase = null;
 
     /**
@@ -242,6 +247,11 @@ final class InMemoryStorage implements Storage
     {
         $this->count('startUpload');
         $this->startedSizes[] = $size;
+        if ($this->onStartUpload !== null) {
+            $action              = $this->onStartUpload;
+            $this->onStartUpload = null;
+            $action();
+        }
         if ($this->startUploadError !== null) {
             throw $this->startUploadError;
         }

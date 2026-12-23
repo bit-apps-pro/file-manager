@@ -45,6 +45,11 @@ trait BackupJobFixture
 
     private array $options = [];
 
+    /**
+     * Option values this request already read, like WordPress's object cache; they hide what another request saved.
+     */
+    private array $cachedOptions = [];
+
     private int $now = 1797760800;
 
     private InMemoryStorage $storage;
@@ -75,11 +80,18 @@ trait BackupJobFixture
         }
 
         WP_Mock::setUp();
-        $this->options = [];
-        $this->logged  = [];
-        WP_Mock::userFunction('get_option')->andReturnUsing(fn (string $name, $default = false) => $this->options[$name] ?? $default);
+        $this->options       = [];
+        $this->cachedOptions = [];
+        $this->logged        = [];
+        WP_Mock::userFunction('get_option')->andReturnUsing(fn (string $name, $default = false) => $this->cachedOptions[$name] ?? $this->options[$name] ?? $default);
+        WP_Mock::userFunction('wp_cache_delete')->andReturnUsing(function (string $name): bool {
+            unset($this->cachedOptions[$name]);
+
+            return true;
+        });
         WP_Mock::userFunction('update_option')->andReturnUsing(function (string $name, $value): bool {
             $this->options[$name] = $value;
+            unset($this->cachedOptions[$name]);
 
             return true;
         });

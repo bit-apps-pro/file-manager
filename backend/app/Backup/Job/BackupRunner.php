@@ -50,6 +50,8 @@ final class BackupRunner
 
     private const LIST_FILE = 'files.jsonl';
 
+    private const CANCEL_REQUEST = 'cancel-requested';
+
     private const PACK_DIR = 'part';
 
     private const DB_BATCH_DIR = 'db-batch';
@@ -183,7 +185,7 @@ final class BackupRunner
     /**
      * Works on the running job until the budget is used (at least one piece of work); returns the job record, or null when there is none.
      *
-     * When another request holds the backup lock (a step or a cancel), returns the record unchanged.
+     * When another request holds the backup lock (a step or a cancel) or waits to cancel the job, returns the record unchanged.
      */
     public function run(float $budgetSeconds): ?BackupJobRecord
     {
@@ -193,8 +195,8 @@ final class BackupRunner
         }
 
         try {
-            $record = $this->store->current();
-            if ($record === null || !$record->isRunning()) {
+            $record = $this->store->latest();
+            if ($record === null || !$record->isRunning() || $this->cancelRequested($record->id())) {
                 return $record;
             }
 
@@ -211,7 +213,7 @@ final class BackupRunner
     /**
      * Cancels a running or stalled job: stops its upload, deletes its backup folder on the drive and its work folder.
      *
-     * Waits for a step in progress to end first, except for a stalled job (its step may hang); returns the record (unchanged when the job is not running), or null.
+     * Asks a step in progress to end and waits for it, except for a stalled job (its step may hang); returns the record (unchanged when the job is not running), or null.
      */
     public function cancel(): ?BackupJobRecord
     {
@@ -224,10 +226,15 @@ final class BackupRunner
             return $this->cancelled($record);
         }
 
+        // The work folder is gone when the job ended meanwhile.
+        if (is_dir($this->workDir($record->id()))) {
+            self::quietly(fn () => FileOps::putPrivateFile($this->cancelRequestFile($record->id()), ''));
+        }
+
         $lock = BackupLock::take($this->store->folder(), true);
 
         try {
-            $latest = $this->store->current();
+            $latest = $this->store->latest();
 
             return $latest !== null && $latest->id() === $record->id() && $latest->isRunning() ? $this->cancelled($latest) : $latest;
         } finally {
@@ -236,7 +243,7 @@ final class BackupRunner
     }
 
     /**
-     * Does pieces of work until the job ends or the deadline passes, saving the state and the record after each; a failure stops the job.
+     * Does pieces of work until the job ends, a cancel waits or the deadline passes, saving the state and the record after each; a failure stops the job.
      */
     private function work(BackupJobRecord $record, int $deadline): BackupJobRecord
     {
@@ -260,7 +267,7 @@ final class BackupRunner
                 $record = $this->progressOf($record, $state, $tick);
                 $this->stateFile($record->id())->write($state);
                 $this->store->save($record);
-            } while (hrtime(true) < $deadline);
+            } while (hrtime(true) < $deadline && !$this->cancelRequested($record->id()));
 
             return $record;
         } catch (StorageException $e) {
@@ -629,6 +636,22 @@ final class BackupRunner
         $this->store->save($record);
 
         return $record;
+    }
+
+    /**
+     * Tells whether another request waits to cancel this job.
+     */
+    private function cancelRequested(string $id): bool
+    {
+        return is_file($this->cancelRequestFile($id));
+    }
+
+    /**
+     * Returns the file that marks a cancel waiting for the lock.
+     */
+    private function cancelRequestFile(string $id): string
+    {
+        return $this->workDir($id) . DIRECTORY_SEPARATOR . self::CANCEL_REQUEST;
     }
 
     /**

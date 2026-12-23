@@ -11,6 +11,7 @@ use BitApps\FM\Backup\Encryption\BackupPassphrase;
 use BitApps\FM\Backup\Encryption\PartFormat;
 use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\BackupJobRecord;
+use BitApps\FM\Backup\Job\BackupJobStore;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Job\SitePause;
@@ -449,6 +450,45 @@ final class BackupRunnerTest extends TestCase
 
         $this->assertSame(BackupJobRecord::RUNNING, $record->status());
         $this->assertSame(BackupJobRecord::RUNNING, $this->store()->current()->status());
+    }
+
+    public function testCancelThatWaitedKeepsABackupThatFinishedMeanwhile(): void
+    {
+        $id      = $this->runner()->begin($this->backupOptions())->id();
+        $running = $this->options[BackupJobStore::OPTION];
+        $this->runToEnd();
+        $files                                       = $this->backupFiles($id);
+        $this->cachedOptions[BackupJobStore::OPTION] = $running;
+
+        $record = $this->runner()->cancel();
+
+        $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
+        $this->assertSame($files, $this->backupFiles($id));
+        $this->assertSame(['backup.start', 'backup.complete'], array_column($this->logged, 'command'));
+    }
+
+    public function testRunSeesACancelSavedByAnotherRequest(): void
+    {
+        $this->runner()->begin($this->backupOptions());
+        $running = $this->options[BackupJobStore::OPTION];
+        $this->runner()->cancel();
+        $this->cachedOptions[BackupJobStore::OPTION] = $running;
+
+        $this->assertSame(BackupJobRecord::CANCELLED, $this->runner()->run(30.0)->status());
+        $this->assertSame(['backup.start', 'backup.cancelled'], array_column($this->logged, 'command'));
+    }
+
+    public function testRunStopsEarlyForAWaitingCancel(): void
+    {
+        $id                           = $this->runner()->begin($this->backupOptions())->id();
+        $this->storage->onStartUpload = fn () => touch($this->jobFolder()->jobDir($id) . '/cancel-requested');
+
+        $this->assertSame(BackupJobRecord::RUNNING, $this->runner()->run(30.0)->status());
+        $uploads = $this->storage->callCount('uploadPart');
+        $this->assertSame(BackupJobRecord::RUNNING, $this->runner()->run(30.0)->status());
+        $this->assertSame($uploads, $this->storage->callCount('uploadPart'));
+        $this->assertSame(BackupJobRecord::CANCELLED, $this->runner()->cancel()->status());
+        $this->assertSame([], $this->backupFiles($id));
     }
 
     public function testRunWithoutAJobReturnsNull(): void
