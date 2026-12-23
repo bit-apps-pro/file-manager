@@ -144,11 +144,12 @@ class Admin
             wp_enqueue_script(Config::SLUG . '-MODULE-vite-client', $devUrl . '/@vite/client', [], null);
             wp_enqueue_script(Config::SLUG . '-MODULE-index', $devUrl . '/main.tsx', [], null);
         } else {
+            // No ?ver=: the built chunks import this file by its bare URL, and a second URL would mount the app twice.
             wp_enqueue_script(
                 Config::SLUG . '-MODULE-main',
                 Config::get('ASSET_JS_URI') . '/main.' . Config::VERSION . '.js',
                 [Config::SLUG . 'elfinder-script'],
-                Config::VERSION
+                null
             );
 
             wp_enqueue_style(

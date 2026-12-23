@@ -372,6 +372,7 @@ This plugin sends data to external services for certain features. Below is a sum
 - New: Google Drive, OneDrive, Dropbox and Zoho WorkDrive drives with your own OAuth app. Add the drive on File Manager > Drives, follow the setup steps shown there, then sign in. Pick a start folder (for example a shared drive or a team folder). Delete moves items to the service's trash. Sign-in tokens are stored encrypted, and removing a drive ends its sign-in where the service allows it.
 - New: Backups to Google Drive, OneDrive, Dropbox and Zoho WorkDrive drives. Backups deleted from Dropbox stay in its "Deleted files" until Dropbox removes them. Zoho WorkDrive drives take files of at most 20 MB and use backup parts of at most 20 MB, so a file too big for one part is left out of a Zoho backup, with a warning.
 - New: The Logs page shows drive events (added, changed, signed in, turned on or off, removed) and backup events (started, complete, failed, cancelled, deleted).
+- Fix: The admin screen loads its app once. Before, it was loaded twice, so a message could disappear and data was requested twice.
 
 = 7.1 =
 - New: Large folders download as a zip that is built in the background, with progress and a Cancel button. This works with normal hosting limits.
