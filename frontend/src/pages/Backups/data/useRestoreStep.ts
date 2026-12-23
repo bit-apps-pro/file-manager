@@ -5,9 +5,8 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { BACKUP_LIST_KEY, BACKUP_STATE_KEY, RESTORE_STATE_KEY, storeRestore } from './backupKeys'
 import isLoginLost from './loginLost'
+import { pauseHeaders } from './pauseHeaders'
 import useStepLoop from './useStepLoop'
-
-const PAUSE_KEY_HEADER = 'X-Bitapps-Fm-Pause-Key'
 
 /** Steps the restore while `active`, passing the site pause with the key the last step gave; stops when the login is gone and reloads the state, which then reports it. */
 export default function useRestoreStep(jobId: string | undefined, active: boolean) {
@@ -21,7 +20,7 @@ export default function useRestoreStep(jobId: string | undefined, active: boolea
       return answer?.status === 'running'
     },
     onFailure: isLoginLost,
-    headers: () => (pauseKey.current ? { [PAUSE_KEY_HEADER]: pauseKey.current } : undefined),
+    headers: () => pauseHeaders(pauseKey.current),
     onEnd: () => {
       queryClient.invalidateQueries({ queryKey: RESTORE_STATE_KEY })
       queryClient.invalidateQueries({ queryKey: BACKUP_STATE_KEY })

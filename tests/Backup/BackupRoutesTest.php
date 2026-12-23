@@ -167,6 +167,37 @@ final class BackupRoutesTest extends TestCase
         $this->assertContains(Response::getData()['status'], ['cancelled', 'complete']);
     }
 
+    public function testJobViewsHoldThePauseKeyWhileTheJobRuns(): void
+    {
+        $this->controller()->start($this->startRequest());
+        $key = $this->runner()->pauseKey($this->store()->current());
+        $this->assertSame($key, Response::getData()['pauseKey']);
+
+        $this->controller()->get(self::request(BackupRequest::class, []));
+        $this->assertSame($key, Response::getData()['job']['pauseKey']);
+
+        $this->controller()->step(self::request(BackupRequest::class, []));
+        $this->assertSame(Response::getData()['status'] === 'running' ? $key : null, Response::getData()['pauseKey']);
+
+        $this->controller()->cancel(self::request(BackupRequest::class, []));
+        $this->assertNull(Response::getData()['pauseKey']);
+    }
+
+    public function testDeleteIsLogged(): void
+    {
+        $this->addCompleteBackup();
+
+        $this->controller()->delete(self::request(BackupDeleteRequest::class, ['driveId' => $this->driveId, 'backupId' => self::ID]));
+
+        $this->assertSame([[
+            'command' => 'backup.delete',
+            'service' => 's3',
+            'drive'   => 'Backups',
+            'notes'   => ['Backup ID: ' . self::ID],
+            'userId'  => null,
+        ]], $this->logged);
+    }
+
     public function testSettingsAreSavedAndBadOnesAre422(): void
     {
         $this->controller()->settings(self::request(BackupSettingsRequest::class, ['partSizeMb' => 200, 'skipPatterns' => ['*.log']]));
@@ -369,7 +400,7 @@ final class BackupRoutesTest extends TestCase
      */
     private function controller(): BackupController
     {
-        return new BackupController($this->jobs(), new BackupDrives($this->drives, $this->catalogFor ?? fn (DriveRecord $drive): BackupCatalog => $this->catalog()), new BackupBackgroundRunner(fn () => $this->jobs()), new BackupSettings(), $this->sitePassphrase());
+        return new BackupController($this->jobs(), new BackupDrives($this->drives, $this->catalogFor ?? fn (DriveRecord $drive): BackupCatalog => $this->catalog(), $this->backupLog()), new BackupBackgroundRunner(fn () => $this->jobs()), new BackupSettings(), $this->sitePassphrase());
     }
 
     /**

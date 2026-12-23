@@ -2,6 +2,7 @@
 
 namespace BitApps\FM\Backup;
 
+use BitApps\FM\Backup\Job\BackupLog;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveRecords;
@@ -26,15 +27,18 @@ final class BackupDrives
      */
     private $catalogFor;
 
+    private ?BackupLog $log;
+
     /**
-     * Keeps the drive records and the catalog maker.
+     * Keeps the drive records, the catalog maker and the backup log (null logs nothing).
      *
      * @param callable(DriveRecord): BackupCatalog $catalogFor
      */
-    public function __construct(DriveRecords $drives, callable $catalogFor)
+    public function __construct(DriveRecords $drives, callable $catalogFor, ?BackupLog $log = null)
     {
         $this->drives     = $drives;
         $this->catalogFor = $catalogFor;
+        $this->log        = $log;
     }
 
     /**
@@ -46,7 +50,7 @@ final class BackupDrives
             StorageFactory::forSite()->forDrive($drive),
             BackupPaths::siteFolder(home_url()),
             DriveTempFolder::forSite()
-        ));
+        ), BackupLog::forSite());
     }
 
     /**
@@ -70,5 +74,14 @@ final class BackupDrives
         }
 
         return ($this->catalogFor)($drive);
+    }
+
+    /**
+     * Deletes one backup from a connected drive and logs it.
+     */
+    public function delete(int $driveId, string $backupId): void
+    {
+        $this->catalog($driveId)->delete($backupId);
+        $this->log?->deleted($driveId, $backupId);
     }
 }

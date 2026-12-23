@@ -71,6 +71,12 @@ final class BackupRunner
         SitePause::NOT_WRITABLE => 'The site was not paused: WordPress cannot write the .maintenance file in the site folder.',
     ];
 
+    private const PAUSED_FOR = 'The site was paused for about %d s.';
+
+    private const PAUSE_KEY_CONTEXT = 'backup-pause|';
+
+    private const PAUSE_KEY_LENGTH = 32;
+
     private const NANOSECONDS_PER_SECOND = 1000000000;
 
     private BackupJobStore $store;
@@ -95,13 +101,16 @@ final class BackupRunner
 
     private ServiceRegistry $services;
 
+    private ?BackupLog $log;
+
     /**
      * Keeps what a backup reads and writes, and the drive services whose limits shape the parts.
      *
      * @param callable(\BitApps\FM\Drive\DriveRecord): Storage $storageFor opens a drive's storage
      * @param callable(): int                                  $clock      the current Unix time
+     * @param null|BackupLog                                   $log        null logs nothing
      */
-    public function __construct(BackupJobStore $store, callable $storageFor, DriveRecords $drives, DatabaseReader $db, BackupSite $site, string $secret, callable $clock, ?ServiceRegistry $services = null)
+    public function __construct(BackupJobStore $store, callable $storageFor, DriveRecords $drives, DatabaseReader $db, BackupSite $site, string $secret, callable $clock, ?ServiceRegistry $services = null, ?BackupLog $log = null)
     {
         $this->store      = $store;
         $this->storageFor = $storageFor;
@@ -111,12 +120,13 @@ final class BackupRunner
         $this->secret     = $secret;
         $this->clock      = $clock;
         $this->services   = $services ?? ServiceRegistry::forSite();
+        $this->log        = $log;
     }
 
     /**
      * Creates the work folder, the first signed state and the running record of a new backup.
      */
-    public function begin(BackupOptions $options): BackupJobRecord
+    public function begin(BackupOptions $options, int $startedBy = 0): BackupJobRecord
     {
         $options    = $this->fitToDrive($options);
         $params     = $options->encrypt() ? KeyParams::create() : null;
@@ -140,6 +150,9 @@ final class BackupRunner
             'sql'          => null,
             'sqlDone'      => false,
             'paused'       => null,
+            'pausedAt'     => null,
+            'resumedAt'    => null,
+            'notPaused'    => null,
             'tables'       => [],
             'listOffset'   => 0,
             'part'         => null,
@@ -152,10 +165,19 @@ final class BackupRunner
             'retryAt'      => 0,
             'encryption'   => $key === null ? null : $params->withKeyCheck($key->check())->toArray(),
         ]);
-        $record = BackupJobRecord::started($id, $options->driveId(), $now);
+        $record = BackupJobRecord::started($id, $options->driveId(), $now, $startedBy);
         $this->store->save($record);
+        $this->log?->started($record);
 
         return $record;
+    }
+
+    /**
+     * Returns the key that lets a request through this backup's site pause; known from the start, as the pause may begin before the screen's next call.
+     */
+    public function pauseKey(BackupJobRecord $record): string
+    {
+        return $this->pauseKeyOf($record->id());
     }
 
     /**
@@ -332,9 +354,10 @@ final class BackupRunner
 
         if ($result === SqlExporter::FINISHED) {
             $this->site->pause()->end();
-            $state['sqlDone'] = true;
-            $state['tables']  = array_map(static fn (TableStats $table): array => $table->toArray(), $exporter->tables());
-            $state            = self::withWarnings($state, $exporter->warnings(), $exporter->warningCount());
+            $state['resumedAt'] = $state['paused'] === true ? ($this->clock)() : null;
+            $state['sqlDone']   = true;
+            $state['tables']    = array_map(static fn (TableStats $table): array => $table->toArray(), $exporter->tables());
+            $state              = self::withWarnings($state, $exporter->warnings(), $exporter->warningCount());
         }
 
         $entries = self::batchEntries($batchDir);
@@ -357,10 +380,17 @@ final class BackupRunner
             return $state;
         }
 
-        $result          = $this->site->pause()->begin();
+        $result          = $this->site->pause()->begin($this->pauseKeyOf($state['id']));
         $state['paused'] = $result === SitePause::PAUSED;
+        if ($state['paused']) {
+            $state['pausedAt'] = ($this->clock)();
 
-        return $state['paused'] ? $state : self::withWarnings($state, [self::NOT_PAUSED[$result]], 1);
+            return $state;
+        }
+
+        $state['notPaused'] = self::NOT_PAUSED[$result];
+
+        return self::withWarnings($state, [$state['notPaused']], 1);
     }
 
     /**
@@ -530,21 +560,34 @@ final class BackupRunner
     {
         $this->store->folder()->delete($record->id());
 
-        return $this->saveComplete($record, $state['bytesTotal'], $state['warningCount'], $tick);
+        return $this->saveComplete($record, $state['bytesTotal'], $state['warningCount'], $tick, $state);
     }
 
     /**
-     * Saves the record as complete, with all bytes done.
+     * Saves and logs the record as complete, with all bytes done; without a state the log has no warnings.
      */
-    private function saveComplete(BackupJobRecord $record, int $bytesTotal, int $warningCount, int $tick): BackupJobRecord
+    private function saveComplete(BackupJobRecord $record, int $bytesTotal, int $warningCount, int $tick, ?array $state = null): BackupJobRecord
     {
         $record = $record
             ->withProgress(BackupJobRecord::DONE, $bytesTotal, $bytesTotal, $warningCount)
             ->withStatus(BackupJobRecord::COMPLETE)
             ->touched(($this->clock)(), $tick);
         $this->store->save($record);
+        $this->log?->completed($record, $state['warnings'] ?? [], $warningCount, self::pauseNote($state));
 
         return $record;
+    }
+
+    /**
+     * Returns what happened to the site pause, or null when none was asked for or there is no state.
+     */
+    private static function pauseNote(?array $state): ?string
+    {
+        if (isset($state['pausedAt'], $state['resumedAt'])) {
+            return \sprintf(self::PAUSED_FOR, max(1, $state['resumedAt'] - $state['pausedAt']));
+        }
+
+        return $state['notPaused'] ?? null;
     }
 
     /**
@@ -563,6 +606,14 @@ final class BackupRunner
         return $finished
             ? $this->saveComplete($record, $record->bytesTotal(), $record->warningCount(), $record->tick() + 1)
             : $this->stop($record, null, BackupJobRecord::FAILED, self::SAFE_FAILURE);
+    }
+
+    /**
+     * Derives the pause key of the backup with this ID from the site's secret.
+     */
+    private function pauseKeyOf(string $id): string
+    {
+        return substr(hash_hmac('sha256', self::PAUSE_KEY_CONTEXT . $id, $this->secret), 0, self::PAUSE_KEY_LENGTH);
     }
 
     /**
@@ -589,13 +640,14 @@ final class BackupRunner
     }
 
     /**
-     * Cleans up after a failed or cancelled job and saves its final status.
+     * Cleans up after a failed or cancelled job, then saves and logs its final status.
      */
     private function stop(BackupJobRecord $record, ?array $state, string $status, string $message): BackupJobRecord
     {
         $this->cleanUp($record, $state);
         $record = $record->withStatus($status, $message);
         $this->store->save($record);
+        $this->log?->stopped($record);
 
         return $record;
     }

@@ -53,10 +53,12 @@ final class BackupJobRecord implements BackgroundJob
 
     private int $tick;
 
+    private int $startedBy;
+
     /**
      * Keeps the job facts.
      */
-    public function __construct(string $id, int $driveId, string $status, string $phase, int $bytesDone, int $bytesTotal, int $warningCount, string $message, int $startedAt, int $updatedAt, int $tick = 0)
+    public function __construct(string $id, int $driveId, string $status, string $phase, int $bytesDone, int $bytesTotal, int $warningCount, string $message, int $startedAt, int $updatedAt, int $tick = 0, int $startedBy = 0)
     {
         $this->id           = $id;
         $this->driveId      = $driveId;
@@ -69,14 +71,15 @@ final class BackupJobRecord implements BackgroundJob
         $this->startedAt    = $startedAt;
         $this->updatedAt    = $updatedAt;
         $this->tick         = $tick;
+        $this->startedBy    = $startedBy;
     }
 
     /**
      * Returns the record of a job that starts now: running, in the scan phase, nothing done yet.
      */
-    public static function started(string $id, int $driveId, int $now): self
+    public static function started(string $id, int $driveId, int $now, int $startedBy = 0): self
     {
-        return new self($id, $driveId, self::RUNNING, self::SCAN, 0, 0, 0, '', $now, $now);
+        return new self($id, $driveId, self::RUNNING, self::SCAN, 0, 0, 0, '', $now, $now, 0, $startedBy);
     }
 
     /**
@@ -101,7 +104,8 @@ final class BackupJobRecord implements BackgroundJob
             (string) ($data['message'] ?? ''),
             (int) ($data['startedAt'] ?? 0),
             (int) ($data['updatedAt'] ?? 0),
-            (int) ($data['tick'] ?? 0)
+            (int) ($data['tick'] ?? 0),
+            (int) ($data['startedBy'] ?? 0)
         );
     }
 
@@ -247,6 +251,14 @@ final class BackupJobRecord implements BackgroundJob
     public function updatedAt(): int
     {
         return $this->updatedAt;
+    }
+
+    /**
+     * Returns the ID of the user who started the job (0 when unknown).
+     */
+    public function startedBy(): int
+    {
+        return $this->startedBy;
     }
 
     /**

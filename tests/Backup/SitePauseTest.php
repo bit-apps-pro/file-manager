@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace BitApps\FM\Tests\Backup;
 
 use BitApps\FM\Backup\Job\SitePause;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/BackupTempDir.php';
@@ -64,6 +66,48 @@ final class SitePauseTest extends TestCase
         $this->pause()->begin();
 
         $this->assertNotSame($first, $this->pause()->key());
+    }
+
+    public function testBeginUsesTheGivenKey(): void
+    {
+        $key = str_repeat('a1', 16);
+
+        $this->pause()->begin($key);
+
+        $this->assertSame($key, $this->pause()->key());
+        $this->assertSame(0, $this->upgradingFor($key));
+    }
+
+    public function testBeginWithAKeyReplacesTheKeyOfOurOldPause(): void
+    {
+        $this->pause()->begin();
+        $key = str_repeat('b2', 16);
+
+        $this->pause()->begin($key);
+
+        $this->assertSame($key, $this->pause()->key());
+    }
+
+    public static function badKeys(): array
+    {
+        return [
+            'empty'      => [''],
+            'short'      => [str_repeat('a', 31)],
+            'upper case' => [str_repeat('A', 32)],
+            'new line'   => [str_repeat('a', 32) . "\n"],
+            'php code'   => ["', phpinfo(), '"],
+        ];
+    }
+
+    #[DataProvider('badKeys')]
+    public function testBeginRefusesABadKey(string $key): void
+    {
+        try {
+            $this->pause()->begin($key);
+            $this->fail('A bad key was taken.');
+        } catch (InvalidArgumentException $e) {
+            $this->assertFileDoesNotExist($this->dir . '/.maintenance');
+        }
     }
 
     public function testKeyIsNullWithoutOurPause(): void

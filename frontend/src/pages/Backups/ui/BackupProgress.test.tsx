@@ -32,7 +32,8 @@ const job = (
   warningCount: status === 'complete' ? 2 : 0,
   message: '',
   startedAt: 1,
-  updatedAt: 2
+  updatedAt: 2,
+  pauseKey: null
 })
 
 const success = <T,>(data: T) => ({ code: 'SUCCESS', status: 'success', data, message: undefined })

@@ -12,6 +12,7 @@ use BitApps\FM\Backup\Files\SiteSources;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupJobs;
 use BitApps\FM\Backup\Job\BackupJobStore;
+use BitApps\FM\Backup\Job\BackupLog;
 use BitApps\FM\Backup\Job\BackupRunner;
 use BitApps\FM\Backup\Job\BackupSite;
 use BitApps\FM\Backup\Job\SitePause;
@@ -23,6 +24,7 @@ use BitApps\FM\Drive\DriveStatus;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\Storage\Storage;
+use BitApps\FM\Http\Services\ActivityLog;
 use BitApps\FM\Providers\FileManager\Zip\ZipJobFolder;
 use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
 use BitApps\FM\Tests\Drive\InMemoryStorage;
@@ -59,6 +61,10 @@ trait BackupJobFixture
 
     private ?ServiceRegistry $services = null;
 
+    private int $currentUser = 7;
+
+    private array $logged = [];
+
     /**
      * Builds the site tree, the drive, the database and the option mocks.
      */
@@ -70,6 +76,7 @@ trait BackupJobFixture
 
         WP_Mock::setUp();
         $this->options = [];
+        $this->logged  = [];
         WP_Mock::userFunction('get_option')->andReturnUsing(fn (string $name, $default = false) => $this->options[$name] ?? $default);
         WP_Mock::userFunction('update_option')->andReturnUsing(function (string $name, $value): bool {
             $this->options[$name] = $value;
@@ -148,7 +155,7 @@ trait BackupJobFixture
             $this->secretBox()
         );
 
-        return new BackupRunner($this->store(), fn (DriveRecord $drive): Storage => $this->driveStorage(), $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now, $this->services);
+        return new BackupRunner($this->store(), fn (DriveRecord $drive): Storage => $this->driveStorage(), $this->drives, $this->db, $site, 'backup-test-secret', fn (): int => $this->now, $this->services, $this->backupLog());
     }
 
     /**
@@ -214,7 +221,17 @@ trait BackupJobFixture
      */
     private function jobs(): BackupJobs
     {
-        return new BackupJobs($this->store(), $this->runner(), $this->drives, $this->restoreStore());
+        return new BackupJobs($this->store(), $this->runner(), $this->drives, $this->restoreStore(), fn (): int => $this->currentUser);
+    }
+
+    /**
+     * Returns the backup log that keeps its rows in $logged.
+     */
+    private function backupLog(): BackupLog
+    {
+        return new BackupLog(new ActivityLog(function (string $command, array $details, ?int $userId): void {
+            $this->logged[] = ['command' => $command] + $details + ['userId' => $userId];
+        }), $this->drives);
     }
 
     /**

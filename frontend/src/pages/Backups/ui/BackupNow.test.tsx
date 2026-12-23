@@ -67,4 +67,14 @@ describe('BackupNow', () => {
       pauseSite: true
     })
   })
+
+  it('explains the pause in visible text once it is chosen', () => {
+    renderNow()
+    const explanation = /Visitors see a maintenance message only while the database is read/
+
+    expect(screen.queryByText(explanation)).toBeNull()
+    fireEvent.click(screen.getByLabelText('Pause the site during the database export'))
+
+    expect(screen.getByText(explanation)).toBeTruthy()
+  })
 })

@@ -13,6 +13,7 @@ use BitApps\FM\Backup\Encryption\PartKey;
 use BitApps\FM\Backup\Job\BackupJobRecord;
 use BitApps\FM\Backup\Job\BackupRefused;
 use BitApps\FM\Backup\Job\BackupRunner;
+use BitApps\FM\Backup\Job\SitePause;
 use BitApps\FM\Backup\Manifest;
 use BitApps\FM\Drive\DriveRecord;
 use BitApps\FM\Drive\DriveStatus;
@@ -417,6 +418,19 @@ final class BackupRunnerTest extends TestCase
         $this->assertSame(BackupJobRecord::COMPLETE, $record->status());
         $manifest = Manifest::fromJson($this->backupFile($id, 'manifest.json'))->toArray();
         $this->assertSame(['The site was not paused: WordPress cannot write the .maintenance file in the site folder.'], $manifest['warnings']);
+    }
+
+    public function testThePauseKeyIsKnownFromTheStart(): void
+    {
+        $record = $this->runner()->begin($this->pausingOptions());
+        $key    = $this->runner()->pauseKey($record);
+
+        do {
+            $this->runner()->run(0.0);
+        } while (!file_exists($this->dir . '/site/.maintenance'));
+
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $key);
+        $this->assertSame($key, (new SitePause($this->dir . '/site', fn (): int => $this->now))->key());
     }
 
     public function testRunDuringACancelLeavesTheJobToTheCancel(): void

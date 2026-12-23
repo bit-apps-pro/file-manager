@@ -1,15 +1,17 @@
 /**
  * @vitest-environment jsdom
  */
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { type BackupDrive } from '../BackupTypes'
+import { type BackupDrive, type BackupJob } from '../BackupTypes'
 import Backups from './Backups'
 
 let drives: BackupDrive[] = []
 let loginLost = false
 let encrypt = false
+let job: Partial<BackupJob> | null = null
+const listedDrive = vi.fn()
 
 vi.mock('@config/serverVariables', () => ({
   getServerVariable: (key: string, fallback: unknown) =>
@@ -27,12 +29,15 @@ vi.mock('@pages/Backups/data/useBackupState', () => ({
       passphraseStatus: 'none',
       encryptionAvailable: true
     },
-    job: null,
+    job,
     loginLost
   })
 }))
 vi.mock('@pages/Backups/data/useBackupList', () => ({
-  default: () => ({ backups: [], isLoading: false })
+  default: (driveId: number) => {
+    listedDrive(driveId)
+    return { backups: [], isLoading: false }
+  }
 }))
 vi.mock('@pages/Backups/data/useStartBackup', () => ({
   default: () => ({ startBackup: vi.fn(), isStarting: false })
@@ -69,6 +74,8 @@ describe('Backups', () => {
     drives = []
     loginLost = false
     encrypt = false
+    job = null
+    listedDrive.mockClear()
   })
 
   it('warns that backups hold the whole database', () => {
@@ -119,5 +126,39 @@ describe('Backups', () => {
     render(<Backups />)
 
     expect(screen.getByRole('button', { name: 'Back up now' })).toBeTruthy()
+  })
+
+  const TWO_DRIVES = [
+    { id: 1, name: 'First', status: 'connected' },
+    { id: 2, name: 'Second', status: 'connected' }
+  ]
+
+  it('starts on the drive of the last backup', () => {
+    drives = TWO_DRIVES
+    job = { driveId: 2, status: 'complete' }
+
+    render(<Backups />)
+
+    expect(listedDrive).toHaveBeenLastCalledWith(2)
+  })
+
+  it('starts on the first connected drive when the last backup drive is not connected', () => {
+    drives = [...TWO_DRIVES, { id: 3, name: 'Old', status: 'disabled' }]
+    job = { driveId: 3, status: 'complete' }
+
+    render(<Backups />)
+
+    expect(listedDrive).toHaveBeenLastCalledWith(1)
+  })
+
+  it('keeps the drive the admin chose', () => {
+    drives = TWO_DRIVES
+    job = { driveId: 2, status: 'complete' }
+    render(<Backups />)
+
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(screen.getByTitle('First'))
+
+    expect(listedDrive).toHaveBeenLastCalledWith(1)
   })
 })

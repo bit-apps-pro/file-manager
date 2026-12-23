@@ -3,6 +3,7 @@
 namespace BitApps\FM\Backup\Job;
 
 use BitApps\FM\Providers\FileManager\Zip\FileOps;
+use InvalidArgumentException;
 
 \defined('ABSPATH') || exit();
 
@@ -29,6 +30,8 @@ final class SitePause
     private const KEY_SERVER_VAR = 'HTTP_X_BITAPPS_FM_PAUSE_KEY';
 
     private const KEY_PATTERN = "/hash_equals\\('([a-f0-9]{32})'/";
+
+    private const VALID_KEY = '/^[a-f0-9]{32}$/D';
 
     private const FILE_TEMPLATE = <<<'PHP'
         <?php $upgrading = %d; if (hash_equals('%s', (string) ($_SERVER['%s'] ?? ''))) { $upgrading = 0; } %s
@@ -63,11 +66,20 @@ final class SitePause
 
     /**
      * Pauses the site (or renews our own pause after a lost request); BUSY when another .maintenance file exists (WordPress is updating), NOT_WRITABLE when the site folder is read-only. Only PAUSED changes anything.
+     *
+     * @param null|string $key 32 lower-case hex characters that pass the pause; null keeps our pause's key, or makes a random one
+     *
+     * @throws InvalidArgumentException when the key has another form, as it is written into a PHP file
      */
-    public function begin(): string
+    public function begin(?string $key = null): string
     {
-        if ($this->isOurs()) {
-            $this->refresh();
+        if ($key !== null && !preg_match(self::VALID_KEY, $key)) {
+            throw new InvalidArgumentException('The pause key must be 32 hex characters.');
+        }
+
+        $current = $this->key();
+        if ($current !== null) {
+            FileOps::putPrivateFile($this->path, $this->contents($key ?? $current));
 
             return self::PAUSED;
         }
@@ -83,7 +95,7 @@ final class SitePause
         $handle = FileOps::createPrivateFile($this->path, 'xb');
 
         try {
-            FileOps::write($handle, $this->contents(bin2hex(random_bytes(16))));
+            FileOps::write($handle, $this->contents($key ?? bin2hex(random_bytes(16))));
         } finally {
             FileOps::close($handle);
         }
@@ -107,7 +119,7 @@ final class SitePause
      */
     public function end(): void
     {
-        if ($this->isOurs()) {
+        if ($this->key() !== null) {
             unlink($this->path);
         }
     }
@@ -120,14 +132,6 @@ final class SitePause
         $contents = is_file($this->path) ? (string) file_get_contents($this->path) : '';
 
         return strpos($contents, self::MARKER) !== false && preg_match(self::KEY_PATTERN, $contents, $match) ? $match[1] : null;
-    }
-
-    /**
-     * Tells whether the .maintenance file is ours: it holds our marker and a key.
-     */
-    private function isOurs(): bool
-    {
-        return $this->key() !== null;
     }
 
     /**

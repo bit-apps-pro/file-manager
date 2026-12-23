@@ -49,7 +49,8 @@ function BackupsPanel() {
   const busy = job?.status === 'running' || restoreActive
   const connected = drives.filter(drive => drive.status === CONNECTED)
   const [chosenDrive, setChosenDrive] = useState<number>()
-  const driveId = connected.some(drive => drive.id === chosenDrive) ? chosenDrive : connected[0]?.id
+  const driveId =
+    [chosenDrive, job?.driveId].find(id => connected.some(drive => drive.id === id)) ?? connected[0]?.id
 
   return (
     <>

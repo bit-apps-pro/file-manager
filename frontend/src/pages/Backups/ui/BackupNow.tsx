@@ -4,7 +4,11 @@ import { __ } from '@common/helpers/i18nwrap'
 import { resolveNotification } from '@common/notificationInstance'
 import { type BackupDrive } from '@pages/Backups/BackupTypes'
 import useStartBackup from '@pages/Backups/data/useStartBackup'
-import { Button, Checkbox, Flex, Form, Select, Tooltip } from 'antd'
+import { Button, Checkbox, Flex, Form, Select, Typography } from 'antd'
+
+const PAUSE_EXPLANATION = __(
+  'Visitors see a maintenance message only while the database is read. On a small site this is often a second or less. The site is open again while files are saved.'
+)
 
 interface BackupNowProps {
   drives: BackupDrive[]
@@ -59,11 +63,10 @@ export default function BackupNow({ drives, driveId, onDriveChange, running }: B
           <Checkbox checked={files} onChange={event => setFiles(event.target.checked)}>
             {__('Files in wp-content')}
           </Checkbox>
-          <Tooltip title={__('Visitors see a short maintenance message while the database is saved.')}>
-            <Checkbox checked={pauseSite} onChange={event => setPauseSite(event.target.checked)}>
-              {__('Pause the site during the database export')}
-            </Checkbox>
-          </Tooltip>
+          <Checkbox checked={pauseSite} onChange={event => setPauseSite(event.target.checked)}>
+            {__('Pause the site during the database export')}
+          </Checkbox>
+          {pauseSite && <Typography.Text type="secondary">{PAUSE_EXPLANATION}</Typography.Text>}
         </Flex>
       </Form.Item>
       <Button type="primary" disabled={!canStart} loading={isStarting} onClick={handleStart}>

@@ -91,6 +91,18 @@ final class RestoreRunnerTest extends TestCase
         $this->assertNotSame($this->backupId, $safety->id());
     }
 
+    public function testSafetyBackupIsLoggedForTheAdminWhoStartedTheRestore(): void
+    {
+        $this->startRestore();
+        $this->logged      = [];
+        $this->currentUser = 0;
+
+        $this->runRestore(0.0, static fn (RestoreJobRecord $record): bool => $record->phase() !== RestoreJobRecord::SAFETY);
+
+        $this->assertSame(['backup.start', 'backup.complete'], array_column($this->logged, 'command'));
+        $this->assertSame([7, 7], array_column($this->logged, 'userId'));
+    }
+
     public function testSafetyBackupFailureStopsTheRestore(): void
     {
         $tree = $this->siteTree();

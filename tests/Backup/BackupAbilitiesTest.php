@@ -237,6 +237,24 @@ final class BackupAbilitiesTest extends TestCase
         $this->assertArrayNotHasKey('bit-file-manager-backups/example.com/' . self::ID, $this->storage->items);
     }
 
+    public function testDeleteIsLogged(): void
+    {
+        $this->storage->add('bit-file-manager-backups/example.com/' . self::ID . '/database-001.zip', 'db');
+
+        $this->abilities()->deleteBackup(['driveId' => $this->driveId, 'backupId' => self::ID, 'confirm' => true]);
+
+        $this->assertSame(['backup.delete'], array_column($this->logged, 'command'));
+    }
+
+    public function testJobAnswersNeverHoldThePauseKey(): void
+    {
+        $job = $this->abilities()->createBackup(['driveId' => $this->driveId]);
+
+        $this->assertArrayNotHasKey('pauseKey', $job);
+        $this->assertArrayNotHasKey('startedBy', $job);
+        $this->assertArrayNotHasKey('pauseKey', $this->abilities()->getBackupStatus([])['job']);
+    }
+
     public function testListShowsEncryptedAndNoAbilityTakesAPassphrase(): void
     {
         $this->register();
@@ -297,7 +315,7 @@ final class BackupAbilitiesTest extends TestCase
     {
         return new BackupAbilities(
             $this->jobs(),
-            new BackupDrives($this->drives, $catalogFor ?? fn (DriveRecord $drive): BackupCatalog => new BackupCatalog($this->storage, 'example.com', new DriveTempFolder($this->dir . '/temp'))),
+            new BackupDrives($this->drives, $catalogFor ?? fn (DriveRecord $drive): BackupCatalog => new BackupCatalog($this->storage, 'example.com', new DriveTempFolder($this->dir . '/temp')), $this->backupLog()),
             new BackupBackgroundRunner(fn () => $this->jobs()),
             new BackupSettings()
         );

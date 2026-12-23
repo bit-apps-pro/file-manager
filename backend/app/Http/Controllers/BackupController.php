@@ -66,7 +66,7 @@ final class BackupController
         return BackupResponse::of(fn (): array => [
             'drives'   => array_map(static fn (DriveRecord $drive): array => ['id' => $drive->id(), 'name' => $drive->name(), 'status' => $drive->status()], $this->drives()->all()),
             'settings' => $this->encryptionSettings()->view(),
-            'job'      => self::jobView($this->jobs()->status()),
+            'job'      => $this->jobView($this->jobs()->status()),
         ]);
     }
 
@@ -95,7 +95,7 @@ final class BackupController
             $job = $this->jobs()->start(BackupOptions::fromInput($request->all(), $this->settings));
             $this->background()->kick($job);
 
-            return $job->toPublicArray();
+            return $this->jobView($job);
         });
     }
 
@@ -104,7 +104,7 @@ final class BackupController
      */
     public function step(BackupRequest $request)
     {
-        return BackupResponse::of(fn (): ?array => self::jobView($this->jobs()->step()));
+        return BackupResponse::of(fn (): ?array => $this->jobView($this->jobs()->step()));
     }
 
     /**
@@ -112,7 +112,7 @@ final class BackupController
      */
     public function cancel(BackupRequest $request)
     {
-        return BackupResponse::of(fn (): ?array => self::jobView($this->jobs()->cancel()));
+        return BackupResponse::of(fn (): ?array => $this->jobView($this->jobs()->cancel()));
     }
 
     /**
@@ -132,7 +132,7 @@ final class BackupController
     {
         return BackupResponse::of(function () use ($request): array {
             $backupId = BackupId::assertValid((string) $request->input('backupId'));
-            $this->drives()->catalog((int) $request->input('driveId'))->delete($backupId);
+            $this->drives()->delete((int) $request->input('driveId'), $backupId);
 
             return ['backupId' => $backupId];
         });
@@ -181,11 +181,11 @@ final class BackupController
     }
 
     /**
-     * Returns the job fields a screen may see, or null.
+     * Returns the job fields the admin screen may see, with the pause key while the job runs, or null.
      */
-    private static function jobView(?BackupJobRecord $job): ?array
+    private function jobView(?BackupJobRecord $job): ?array
     {
-        return $job === null ? null : $job->toPublicArray();
+        return $job === null ? null : $job->toPublicArray() + ['pauseKey' => $job->isRunning() ? $this->jobs()->pauseKey($job) : null];
     }
 
     /**

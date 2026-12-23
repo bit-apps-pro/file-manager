@@ -1,6 +1,8 @@
 import { type BackupSettingsValue, type BackupState } from '@pages/Backups/BackupTypes'
+import { useQueryClient } from '@tanstack/react-query'
 
 import { BACKUP_STATE_KEY } from './backupKeys'
+import { backupPauseHeaders } from './pauseHeaders'
 import useJobStateQuery from './useJobStateQuery'
 
 const LOADING_SETTINGS: BackupSettingsValue = {
@@ -13,9 +15,11 @@ const LOADING_SETTINGS: BackupSettingsValue = {
 
 /** Loads the drives, the backup settings and the current job; polls every 10 s while a job runs in a hidden tab. */
 export default function useBackupState() {
+  const queryClient = useQueryClient()
   const { state, isLoading, visible, loginLost } = useJobStateQuery<BackupState>(
     BACKUP_STATE_KEY,
-    'backups/get'
+    'backups/get',
+    () => backupPauseHeaders(queryClient)
   )
 
   return {

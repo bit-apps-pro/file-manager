@@ -168,6 +168,7 @@ final class RestoreRunner
             'options'         => $options->toArray(),
             'safetyOptions'   => $safety === null ? null : $safety->toArray(),
             'safety'          => null,
+            'startedBy'       => $this->backups->currentUserId(),
             'phase'           => $phase,
             'parts'           => $parts,
             'part'            => 0,
@@ -386,7 +387,7 @@ final class RestoreRunner
     private function safety(array $state, int $deadline): array
     {
         if ($state['safety'] === null) {
-            $state['safety'] = $this->backups->startSafetyBackup(BackupOptions::fromArray($state['safetyOptions']))->id();
+            $state['safety'] = $this->backups->startSafetyBackup(BackupOptions::fromArray($state['safetyOptions']), (int) ($state['startedBy'] ?? 0))->id();
 
             return $state;
         }

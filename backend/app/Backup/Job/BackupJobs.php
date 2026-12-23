@@ -33,14 +33,22 @@ final class BackupJobs implements BackgroundJobs
     private RestoreJobStore $restores;
 
     /**
-     * Keeps the store, the runner, the drives and the restore job store (one job per site).
+     * @var callable(): int
      */
-    public function __construct(BackupJobStore $store, BackupRunner $runner, DriveRecords $drives, RestoreJobStore $restores)
+    private $currentUserId;
+
+    /**
+     * Keeps the store, the runner, the drives and the restore job store (one job per site).
+     *
+     * @param callable(): int $currentUserId the user who starts a backup
+     */
+    public function __construct(BackupJobStore $store, BackupRunner $runner, DriveRecords $drives, RestoreJobStore $restores, callable $currentUserId)
     {
-        $this->store    = $store;
-        $this->runner   = $runner;
-        $this->drives   = $drives;
-        $this->restores = $restores;
+        $this->store         = $store;
+        $this->runner        = $runner;
+        $this->drives        = $drives;
+        $this->restores      = $restores;
+        $this->currentUserId = $currentUserId;
     }
 
     /**
@@ -50,9 +58,9 @@ final class BackupJobs implements BackgroundJobs
     {
         $store   = BackupJobStore::forSite();
         $drives  = new WpDriveRecords();
-        $runner  = new BackupRunner($store, [StorageFactory::forSite(), 'forDrive'], $drives, WpDatabaseReader::forSite(), BackupSite::forSite(), wp_salt('auth'), 'time');
+        $runner  = new BackupRunner($store, [StorageFactory::forSite(), 'forDrive'], $drives, WpDatabaseReader::forSite(), BackupSite::forSite(), wp_salt('auth'), 'time', null, BackupLog::forSite());
 
-        return new self($store, $runner, $drives, RestoreJobStore::forSite());
+        return new self($store, $runner, $drives, RestoreJobStore::forSite(), 'get_current_user_id');
     }
 
     /**
@@ -65,13 +73,13 @@ final class BackupJobs implements BackgroundJobs
             throw new BackupBusy(BackupBusy::RESTORE_ACTIVE);
         }
 
-        return $this->startSafetyBackup($options);
+        return $this->startSafetyBackup($options, $this->currentUserId());
     }
 
     /**
-     * Starts the backup a restore takes of the site first; the same checks as start(), except the restore that asks for it.
+     * Starts the backup a restore takes of the site first; the same checks as start(), except the restore that asks for it. $startedBy is the user the log names, as a restore step may run without one.
      */
-    public function startSafetyBackup(BackupOptions $options): BackupJobRecord
+    public function startSafetyBackup(BackupOptions $options, int $startedBy): BackupJobRecord
     {
         if (is_multisite()) {
             throw new BackupRefused('Backups are not available on a multisite network.');
@@ -97,7 +105,7 @@ final class BackupJobs implements BackgroundJobs
             $this->runner->cancel();
         }
 
-        return $this->runner->begin($options);
+        return $this->runner->begin($options, $startedBy);
     }
 
     /**
@@ -124,6 +132,22 @@ final class BackupJobs implements BackgroundJobs
     public function status(): ?BackupJobRecord
     {
         return $this->store->current();
+    }
+
+    /**
+     * Returns the ID of the user of this request, or 0 when there is none.
+     */
+    public function currentUserId(): int
+    {
+        return ($this->currentUserId)();
+    }
+
+    /**
+     * Returns the key that lets the backup screen's calls through this backup's site pause.
+     */
+    public function pauseKey(BackupJobRecord $record): string
+    {
+        return $this->runner->pauseKey($record);
     }
 
     /**

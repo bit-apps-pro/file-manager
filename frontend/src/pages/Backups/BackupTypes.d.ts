@@ -12,6 +12,8 @@ export interface BackupJob {
   message: string
   startedAt: number
   updatedAt: number
+  /** Lets the screen's calls through the site pause; null once the job ends. */
+  pauseKey: string | null
 }
 
 export interface BackupDrive {

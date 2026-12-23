@@ -169,7 +169,7 @@ final class BackupAbilities
             }
 
             $backupId = BackupId::assertValid((string) ($input['backupId'] ?? ''));
-            $this->drives()->catalog(self::driveId($input))->delete($backupId);
+            $this->drives()->delete(self::driveId($input), $backupId);
 
             return ['deleted' => $backupId];
         });
