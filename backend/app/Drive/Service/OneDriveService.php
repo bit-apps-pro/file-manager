@@ -24,8 +24,6 @@ final class OneDriveService extends ServiceDefinition
 
     private const SCOPES = ['Files.ReadWrite', 'offline_access'];
 
-    private const DEFAULT_TENANT = 'common';
-
     private const TENANT = '/^[A-Za-z0-9.-]{1,64}$/';
 
     /**
@@ -60,7 +58,7 @@ final class OneDriveService extends ServiceDefinition
         return [
             new ServiceField('clientId', __('Application (client) ID', 'file-manager'), ServiceField::TEXT, true),
             new ServiceField('clientSecret', __('Client secret', 'file-manager'), ServiceField::SECRET, true),
-            new ServiceField('tenant', __('Tenant', 'file-manager'), ServiceField::TEXT, false, [], __('Use common for personal and work accounts.', 'file-manager')),
+            new ServiceField('tenant', __('Tenant ID', 'file-manager'), ServiceField::TEXT, true, [], __('Enter the Directory (tenant) ID from the app\'s Overview page. To sign in with a personal Microsoft account, enter common; the app must then accept any tenant and personal accounts.', 'file-manager')),
         ];
     }
 
@@ -77,8 +75,7 @@ final class OneDriveService extends ServiceDefinition
      */
     public function cleanSettings(array $settings): array
     {
-        $tenant = trim((string) ($settings['tenant'] ?? ''));
-        $tenant = $tenant === '' ? self::DEFAULT_TENANT : $tenant;
+        $tenant = self::requiredText($settings, 'tenant', 'Please enter the tenant ID.');
         if (!preg_match(self::TENANT, $tenant)) {
             throw new InvalidArgumentException('Please enter a valid tenant: common, organizations, consumers, or your tenant ID.');
         }
@@ -102,10 +99,10 @@ final class OneDriveService extends ServiceDefinition
         return [
             __('Sign in to the Microsoft Entra admin center (or Azure portal) with an account that belongs to a Microsoft Entra directory. A personal Microsoft account without a directory cannot register apps; create a directory first, for example by signing up for Azure.', 'file-manager'),
             __('Open App registrations and add a new registration.', 'file-manager'),
-            __('For supported account types, pick "Any Entra ID Tenant + Personal Microsoft accounts".', 'file-manager'),
+            __('For supported account types, pick "Any Entra ID Tenant + Personal Microsoft accounts" to use a personal account. An app for one organization works only with accounts of that organization.', 'file-manager'),
             __('Add a redirect URI of platform "Web" with the redirect URL shown here.', 'file-manager'),
             __('Under API permissions, add the Microsoft Graph delegated permissions Files.ReadWrite and offline_access.', 'file-manager'),
-            __('Under Certificates & secrets, add a client secret. Copy its value and the application (client) ID into this form, save, and sign in.', 'file-manager'),
+            __('Under Certificates & secrets, add a client secret. Copy its value into this form, with the application (client) ID and the Directory (tenant) ID from the Overview page. For a personal account, enter common as the tenant ID. Save, and sign in.', 'file-manager'),
         ];
     }
 

@@ -15,7 +15,15 @@ const NOTICES: Record<string, SignInNotice> = {
   },
   denied: {
     type: 'error',
-    message: __('The service did not give access. Sign in again and allow access.')
+    message: __(
+      'The service did not give access. Sign in again and allow access. For OneDrive, also check the tenant ID in the drive settings.'
+    )
+  },
+  refused: {
+    type: 'error',
+    message: __(
+      "The service refused the sign-in. Check the app's settings, then sign in again. For OneDrive, also check the tenant ID in the drive settings."
+    )
   },
   exchange_failed: {
     type: 'error',

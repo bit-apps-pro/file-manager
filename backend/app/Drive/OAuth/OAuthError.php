@@ -18,6 +18,10 @@ final class OAuthError extends RuntimeException
 
     public const EXCHANGE_FAILED = 'exchange_failed';
 
+    public const REFUSED = 'refused';
+
+    private const ACCESS_DENIED = 'access_denied';
+
     private string $reason;
 
     /**
@@ -38,7 +42,17 @@ final class OAuthError extends RuntimeException
     }
 
     /**
-     * Returns the reason code (BAD_STATE, DENIED or EXCHANGE_FAILED).
+     * Returns the error for a callback's error code; the code itself is never shown.
+     */
+    public static function fromCallback(string $code, string $label): self
+    {
+        return $code === self::ACCESS_DENIED
+            ? new self(self::DENIED, \sprintf('%s did not give access. Sign in again and allow access.', $label))
+            : new self(self::REFUSED, \sprintf("%s refused the sign-in. Check the app's settings, then sign in again.", $label));
+    }
+
+    /**
+     * Returns the reason code (BAD_STATE, DENIED, REFUSED or EXCHANGE_FAILED).
      */
     public function reason(): string
     {

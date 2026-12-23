@@ -57,6 +57,15 @@ final class OneDriveServiceTest extends TestCase
         $this->assertNotEmpty($service->guide());
     }
 
+    public function testTheTenantFieldExplainsSingleOrganizationApps(): void
+    {
+        $tenant = (new OneDriveService())->fields()[2]->toArray();
+
+        $this->assertSame('Tenant ID', $tenant['label']);
+        $this->assertStringContainsString('Directory (tenant) ID', $tenant['help']);
+        $this->assertStringContainsString('Directory (tenant) ID', implode(' ', (new OneDriveService())->guide()));
+    }
+
     public function testSignInUsesTheTenant(): void
     {
         $oauth = (new OneDriveService())->oauth();
@@ -73,9 +82,20 @@ final class OneDriveServiceTest extends TestCase
         $this->assertSame(['prompt' => 'select_account'], (new OneDriveService())->oauth()->extraParams());
     }
 
-    public function testTenantDefaultsToCommon(): void
+    public function testTenantIsRequired(): void
     {
-        $this->assertSame(['clientId' => 'c', 'tenant' => 'common'], (new OneDriveService())->cleanSettings(['clientId' => 'c', 'tenant' => ' ']));
+        $tenant = (new OneDriveService())->fields()[2]->toArray();
+        $this->assertTrue($tenant['required']);
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Please enter the tenant ID.');
+
+        (new OneDriveService())->cleanSettings(['clientId' => 'c', 'tenant' => ' ']);
+    }
+
+    public function testCommonTenantIsKept(): void
+    {
+        $this->assertSame(['clientId' => 'c', 'tenant' => 'common'], (new OneDriveService())->cleanSettings(['clientId' => 'c', 'tenant' => 'common']));
     }
 
     #[DataProvider('badTenants')]
