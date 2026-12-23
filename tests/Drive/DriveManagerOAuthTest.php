@@ -25,6 +25,7 @@ use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/CollectsActivity.php';
 require_once __DIR__ . '/FakeHttpTransport.php';
 require_once __DIR__ . '/InMemoryDriveRecords.php';
 require_once __DIR__ . '/FakeOAuthService.php';
@@ -42,6 +43,7 @@ require_once __DIR__ . '/../../backend/functions/global.php';
 final class DriveManagerOAuthTest extends TestCase
 {
     use BackupTempDir;
+    use CollectsActivity;
 
     private const ACCESS = ['roles' => [], 'users' => [], 'guest' => ['enabled' => false, 'commands' => []]];
 
@@ -73,7 +75,7 @@ final class DriveManagerOAuthTest extends TestCase
         $this->box        = new SecretBox('salt');
         $this->service    = new FakeOAuthService();
         $this->http       = new FakeHttpTransport();
-        $this->tokens     = new DriveTokenStore($this->records, $this->box, new DriveLock(new DriveTempFolder($this->dir), 0));
+        $this->tokens     = new DriveTokenStore($this->records, $this->box, new DriveLock(new DriveTempFolder($this->dir), 0), $this->activityLog());
         $this->hasBackups = static fn (DriveRecord $drive): bool => false;
     }
 
@@ -295,6 +297,28 @@ final class DriveManagerOAuthTest extends TestCase
         $this->assertNull($this->tokens->tokens($id));
     }
 
+    public function testNewAndChangedSignInDrivesAreLogged(): void
+    {
+        $id = $this->createDrive()->id();
+
+        $this->manager()->save($id, 'Renamed', FakeOAuthService::KEY, self::SIGN_IN, ['clientSecret' => ''], self::ACCESS);
+
+        $this->assertSame([
+            self::driveRow('drive.add', FakeOAuthService::KEY, 'G'),
+            self::driveRow('drive.edit', FakeOAuthService::KEY, 'Renamed'),
+        ], $this->activity);
+    }
+
+    public function testAnEndedSignInIsLoggedAsADisconnection(): void
+    {
+        $id             = $this->createDrive()->id();
+        $this->activity = [];
+
+        $this->tokens->markNeedsReconnect($id, 'Fake Cloud ended the sign-in. Sign in again.');
+
+        $this->assertSame([self::driveRow('drive.disconnect', FakeOAuthService::KEY, 'G', ['Fake Cloud ended the sign-in. Sign in again.'])], $this->activity);
+    }
+
     public function testS3SecretsNeverKeepUnknownKeys(): void
     {
         $this->assertSame(['accessKey', 'secretKey'], (new S3Service())->secretKeys());
@@ -363,6 +387,6 @@ final class DriveManagerOAuthTest extends TestCase
         $registry = new ServiceRegistry([new S3Service(), $this->service]);
         $factory  = new StorageFactory($this->box, static fn (bool $insecure) => $http, $registry);
 
-        return new DriveManager($this->records, $this->box, $factory, static fn (): int => 9, $this->tokens, $this->hasBackups);
+        return new DriveManager($this->records, $this->box, $factory, static fn (): int => 9, $this->tokens, $this->hasBackups, $this->activityLog());
     }
 }

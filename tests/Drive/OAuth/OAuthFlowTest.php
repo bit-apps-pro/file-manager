@@ -11,6 +11,9 @@ use BitApps\FM\Drive\OAuth\OAuthError;
 use BitApps\FM\Drive\OAuth\OAuthFlow;
 use BitApps\FM\Drive\OAuth\OAuthState;
 use BitApps\FM\Drive\OAuth\OAuthTokens;
+use BitApps\FM\Drive\Secret\SecretUnreadable;
+use BitApps\FM\Tests\Drive\FakeOAuthService;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 require_once __DIR__ . '/OAuthTestCase.php';
 
@@ -110,6 +113,7 @@ final class OAuthFlowTest extends OAuthTestCase
         $id = $this->flow()->finish(['state' => $state, 'code' => 'C0DE'], 9);
 
         $this->assertSame(DriveStatus::ERROR, $this->records->find($id)->status());
+        $this->assertSame([self::driveRow('drive.connect', FakeOAuthService::KEY, 'Cloud', [DriveStatus::TEST_FAILED_NOTE])], $this->activity);
     }
 
     public function testBadStateSavesNothing(): void
@@ -151,6 +155,65 @@ final class OAuthFlowTest extends OAuthTestCase
         $this->assertSame([], $this->http->sent());
     }
 
+    #[DataProvider('refusals')]
+    public function testOtherSignInErrorsAreReportedAsRefused(string $code): void
+    {
+        $state = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
+
+        $error = $this->finishFails(['state' => $state, 'error' => $code]);
+
+        $this->assertSame(OAuthError::REFUSED, $error->reason());
+        $this->assertSame("Fake Cloud refused the sign-in. Check the app's settings, then sign in again.", $error->getMessage());
+        $this->assertSame([], $this->http->sent());
+    }
+
+    public static function refusals(): array
+    {
+        return [['unauthorized_client'], ['invalid_request'], ['server_error']];
+    }
+
+    public function testAFinishedSignInIsLogged(): void
+    {
+        $state = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
+        $this->answer(200, self::TOKEN_ANSWER);
+
+        $this->flow()->finish(['state' => $state, 'code' => 'C0DE'], 9);
+
+        $this->assertSame([self::driveRow('drive.connect', FakeOAuthService::KEY, 'Cloud')], $this->activity);
+    }
+
+    public function testAFailedSignInIsLoggedWithoutTheAnswer(): void
+    {
+        $state = $this->stateOf($this->flow()->start($this->drive()->id(), 9));
+        $this->answer(400, ['error' => 'invalid_client', 'error_description' => 'RT-LEAK']);
+
+        $message = $this->finishFails(['state' => $state, 'code' => 'C0DE'])->getMessage();
+
+        $this->assertSame([self::driveRow('drive.connect_failed', FakeOAuthService::KEY, 'Cloud', [$message])], $this->activity);
+        $this->assertStringNotContainsString('RT-LEAK', (string) json_encode($this->activity));
+    }
+
+    public function testASignInThatCannotBeSavedIsLogged(): void
+    {
+        $id    = $this->drive()->id();
+        $state = $this->stateOf($this->flow()->start($id, 9));
+        $this->records->save($this->records->find($id)->withSecrets('sealed with another site key'));
+
+        try {
+            $this->flow()->finish(['state' => $state, 'code' => 'C0DE'], 9);
+            $this->fail('The sign-in was saved.');
+        } catch (SecretUnreadable $e) {
+            $this->assertSame([self::driveRow('drive.connect_failed', FakeOAuthService::KEY, 'Cloud', ['The sign-in could not be saved.'])], $this->activity);
+        }
+    }
+
+    public function testABadStateIsNotLogged(): void
+    {
+        $this->finishFails(['state' => 'bfm1.' . str_repeat('A', 43), 'code' => 'C0DE']);
+
+        $this->assertSame([], $this->activity);
+    }
+
     public function testFailedExchangeHidesTheAnswer(): void
     {
         $drive = $this->drive();
@@ -175,7 +238,7 @@ final class OAuthFlowTest extends OAuthTestCase
 
     private function flow(): OAuthFlow
     {
-        return new OAuthFlow($this->factory(), $this->store, new OAuthState($this->clock()), $this->http, self::REDIRECT, $this->clock());
+        return new OAuthFlow($this->factory(), $this->store, new OAuthState($this->clock()), $this->http, self::REDIRECT, $this->clock(), $this->activityLog());
     }
 
     private function stateOf(string $url): string

@@ -6,6 +6,7 @@ namespace BitApps\FM\Drive;
 
 use BitApps\FM\Drive\OAuth\OAuthTokens;
 use BitApps\FM\Drive\Secret\SecretBox;
+use BitApps\FM\Http\Services\ActivityLog;
 
 /**
  * Reads and changes a drive's saved sign-in tokens; every change re-reads the drive under its lock.
@@ -18,14 +19,17 @@ final class DriveTokenStore
 
     private DriveLock $lock;
 
+    private ?ActivityLog $log;
+
     /**
-     * Uses the drive records, the secret box and the per-drive lock.
+     * Uses the drive records, the secret box, the per-drive lock and the activity log (null logs nothing).
      */
-    public function __construct(DriveRecords $records, SecretBox $secrets, DriveLock $lock)
+    public function __construct(DriveRecords $records, SecretBox $secrets, DriveLock $lock, ?ActivityLog $log = null)
     {
         $this->records = $records;
         $this->secrets = $secrets;
         $this->lock    = $lock;
+        $this->log     = $log;
     }
 
     /**
@@ -33,7 +37,7 @@ final class DriveTokenStore
      */
     public static function forSite(): self
     {
-        return new self(new WpDriveRecords(), SecretBox::forSite(), new DriveLock());
+        return new self(new WpDriveRecords(), SecretBox::forSite(), new DriveLock(), ActivityLog::forSite());
     }
 
     /**
@@ -94,11 +98,12 @@ final class DriveTokenStore
      */
     public function markNeedsReconnect(int $id, string $reason): void
     {
-        $this->update($id, static function (DriveRecord $drive, array $secrets) use ($reason): array {
+        $marked = $this->update($id, static function (DriveRecord $drive, array $secrets) use ($reason): array {
             $drive = $drive->withStatus(DriveStatus::NEEDS_RECONNECT)->withSettings(['statusReason' => $reason] + $drive->settings());
 
             return [$drive, self::withoutTokens($secrets)];
         });
+        $this->log?->record('drive.disconnect', $marked->service(), $marked->name(), [$reason]);
     }
 
     /**

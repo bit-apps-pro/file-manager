@@ -13,7 +13,9 @@ use BitApps\FM\Drive\Http\HttpTransport;
 use BitApps\FM\Drive\Http\WpHttpTransport;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use BitApps\FM\Drive\StorageFactory;
+use BitApps\FM\Http\Services\ActivityLog;
 use InvalidArgumentException;
+use RuntimeException;
 
 /**
  * The one sign-in flow of every OAuth service: makes the sign-in URL, then finishes the callback and saves the tokens.
@@ -21,6 +23,8 @@ use InvalidArgumentException;
 final class OAuthFlow
 {
     private const VERIFIER_BYTES = 32;
+
+    private const NOT_SAVED = 'The sign-in could not be saved.';
 
     private StorageFactory $factory;
 
@@ -37,10 +41,12 @@ final class OAuthFlow
      */
     private $clock;
 
+    private ?ActivityLog $log;
+
     /**
-     * Uses the storage factory, the token store, the state store, the HTTP transport, the redirect URL and a clock.
+     * Uses the storage factory, the token store, the state store, the HTTP transport, the redirect URL, a clock and the activity log (null logs nothing).
      */
-    public function __construct(StorageFactory $factory, DriveTokenStore $store, OAuthState $states, HttpTransport $http, string $redirectUrl, callable $clock)
+    public function __construct(StorageFactory $factory, DriveTokenStore $store, OAuthState $states, HttpTransport $http, string $redirectUrl, callable $clock, ?ActivityLog $log = null)
     {
         $this->factory     = $factory;
         $this->store       = $store;
@@ -48,6 +54,7 @@ final class OAuthFlow
         $this->http        = $http;
         $this->redirectUrl = $redirectUrl;
         $this->clock       = $clock;
+        $this->log         = $log;
     }
 
     /**
@@ -61,7 +68,8 @@ final class OAuthFlow
             OAuthState::forSite(),
             new WpHttpTransport(new EndpointGuard(false)),
             self::redirectUrl(),
-            'time'
+            'time',
+            ActivityLog::forSite()
         );
     }
 
@@ -98,19 +106,38 @@ final class OAuthFlow
     /**
      * Finishes a sign-in callback for this admin: checks the state, saves the tokens, tests the drive and returns its ID.
      *
-     * @throws OAuthError when the state is bad, the admin said no, or the code exchange failed; nothing is saved then
+     * @throws OAuthError when the state is bad, the sign-in was refused, or the code exchange failed; nothing is saved then
      */
     public function finish(array $query, int $userId): int
     {
-        $taken      = $this->states->take((string) ($query['state'] ?? ''), $userId) ?? throw OAuthError::badState();
-        $drive      = $this->savedDrive($taken['driveId']);
+        $taken = $this->states->take((string) ($query['state'] ?? ''), $userId) ?? throw OAuthError::badState();
+        $drive = $this->savedDrive($taken['driveId']);
+
+        try {
+            $status = $this->signIn($drive, $query, $taken['verifier']);
+        } catch (RuntimeException $e) {
+            $this->log?->record('drive.connect_failed', $drive->service(), $drive->name(), [$e instanceof OAuthError ? $e->getMessage() : self::NOT_SAVED]);
+
+            throw $e;
+        }
+
+        $this->log?->record('drive.connect', $drive->service(), $drive->name(), $status === DriveStatus::CONNECTED ? [] : [DriveStatus::TEST_FAILED_NOTE]);
+
+        return $drive->id();
+    }
+
+    /**
+     * Exchanges the callback's code, saves the tokens, and gives the drive the status of a new connection test, which it returns.
+     */
+    private function signIn(DriveRecord $drive, array $query, ?string $verifier): string
+    {
         $definition = $this->definition($drive);
         $oauth      = $definition->oauth() ?? throw OAuthError::badState();
         if (isset($query['error'])) {
-            throw new OAuthError(OAuthError::DENIED, \sprintf('%s did not give access. Sign in again and allow access.', $definition->label()));
+            throw OAuthError::fromCallback((string) $query['error'], $definition->label());
         }
 
-        $answer = (new OAuthClient($oauth, $this->http, $definition->label()))->exchange($drive->settings(), $this->store->open($drive), (string) ($query['code'] ?? ''), $this->redirectUrl, $taken['verifier'], $query);
+        $answer = (new OAuthClient($oauth, $this->http, $definition->label()))->exchange($drive->settings(), $this->store->open($drive), (string) ($query['code'] ?? ''), $this->redirectUrl, $verifier, $query);
         $this->saveSignIn($drive->id(), OAuthTokens::fromAnswer($answer, ($this->clock)()), $oauth->apiSettings($answer, $query));
 
         $status = $this->factory->statusAfterTest($this->store->find($drive->id()));
@@ -118,7 +145,7 @@ final class OAuthFlow
             return [$current->withStatus($current->status() === DriveStatus::DISABLED ? DriveStatus::DISABLED : $status), $secrets];
         });
 
-        return $drive->id();
+        return $status;
     }
 
     /**

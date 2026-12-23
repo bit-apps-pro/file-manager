@@ -16,12 +16,14 @@ use BitApps\FM\Drive\Service\S3Service;
 use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\StorageFactory;
 use BitApps\FM\Tests\Backup\BackupTempDir;
+use BitApps\FM\Tests\Drive\CollectsActivity;
 use BitApps\FM\Tests\Drive\FakeHttpTransport;
 use BitApps\FM\Tests\Drive\FakeOAuthService;
 use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
 use PHPUnit\Framework\TestCase;
 use WP_Mock;
 
+require_once __DIR__ . '/../CollectsActivity.php';
 require_once __DIR__ . '/../FakeHttpTransport.php';
 require_once __DIR__ . '/../InMemoryDriveRecords.php';
 require_once __DIR__ . '/../FakeOAuthService.php';
@@ -38,6 +40,7 @@ require_once __DIR__ . '/../../../backend/functions/global.php';
 abstract class OAuthTestCase extends TestCase
 {
     use BackupTempDir;
+    use CollectsActivity;
 
     protected const NOW = 1000;
 

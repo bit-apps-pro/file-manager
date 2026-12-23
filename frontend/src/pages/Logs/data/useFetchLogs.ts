@@ -12,9 +12,12 @@ export type LoggedFileDetailsType = {
   hash: string
 }
 
-type LogDetailsType = {
-  driver: string
-  files: Array<LoggedFileDetailsType>
+export type LogDetailsType = {
+  driver?: string
+  service?: string
+  drive?: string
+  notes?: string[]
+  files?: Array<LoggedFileDetailsType>
 }
 
 export type LogType = {

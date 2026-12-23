@@ -12,11 +12,13 @@ use BitApps\FM\Drive\Http\HttpResponse;
 use BitApps\FM\Drive\Http\StorageException;
 use BitApps\FM\Drive\Secret\SecretBox;
 use BitApps\FM\Drive\StorageFactory;
+use BitApps\FM\Tests\Drive\CollectsActivity;
 use BitApps\FM\Tests\Drive\FakeHttpTransport;
 use BitApps\FM\Tests\Drive\InMemoryDriveRecords;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 
+require_once __DIR__ . '/Drive/CollectsActivity.php';
 require_once __DIR__ . '/Drive/FakeHttpTransport.php';
 require_once __DIR__ . '/Drive/InMemoryDriveRecords.php';
 
@@ -29,6 +31,8 @@ require_once __DIR__ . '/Drive/InMemoryDriveRecords.php';
  */
 class DriveManagerTest extends TestCase
 {
+    use CollectsActivity;
+
     private const SETTINGS = ['endpoint' => 'https://s3.example.com', 'region' => 'us-east-1', 'bucket' => 'bucket1'];
 
     private const SECRETS = ['accessKey' => 'AK-1', 'secretKey' => 'SK-123'];
@@ -175,6 +179,48 @@ class DriveManagerTest extends TestCase
         $this->manager()->toggle(404, false);
     }
 
+    public function testNewAndChangedDrivesAreLogged(): void
+    {
+        $saved = $this->saveConnected();
+        $this->willAnswer(200);
+
+        $this->manager()->save($saved->id(), 'Renamed', 's3', self::SETTINGS, [], self::ACCESS);
+
+        $this->assertSame([self::driveRow('drive.add', 's3', 'Backups'), self::driveRow('drive.edit', 's3', 'Renamed')], $this->activity);
+    }
+
+    public function testFailedSaveLogsNothing(): void
+    {
+        $this->willAnswer(403, self::DENIED);
+
+        try {
+            $this->manager()->save(null, 'Backups', 's3', self::SETTINGS, self::SECRETS, self::ACCESS);
+            $this->fail('A failed test must stop the save.');
+        } catch (StorageException $e) {
+            $this->assertSame([], $this->activity);
+        }
+    }
+
+    public function testToggleAndRemoveAreLogged(): void
+    {
+        $saved          = $this->saveConnected();
+        $this->activity = [];
+
+        $this->manager()->toggle($saved->id(), false);
+        $this->willAnswer(403, self::DENIED);
+        $this->manager()->toggle($saved->id(), true);
+        $this->willAnswer(200);
+        $this->manager()->toggle($saved->id(), true);
+        $this->manager()->remove($saved->id());
+
+        $this->assertSame([
+            self::driveRow('drive.off', 's3', 'Backups'),
+            self::driveRow('drive.on', 's3', 'Backups', ['The drive could not connect.']),
+            self::driveRow('drive.on', 's3', 'Backups'),
+            self::driveRow('drive.remove', 's3', 'Backups'),
+        ], $this->activity);
+    }
+
     private function saveConnected(): DriveRecord
     {
         $this->willAnswer(200);
@@ -195,6 +241,6 @@ class DriveManagerTest extends TestCase
             return $this->http;
         });
 
-        return new DriveManager($this->records, $this->box, $factory, static fn (): int => 9);
+        return new DriveManager($this->records, $this->box, $factory, static fn (): int => 9, null, null, $this->activityLog());
     }
 }

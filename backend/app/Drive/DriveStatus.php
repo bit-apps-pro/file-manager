@@ -18,6 +18,11 @@ final class DriveStatus
     public const ERROR = 'error';
 
     /**
+     * Log note for a drive whose connection test failed after a change.
+     */
+    public const TEST_FAILED_NOTE = 'The drive could not connect.';
+
+    /**
      * Returns every status.
      *
      * @return string[]

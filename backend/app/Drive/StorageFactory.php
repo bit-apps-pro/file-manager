@@ -20,6 +20,7 @@ use BitApps\FM\Drive\Service\DriveContext;
 use BitApps\FM\Drive\Service\ServiceDefinition;
 use BitApps\FM\Drive\Service\ServiceRegistry;
 use BitApps\FM\Drive\Storage\Storage;
+use BitApps\FM\Http\Services\ActivityLog;
 use InvalidArgumentException;
 
 /**
@@ -137,7 +138,7 @@ final class StorageFactory
             return null;
         }
 
-        $this->tokens ??= new DriveTokenStore(new WpDriveRecords(), $this->secrets, new DriveLock());
+        $this->tokens ??= new DriveTokenStore(new WpDriveRecords(), $this->secrets, new DriveLock(), ActivityLog::forSite());
 
         return new DriveTokenSource($driveId, $this->tokens, $client, $this->clock);
     }
